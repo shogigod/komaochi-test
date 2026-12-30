@@ -433,3 +433,29 @@ https://emericbraud.github.io/en/posts/6-lazy-smp/
 https://www.chessprogramming.org/Mate_Distance_Pruning
 
 https://algorithm.tamnd.com/retrograde-analysis/
+
+## 10-piece cooperative mate line (2026-12-31)
+
+One cooperative line mates in 18 plies, inside the 32-ply
+target: `5a5b 5g5f 4c4d 5f5e 5c5d 5e5d 6c6d 7g7f 2c2d 8h4d
+9c9d 4d5c+ 5b6a 5c6c 6a5a 5d5c+ 5a6a 6c6b`. Uwate cooperates
+throughout, finally walking the king into the promoted
+bishop and promoted pawn net; the last move is check with
+no legal uwate reply. Rollout reproduction is deterministic
+in count: 286/2000 seeds at depth 32 return this 18-ply
+line. `tests/cooperative.rs` pins it in the gate by resolving
+every move against the legal moves of its position and
+asserting check plus zero replies at the end, so the line is
+verified by the rules rather than trusted from the search.
+
+This is a single line, not a strategy and not an upper
+bound: it says nothing about any other uwate reply, and it
+does not follow the quoted guide (no 78R/76P/75P/76R). Its
+use is as a reverse-analysis seed: the mating net is a
+promoted bishop on 6b with a promoted pawn on 5c covering
+the king's flight squares around 6a, reached by opening the
+bishop diagonal with 76P and capturing through 54P. The
+exhaustive-defence mate-32 question under the quoted guide
+and candidate width 2 remains unknown, as the bench rows
+record; closing it needs the guide or ranking improved,
+not this line repeated.
