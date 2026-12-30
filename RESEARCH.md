@@ -244,3 +244,20 @@ search was thrashing rather than closing. Outcome unknown,
 checkpoint retained. Nocap exhaustive deepening is not the
 main line; candidate extraction plus independent
 verification is.
+
+Candidate width probes (2026-12-30, checkpointed): cand1
+depth 24/32/40 unknown in 25/33/277 nodes, cand2 depth
+24/28/32 unknown in 5,077/38,756/170,135 nodes, cand4
+depth 22 unknown in 306,190 nodes, cand4 depth 24 aborted
+at a 600k node cap, cand8 depth 20 aborted at a 400k cap
+(checkpoints retained under ~/workspace/tmp/komaochi/).
+The greedy top-1 policy does not mate within 40 plies
+against its best defence line, so depth alone does not
+close the upper bound; width (or better ranking) is the
+binding constraint. Ranking was then sped up without
+changing any score: evaluation splits into a material base
+reused across king replies (exact capture delta) plus a
+king-confinement part whose close-range scan is the
+radius-4 diamond; cand8 depth 16 nodes identical,
+26.334 s to 23.713 s median of 3 same session. No upper
+bound is proved yet.

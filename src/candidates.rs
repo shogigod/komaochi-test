@@ -102,22 +102,34 @@ impl MateSolver {
                 next_kings[SENTE as usize] = Some(entry.1.to());
             }
             legal_moves_into(&next, &mut replies, &mut scratch, next_kings);
+            // Material base once per pool entry: king replies
+            // share it except for a captured piece, so only
+            // the king-dependent part is scored per reply.
+            // Non-king replies (drops, other pieces) take the
+            // whole-board evaluation. Scores are unchanged.
+            let base = material_base(&next);
             entry.0 = if replies.is_empty() {
                 1_000_000
             } else {
                 let worst = replies
                     .iter()
                     .map(|&reply| {
-                        let reply_king = if reply.kind() == KING {
-                            Some(reply.to())
+                        let child = apply(&next, reply);
+                        if reply.kind() == KING {
+                            let captured = next.board[reply.to()];
+                            let child_base = if captured != 0 {
+                                king_capture_base(base, captured, reply.to())
+                            } else {
+                                base
+                            };
+                            child_base + king_confinement(&child, Some(reply.to()))
                         } else {
-                            king
-                        };
-                        evaluate_with_gote_king(&apply(&next, reply), reply_king)
+                            evaluate_with_gote_king(&child, king)
+                        }
                     })
                     .min()
                     .unwrap_or(0);
-                worst + evaluate_with_gote_king(&next, king) / 2 + entry.0 / 10
+                worst + (base + king_confinement(&next, king)) / 2 + entry.0 / 10
             };
         }
         children.sort_unstable_by_key(|c| (-c.0, c.1.packed()));
