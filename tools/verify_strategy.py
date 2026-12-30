@@ -237,11 +237,33 @@ def usi_of(mv):
     return f"{9 - frm[0]}{chr(ord('a') + frm[1])}{dest}{'+' if promote else ''}"
 
 
+INITIALS = {
+    "19": INITIAL,
+    "10": "4k4/9/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w -",
+    "fu-sanbyo": "4k4/9/9/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w 3p",
+}
+
+
 def main():
     cert = json.load(open(sys.argv[1]))
     strategy = cert["strategy"]
-    board, turn, hands = parse_sfen(cert.get("initial_sfen", INITIAL))
+    # The certificate does not get to name its own starting
+    # position, rule convention, or terminal counts: the
+    # initial SFEN is pinned by the handicap, stalemate-is-
+    # loss is the convention this verifier implements, and
+    # header counts are checked against the traversal below.
+    # A certificate for an easier position, or one padded
+    # with unreachable entries, fails here, not passes.
+    expected_initial = INITIALS.get(cert.get("handicap"))
+    if expected_initial is None or cert.get("initial_sfen") != expected_initial:
+        print("FAIL: initial_sfen does not match the named handicap")
+        sys.exit(1)
+    if cert.get("stalemate_is_win") is not True:
+        print("FAIL: stalemate_is_win must be true")
+        sys.exit(1)
+    board, turn, hands = parse_sfen(expected_initial)
     stats = {"nodes": 0, "checkmate": 0, "stalemate": 0}
+    used = set()
     memo = {}
 
     def verify(board, turn, hands, plies):
@@ -260,6 +282,8 @@ def main():
         elif plies == 0:
             result = False
         elif turn == "b":
+            if key[0] in strategy:
+                used.add(key[0])
             usi = strategy.get(key[0])
             chosen = [m for m in moves if usi_of(m) == usi]
             result = bool(chosen) and verify(*apply(board, turn, hands, chosen[0]), plies - 1)
@@ -272,8 +296,29 @@ def main():
         memo[key] = result
         return result
 
-    depth = int(cert["claim"].rsplit(" ", 1)[1])
+    claim = cert.get("claim", "")
+    if not claim.startswith("DTM <= ") or not claim[7:].isdigit():
+        print("FAIL: claim must be 'DTM <= N'")
+        sys.exit(1)
+    depth = int(claim[7:])
     ok = verify(board, turn, hands, depth)
+    # Header terminal counts and entry reachability are part
+    # of the certificate: a pure-checkmate claim with a
+    # stalemate terminal inside, or entries the strategy
+    # never reaches, is a false certificate even when the
+    # mate itself verifies.
+    if cert.get("checkmate_terminals") != stats["checkmate"]:
+        print("FAIL: checkmate_terminals header does not match traversal")
+        ok = False
+    if cert.get("stalemate_terminals") != stats["stalemate"]:
+        print("FAIL: stalemate_terminals header does not match traversal")
+        ok = False
+    if used != set(strategy):
+        print(
+            f"FAIL: {len(strategy) - len(used)} strategy entries unreachable, "
+            f"{len(used - set(strategy))} reached positions unlisted"
+        )
+        ok = False
     print(
         f"{'PASS' if ok else 'FAIL'} DTM<={depth} nodes={stats['nodes']} "
         f"checkmate_terminals={stats['checkmate']} "

@@ -5,7 +5,45 @@
 //! The independent verifier is tools/verify_strategy.py;
 //! this test ties the same file to `cargo test`.
 
-use komaochi_test::{Move, Position, Strategy, handicap, legal_moves, verify_strategy_map};
+use komaochi_test::{
+    Move, Position, SHITATE, Strategy, UWATE, apply, handicap, in_check, legal_moves,
+    verify_strategy_map,
+};
+use std::collections::HashSet;
+
+// Traverse the certificate tree: (checkmate terminals,
+// stalemate terminals, strategy positions reached). Memoised
+// on (position, plies) like the verifier, so counts are per
+// distinct node of the 482-node DAG, matching the Python
+// verifier's accounting.
+fn traverse(
+    pos: &Position,
+    plies: u32,
+    strategy: &Strategy,
+    seen: &mut HashSet<(Position, u32)>,
+    reached: &mut HashSet<Position>,
+) -> (usize, usize) {
+    if !seen.insert((*pos, plies)) {
+        return (0, 0);
+    }
+    let moves = legal_moves(pos);
+    if moves.is_empty() {
+        // A terminal is a mate of uwate, never of shitate.
+        assert_eq!(pos.turn, UWATE, "terminal is uwate to move");
+        return if in_check(pos, UWATE) { (1, 0) } else { (0, 1) };
+    }
+    assert!(plies > 0, "strategy exceeds depth at {}", pos.to_sfen());
+    if pos.turn == SHITATE {
+        reached.insert(*pos);
+        let mv = strategy[pos];
+        traverse(&apply(pos, mv), plies - 1, strategy, seen, reached)
+    } else {
+        moves.iter().fold((0, 0), |(mate, stale), &mv| {
+            let (m, s) = traverse(&apply(pos, mv), plies - 1, strategy, seen, reached);
+            (mate + m, stale + s)
+        })
+    }
+}
 
 // Quoted strings of the strategy object, in file order:
 // SFEN key, USI move, SFEN key, USI move, ...
@@ -32,6 +70,22 @@ fn strategy_20_certificate_verifies() {
     // Header claims stay the ones the proof was issued under.
     assert!(json.contains("\"handicap\": \"19\""), "handicap claim");
     assert!(json.contains("\"claim\": \"DTM <= 20\""), "DTM claim");
+    // The certificate does not name its own starting
+    // position or rule convention: both are pinned here and
+    // in the Python verifier, so a certificate for an easier
+    // position cannot pass either gate.
+    assert!(
+        json.contains("\"initial_sfen\": \"4k4/9/9/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w -\""),
+        "initial SFEN is the 19-piece standard form"
+    );
+    assert!(
+        json.contains("\"stalemate_is_win\": true"),
+        "stalemate convention"
+    );
+    assert!(
+        json.contains("\"checkmate_terminals\": 21"),
+        "checkmate terminal claim"
+    );
     assert!(
         json.contains("\"stalemate_terminals\": 0"),
         "pure checkmate certificate"
@@ -81,4 +135,11 @@ fn strategy_20_certificate_verifies() {
         !verify_strategy_map(&root, 18, &strategy),
         "certificate must not verify at depth 18"
     );
+    // Header counts are recomputed, not trusted: every
+    // terminal is a checkmate, none is a stalemate, and
+    // every strategy entry is reached (no padding).
+    let mut reached = HashSet::new();
+    let (checkmate, stalemate) = traverse(&root, 20, &strategy, &mut HashSet::new(), &mut reached);
+    assert_eq!((checkmate, stalemate), (21, 0), "terminal kinds");
+    assert_eq!(reached.len(), strategy.len(), "all entries reached");
 }
