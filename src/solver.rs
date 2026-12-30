@@ -179,7 +179,11 @@ impl MateSolver {
             }
         }
         children.clear();
-        if pos.turn == SENTE && self.candidate_limit > 0 {
+        if depth == 1 && pos.turn == SENTE && self.candidate_limit == 0 && !self.restrict_attacker {
+            // Depth-1 children are leaves: order cannot change
+            // the result or the node count, so skip scoring.
+            children.extend(moves.iter().map(|&mv| (0, mv)));
+        } else if pos.turn == SENTE && self.candidate_limit > 0 {
             // Candidate ranking in two stages. Stage one is the
             // cheap attacker score (check, capture, promotion,
             // king distance); only its leading pool earns the
