@@ -53,11 +53,14 @@ pub(crate) fn pseudo_moves_into(pos: &Position, moves: &mut Vec<Move>) {
             }
         }
     }
-    // Drops. Files holding an unpromoted pawn of the mover (nifu).
+    // Drops. Files holding an unpromoted pawn of the mover
+    // (nifu), scanned only when a pawn drop is possible.
     let mut pawn_files = [false; 9];
-    for (s, &c) in pos.board.iter().enumerate() {
-        if c != 0 && cell_kind(c) == PAWN && !cell_promoted(c) && cell_owner(c) == owner {
-            pawn_files[file_of(s) as usize] = true;
+    if pos.hands[owner as usize][(PAWN - 1) as usize] > 0 {
+        for (s, &c) in pos.board.iter().enumerate() {
+            if c != 0 && cell_kind(c) == PAWN && !cell_promoted(c) && cell_owner(c) == owner {
+                pawn_files[file_of(s) as usize] = true;
+            }
         }
     }
     for kind in PAWN..=ROOK {
