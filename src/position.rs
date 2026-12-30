@@ -1,0 +1,207 @@
+use crate::*;
+pub const PAWN: u8 = 1;
+pub const LANCE: u8 = 2;
+pub const KNIGHT: u8 = 3;
+pub const SILVER: u8 = 4;
+pub const GOLD: u8 = 5;
+pub const BISHOP: u8 = 6;
+pub const ROOK: u8 = 7;
+pub const KING: u8 = 8;
+
+// Owners.
+pub const SENTE: u8 = 0;
+pub const GOTE: u8 = 1;
+
+// Cell encoding: 0 empty, else kind + 16*promoted + 32*owner.
+pub fn cell(kind: u8, owner: u8, promoted: bool) -> u8 {
+    kind + if promoted { 16 } else { 0 } + 32 * owner
+}
+pub fn cell_kind(c: u8) -> u8 {
+    c % 16
+}
+pub fn cell_owner(c: u8) -> u8 {
+    c / 32
+}
+pub fn cell_promoted(c: u8) -> bool {
+    c % 32 >= 16
+}
+
+// Square index: rank * 9 + file, rank 0 = rank 1 (gote home),
+// file 0 = file 9 (sente's left). Sente moves toward rank 0.
+pub fn sq(file: i32, rank: i32) -> usize {
+    (rank * 9 + file) as usize
+}
+pub(crate) fn file_of(s: usize) -> i32 {
+    (s % 9) as i32
+}
+pub(crate) fn rank_of(s: usize) -> i32 {
+    (s / 9) as i32
+}
+pub(crate) fn on_board(file: i32, rank: i32) -> bool {
+    (0..9).contains(&file) && (0..9).contains(&rank)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Position {
+    pub board: [u8; 81],
+    // Hand counts by kind - 1 (pawn..rook), per owner.
+    pub hands: [[u8; 7]; 2],
+    pub turn: u8,
+}
+
+// Chunked hash: board and hands as u64 words, not byte by byte.
+impl std::hash::Hash for Position {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        for chunk in self.board.chunks_exact(8) {
+            state.write_u64(u64::from_le_bytes(chunk.try_into().unwrap()));
+        }
+        state.write_u8(self.board[80]);
+        for owner in 0..2 {
+            let mut word = 0u64;
+            for kind in 0..7 {
+                word |= (self.hands[owner][kind] as u64) << (8 * kind);
+            }
+            state.write_u64(word);
+        }
+        state.write_u8(self.turn);
+    }
+}
+
+impl Position {
+    // Empty board, sente to move.
+    pub fn empty() -> Position {
+        Position {
+            board: [0; 81],
+            hands: [[0; 7]; 2],
+            turn: SENTE,
+        }
+    }
+
+    // SFEN-like notation, 9 ranks, for records and tests.
+    pub fn to_sfen(&self) -> String {
+        let mut out = String::new();
+        for rank in 0..9 {
+            let mut empty = 0;
+            for file in 0..9 {
+                let c = self.board[sq(file, rank)];
+                if c == 0 {
+                    empty += 1;
+                    continue;
+                }
+                if empty > 0 {
+                    out.push_str(&empty.to_string());
+                    empty = 0;
+                }
+                if cell_promoted(c) {
+                    out.push('+');
+                }
+                let letter = b" PLNSGBRK"[cell_kind(c) as usize] as char;
+                out.push(if cell_owner(c) == SENTE {
+                    letter
+                } else {
+                    letter.to_ascii_lowercase()
+                });
+            }
+            if empty > 0 {
+                out.push_str(&empty.to_string());
+            }
+            if rank < 8 {
+                out.push('/');
+            }
+        }
+        out.push_str(if self.turn == SENTE { " b " } else { " w " });
+        let mut hand = String::new();
+        for owner in [SENTE, GOTE] {
+            for kind in [ROOK, BISHOP, GOLD, SILVER, KNIGHT, LANCE, PAWN] {
+                let n = self.hands[owner as usize][(kind - 1) as usize];
+                if n > 0 {
+                    if n > 1 {
+                        hand.push_str(&n.to_string());
+                    }
+                    let letter = b" PLNSGBR"[kind as usize] as char;
+                    hand.push(if owner == SENTE {
+                        letter
+                    } else {
+                        letter.to_ascii_lowercase()
+                    });
+                }
+            }
+        }
+        out.push_str(if hand.is_empty() { "-" } else { &hand });
+        out
+    }
+
+    // King square of an owner, if present.
+    pub fn king_square(&self, owner: u8) -> Option<usize> {
+        self.board
+            .iter()
+            .position(|&c| c != 0 && cell_kind(c) == KING && cell_owner(c) == owner)
+    }
+}
+
+// Standard handicap starting positions. Shitate is the full sente
+// army; uwate keeps only the named pieces; uwate moves first.
+pub fn handicap(name: &str) -> Option<Position> {
+    let mut pos = Position::empty();
+    // Shitate (sente) full army.
+    let back = [
+        LANCE, KNIGHT, SILVER, GOLD, KING, GOLD, SILVER, KNIGHT, LANCE,
+    ];
+    for (file, &kind) in back.iter().enumerate() {
+        pos.board[sq(file as i32, 8)] = cell(kind, SENTE, false);
+        pos.board[sq(file as i32, 6)] = cell(PAWN, SENTE, false);
+    }
+    pos.board[sq(7, 7)] = cell(ROOK, SENTE, false);
+    pos.board[sq(1, 7)] = cell(BISHOP, SENTE, false);
+    // Uwate king always on 5一.
+    pos.board[sq(4, 0)] = cell(KING, GOTE, false);
+    match name {
+        // 19枚落ち: uwate king alone.
+        "19" => {}
+        // 10枚落ち: uwate king and nine pawns on rank 3.
+        "10" => {
+            for file in 0..9 {
+                pos.board[sq(file, 2)] = cell(PAWN, GOTE, false);
+            }
+        }
+        // 歩三兵: 19-piece handicap plus three pawns in hand.
+        "fu-sanbyo" => {
+            pos.hands[GOTE as usize][(PAWN - 1) as usize] = 3;
+        }
+        _ => return None,
+    }
+    pos.turn = GOTE;
+    Some(pos)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Move {
+    // None for a drop.
+    pub from: Option<usize>,
+    pub to: usize,
+    pub kind: u8,
+    pub promote: bool,
+}
+
+impl Move {
+    // USI notation.
+    pub fn to_usi(&self) -> String {
+        let dest = format!(
+            "{}{}",
+            9 - file_of(self.to),
+            (b'a' + rank_of(self.to) as u8) as char
+        );
+        match self.from {
+            None => format!("{}*{}", b" PLNSGBR"[self.kind as usize] as char, dest),
+            Some(from) => format!(
+                "{}{}{}{}",
+                9 - file_of(from),
+                (b'a' + rank_of(from) as u8) as char,
+                dest,
+                if self.promote { "+" } else { "" }
+            ),
+        }
+    }
+}
+
+// Step directions per kind, sente perspective (forward = -rank).

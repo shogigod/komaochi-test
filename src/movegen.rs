@@ -1,0 +1,160 @@
+use crate::*;
+pub(crate) fn pseudo_moves_into(pos: &Position, moves: &mut Vec<Move>) {
+    let owner = pos.turn;
+    let dir = if owner == SENTE { 1 } else { -1 };
+    moves.clear();
+    for (s, &c) in pos.board.iter().enumerate() {
+        if c == 0 || cell_owner(c) != owner {
+            continue;
+        }
+        let (kind, promoted) = (cell_kind(c), cell_promoted(c));
+        // Stack target buffer; a piece has at most 32 targets.
+        let mut targets = [0usize; 32];
+        let mut n_targets = 0;
+        for &(df, dr) in steps(kind, promoted) {
+            let (f, r) = (file_of(s) + df, rank_of(s) + dr * dir);
+            if on_board(f, r) {
+                targets[n_targets] = sq(f, r);
+                n_targets += 1;
+            }
+        }
+        for &(df, dr) in slides(kind, promoted) {
+            let (mut f, mut r) = (file_of(s), rank_of(s));
+            loop {
+                f += df;
+                r += dr * dir;
+                if !on_board(f, r) {
+                    break;
+                }
+                targets[n_targets] = sq(f, r);
+                n_targets += 1;
+                if pos.board[sq(f, r)] != 0 {
+                    break;
+                }
+            }
+        }
+        for &to in &targets[..n_targets] {
+            let dest = pos.board[to];
+            if dest != 0 && cell_owner(dest) == owner {
+                continue;
+            }
+            if dest != 0 && cell_kind(dest) == KING {
+                continue;
+            }
+            let can_promote =
+                !promoted && promotable(kind) && (in_zone(owner, s) || in_zone(owner, to));
+            if can_promote {
+                moves.push(Move {
+                    from: Some(s),
+                    to,
+                    kind,
+                    promote: true,
+                });
+                if !is_dead(kind, owner, to) {
+                    moves.push(Move {
+                        from: Some(s),
+                        to,
+                        kind,
+                        promote: false,
+                    });
+                }
+            } else if promoted || !is_dead(kind, owner, to) {
+                moves.push(Move {
+                    from: Some(s),
+                    to,
+                    kind,
+                    promote: false,
+                });
+            }
+        }
+    }
+    // Drops. Files holding an unpromoted pawn of the mover (nifu).
+    let mut pawn_files = [false; 9];
+    for (s, &c) in pos.board.iter().enumerate() {
+        if c != 0 && cell_kind(c) == PAWN && !cell_promoted(c) && cell_owner(c) == owner {
+            pawn_files[file_of(s) as usize] = true;
+        }
+    }
+    for kind in PAWN..=ROOK {
+        if pos.hands[owner as usize][(kind - 1) as usize] == 0 {
+            continue;
+        }
+        for to in 0..81 {
+            if pos.board[to] != 0 || is_dead(kind, owner, to) {
+                continue;
+            }
+            if kind == PAWN && pawn_files[file_of(to) as usize] {
+                continue;
+            }
+            moves.push(Move {
+                from: None,
+                to,
+                kind,
+                promote: false,
+            });
+        }
+    }
+}
+
+// Full legal moves, including king safety and uchifuzume.
+pub fn legal_moves(pos: &Position) -> Vec<Move> {
+    let mut out = Vec::new();
+    let mut scratch = Vec::new();
+    legal_moves_into(pos, &mut out, &mut scratch);
+    out
+}
+
+// Legal moves into reusable buffers (search hot path).
+pub(crate) fn legal_moves_into(pos: &Position, out: &mut Vec<Move>, scratch: &mut Vec<Move>) {
+    legal_moves_depth_into(pos, 0, out, scratch)
+}
+
+pub(crate) fn legal_moves_depth_into(
+    pos: &Position,
+    depth: u32,
+    out: &mut Vec<Move>,
+    scratch: &mut Vec<Move>,
+) {
+    // King safety needs a full check only when in check, moving
+    // the king, or moving a piece aligned with the king (the only
+    // pieces that can be shielding it from a sliding attacker).
+    let king = pos.king_square(pos.turn);
+    let checked = in_check(pos, pos.turn);
+    pseudo_moves_into(pos, scratch);
+    out.clear();
+    for i in 0..scratch.len() {
+        let mv = scratch[i];
+        let needs_check = checked
+            || match (mv.from, king) {
+                (Some(from), Some(k)) => {
+                    from == k
+                        || file_of(from) == file_of(k)
+                        || rank_of(from) == rank_of(k)
+                        || (file_of(from) - file_of(k)).abs() == (rank_of(from) - rank_of(k)).abs()
+                }
+                _ => false,
+            };
+        let pawn_drop = mv.from.is_none() && mv.kind == PAWN && depth < 2;
+        if needs_check || pawn_drop {
+            let next = apply(pos, mv);
+            if needs_check && in_check(&next, pos.turn) {
+                continue;
+            }
+            // Uchifuzume: a pawn drop that checkmates is illegal.
+            if pawn_drop && in_check(&next, next.turn) {
+                let mut reply = Vec::new();
+                let mut reply_scratch = Vec::new();
+                legal_moves_depth_into(&next, depth + 1, &mut reply, &mut reply_scratch);
+                if reply.is_empty() {
+                    continue;
+                }
+            }
+        }
+        out.push(mv);
+    }
+}
+
+// Exact mate search: sente (shitate) mates gote (uwate).
+// Iterative deepening over plies; attacker nodes take the minimum,
+// defender nodes the maximum, so the first depth that proves mate
+// is the exact DTM. A transposition table records proven bounds.

@@ -137,3 +137,17 @@ fn checkpoint_resume() {
     assert!(second.nodes < first.nodes / 2);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn file_line_limits() {
+    // Architecture pin: no Rust source file over 300 lines.
+    for dir in ["src", "src/bin", "tests"] {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|e| e == "rs") {
+                let lines = std::fs::read_to_string(&path).unwrap().lines().count();
+                assert!(lines <= 300, "{} has {lines} lines", path.display());
+            }
+        }
+    }
+}

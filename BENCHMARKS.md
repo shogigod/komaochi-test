@@ -18,3 +18,4 @@ Known long value outside the bench: depth14 exact disproof
 1,828,256,838 nodes / 1721 s. Depth9 node count here
 (391,866) differs from the 407,346 in design notes because
 ordering changed; result agrees.
+| split | 2026-12-30 | file split only, behaviour unchanged | 19-exact-depth12 | false | false | 50,255,097 | 46.697 median pre-split; post-split single run recorded in commit | ~1.08M | n/m |
