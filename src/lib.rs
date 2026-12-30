@@ -255,35 +255,64 @@ fn is_dead(kind: u8, owner: u8, s: usize) -> bool {
     }
 }
 
-// Is a square attacked by an owner?
+// Is a square attacked by an owner? Generated outward from the
+// target: step attackers sit on the reverse step squares, sliding
+// attackers are the first piece on each ray.
 pub fn is_attacked(pos: &Position, target: usize, by: u8) -> bool {
     let (tf, tr) = (file_of(target), rank_of(target));
-    for (s, &c) in pos.board.iter().enumerate() {
-        if c == 0 || cell_owner(c) != by {
-            continue;
-        }
-        let (kind, promoted) = (cell_kind(c), cell_promoted(c));
-        let dir = if by == SENTE { 1 } else { -1 };
-        for &(df, dr) in steps(kind, promoted) {
-            if file_of(s) + df == tf && rank_of(s) + dr * dir == tr {
-                return true;
+    let dir = if by == SENTE { 1 } else { -1 };
+    // Step attackers: reverse each kind's steps.
+    for kind in PAWN..=KING {
+        for promoted in [false, true] {
+            if promoted && !promotable(kind) {
+                continue;
+            }
+            for &(df, dr) in steps(kind, promoted) {
+                let (f, r) = (tf - df, tr - dr * dir);
+                if on_board(f, r) {
+                    let c = pos.board[sq(f, r)];
+                    if c != 0
+                        && cell_owner(c) == by
+                        && cell_kind(c) == kind
+                        && cell_promoted(c) == promoted
+                    {
+                        return true;
+                    }
+                }
             }
         }
-        for &(df, dr) in slides(kind) {
-            let (mut f, mut r) = (file_of(s), rank_of(s));
-            loop {
-                f += df;
-                r += dr * dir;
-                if !on_board(f, r) {
-                    break;
-                }
-                if f == tf && r == tr {
+    }
+    // Sliding attackers: first piece on each ray.
+    for (df, dr) in [
+        (-1, -1),
+        (1, -1),
+        (-1, 1),
+        (1, 1),
+        (-1, 0),
+        (1, 0),
+        (0, -1),
+        (0, 1),
+    ] {
+        let (mut f, mut r) = (tf, tr);
+        loop {
+            f += df;
+            r += dr;
+            if !on_board(f, r) {
+                break;
+            }
+            let c = pos.board[sq(f, r)];
+            if c == 0 {
+                continue;
+            }
+            if cell_owner(c) == by {
+                let kind = cell_kind(c);
+                // Attacker slides toward the target: reverse ray.
+                let (rdf, rdr) = (-df, -dr * dir);
+                if slides(kind).contains(&(rdf, rdr)) {
                     return true;
                 }
-                if pos.board[sq(f, r)] != 0 {
-                    break;
-                }
             }
+            break;
         }
     }
     false
@@ -471,7 +500,7 @@ impl MateSolver {
         if depth == 0 {
             return false;
         }
-        if let Some(&(d, proven)) = self.table.get(pos) {
+        if let Some(&(d, proven)) = self.table.get(&mirror_canonical(pos)) {
             if proven && d <= depth {
                 return true;
             }
@@ -495,7 +524,7 @@ impl MateSolver {
                 .iter()
                 .all(|&mv| self.mate_within(&apply(pos, mv), depth - 1))
         };
-        self.table.insert(pos.clone(), (depth, result));
+        self.table.insert(mirror_canonical(pos), (depth, result));
         result
     }
 
@@ -546,4 +575,271 @@ impl Default for MateSolver {
 pub fn verify_dtm(pos: &Position, dtm: u32) -> bool {
     let mut solver = MateSolver::new();
     solver.solve(pos, dtm) == Some(dtm)
+}
+
+// Mirror-canonical position: left-right flip, smaller board wins.
+// The handicap positions are mirror-symmetric, so this halves the
+// search space without changing DTM.
+pub fn mirror_canonical(pos: &Position) -> Position {
+    let mut flipped = pos.clone();
+    for rank in 0..9 {
+        for file in 0..9 {
+            flipped.board[sq(8 - file, rank)] = pos.board[sq(file, rank)];
+        }
+    }
+    if flipped.board < pos.board {
+        flipped
+    } else {
+        pos.clone()
+    }
+}
+
+// Proof-number search for mate existence (df-pn), after the 3x3
+// solver's lesson: forward search only where retrograde cannot go,
+// with exact DTM recovered afterwards by bounded search.
+pub struct ProofSearch {
+    pub nodes: u64,
+    table: std::collections::HashMap<Position, (u64, u64)>,
+}
+
+const INF: u64 = 1_000_000_000;
+
+impl ProofSearch {
+    pub fn new() -> ProofSearch {
+        ProofSearch {
+            nodes: 0,
+            table: std::collections::HashMap::new(),
+        }
+    }
+
+    // Proof and disproof numbers of a position.
+    fn numbers(&mut self, pos: &Position) -> (u64, u64) {
+        let moves = legal_moves(pos);
+        if moves.is_empty() {
+            return if pos.turn == GOTE { (0, INF) } else { (INF, 0) };
+        }
+        if let Some(&pair) = self.table.get(&mirror_canonical(pos)) {
+            return pair;
+        }
+        (1, 1)
+    }
+
+    // Depth-first proof-number search with thresholds.
+    fn search(&mut self, pos: &Position, pn_limit: u64, dn_limit: u64) -> (u64, u64) {
+        self.nodes += 1;
+        let (mut pn, mut dn) = self.numbers(pos);
+        if pn == 0 || dn == 0 || pn >= pn_limit || dn >= dn_limit {
+            return (pn, dn);
+        }
+        let moves = legal_moves(pos);
+        loop {
+            // Expand the most promising child.
+            let mut children: Vec<(Move, Position, u64, u64)> = moves
+                .iter()
+                .map(|&mv| {
+                    let next = apply(pos, mv);
+                    let (cpn, cdn) = self.numbers(&next);
+                    (mv, next, cpn, cdn)
+                })
+                .collect();
+            if pos.turn == SENTE {
+                // OR node: pn = min child pn, dn = sum child dn.
+                children.sort_by_key(|c| c.2);
+                pn = children.iter().map(|c| c.2).min().unwrap_or(INF);
+                dn = children.iter().map(|c| c.3).sum::<u64>().min(INF);
+                if pn == 0 || dn == 0 || pn >= pn_limit || dn >= dn_limit {
+                    break;
+                }
+                let second = children.get(1).map(|c| c.2).unwrap_or(INF);
+                let child_pn_limit = pn_limit.min(second.saturating_add(1));
+                let child_dn_limit = dn_limit.saturating_sub(dn - children[0].3);
+                let next = children[0].1.clone();
+                self.search(&next, child_pn_limit, child_dn_limit);
+            } else {
+                // AND node: pn = sum child pn, dn = min child dn.
+                children.sort_by_key(|c| c.3);
+                pn = children.iter().map(|c| c.2).sum::<u64>().min(INF);
+                dn = children.iter().map(|c| c.3).min().unwrap_or(INF);
+                if pn == 0 || dn == 0 || pn >= pn_limit || dn >= dn_limit {
+                    break;
+                }
+                let second = children.get(1).map(|c| c.3).unwrap_or(INF);
+                let child_dn_limit = dn_limit.min(second.saturating_add(1));
+                let child_pn_limit = pn_limit.saturating_sub(pn - children[0].2);
+                let next = children[0].1.clone();
+                self.search(&next, child_pn_limit, child_dn_limit);
+            }
+        }
+        self.table.insert(mirror_canonical(pos), (pn, dn));
+        (pn, dn)
+    }
+
+    // Mate exists? Returns proof numbers at the root.
+    pub fn prove(&mut self, pos: &Position) -> bool {
+        let (pn, _dn) = self.search(pos, INF, INF);
+        pn == 0
+    }
+}
+
+impl Default for ProofSearch {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+// Heuristic evaluation from sente's perspective: material, king
+// mobility, and attacker pieces near the gote king. Guidance for
+// finding a mate line; exactness comes from bounded proof search.
+pub fn evaluate(pos: &Position) -> i32 {
+    let values = [0, 100, 300, 300, 400, 500, 800, 1000, 0];
+    let mut score = 0;
+    let gote_king = pos.king_square(GOTE);
+    for (s, &c) in pos.board.iter().enumerate() {
+        if c == 0 {
+            continue;
+        }
+        let kind = cell_kind(c);
+        let mut value = values[kind as usize];
+        if cell_promoted(c) {
+            value += 400;
+        }
+        if cell_owner(c) == SENTE {
+            score += value;
+            if let Some(k) = gote_king {
+                let dist = (file_of(s) - file_of(k)).abs() + (rank_of(s) - rank_of(k)).abs();
+                if dist <= 3 {
+                    score += (4 - dist) * 30;
+                }
+            }
+        } else {
+            score -= value;
+        }
+    }
+    for owner in [SENTE, GOTE] {
+        for kind in PAWN..=ROOK {
+            let n = pos.hands[owner as usize][(kind - 1) as usize] as i32;
+            let value = values[kind as usize] * 12 / 10;
+            score += if owner == SENTE {
+                n * value
+            } else {
+                -n * value
+            };
+        }
+    }
+    if in_check(pos, GOTE) {
+        score += 300;
+    }
+    score
+}
+
+// Alpha-beta search returning score and principal variation.
+// Mate scores are near +/-1_000_000, preferring faster mate.
+pub struct Engine {
+    pub nodes: u64,
+}
+
+impl Engine {
+    pub fn new() -> Engine {
+        Engine { nodes: 0 }
+    }
+
+    fn search(
+        &mut self,
+        pos: &Position,
+        depth: u32,
+        mut alpha: i32,
+        mut beta: i32,
+    ) -> (i32, Vec<Move>) {
+        self.nodes += 1;
+        let moves = legal_moves(pos);
+        if moves.is_empty() {
+            return (
+                if pos.turn == GOTE {
+                    1_000_000 + depth as i32
+                } else {
+                    -1_000_000 - depth as i32
+                },
+                Vec::new(),
+            );
+        }
+        if depth == 0 {
+            return (evaluate(pos), Vec::new());
+        }
+        // Attacker candidates: checks, captures, promotions,
+        // drops, and advances toward the gote king. Guidance only;
+        // exact proof uses all legal moves.
+        let moves: Vec<Move> = if pos.turn == SENTE {
+            let king = pos.king_square(GOTE).unwrap_or(4);
+            moves
+                .into_iter()
+                .filter(|&mv| {
+                    let next = apply(pos, mv);
+                    in_check(&next, GOTE)
+                        || mv.from.is_none()
+                        || mv.promote
+                        || pos.board[mv.to] != 0
+                        || rank_of(mv.to) <= 5
+                        || matches!(mv.kind, BISHOP | ROOK)
+                        || (file_of(mv.to) - file_of(king)).abs()
+                            + (rank_of(mv.to) - rank_of(king)).abs()
+                            <= 3
+                })
+                .collect()
+        } else {
+            moves
+        };
+        let mut ordered: Vec<(i32, Move, Position)> = moves
+            .iter()
+            .map(|&mv| {
+                let next = apply(pos, mv);
+                let mut key = evaluate(&next);
+                if in_check(&next, next.turn) {
+                    key += if pos.turn == SENTE { 500 } else { -500 };
+                }
+                (key, mv, next)
+            })
+            .collect();
+        if pos.turn == SENTE {
+            ordered.sort_by_key(|c| -c.0);
+            let mut best = (-2_000_000, Vec::new());
+            for (_, mv, next) in ordered {
+                let (score, mut pv) = self.search(&next, depth - 1, alpha, beta);
+                if score > best.0 {
+                    pv.insert(0, mv);
+                    best = (score, pv);
+                }
+                alpha = alpha.max(best.0);
+                if alpha >= beta {
+                    break;
+                }
+            }
+            best
+        } else {
+            ordered.sort_by_key(|c| c.0);
+            let mut best = (2_000_000, Vec::new());
+            for (_, mv, next) in ordered {
+                let (score, mut pv) = self.search(&next, depth - 1, alpha, beta);
+                if score < best.0 {
+                    pv.insert(0, mv);
+                    best = (score, pv);
+                }
+                beta = beta.min(best.0);
+                if alpha >= beta {
+                    break;
+                }
+            }
+            best
+        }
+    }
+
+    // Iterative deepening to the given depth.
+    pub fn analyse(&mut self, pos: &Position, depth: u32) -> (i32, Vec<Move>) {
+        self.search(pos, depth, -2_000_000, 2_000_000)
+    }
+}
+
+impl Default for Engine {
+    fn default() -> Self {
+        Self::new()
+    }
 }

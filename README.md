@@ -1,2 +1,33 @@
 # komaochi-test
-[WIP] Handicap shogi solver
+
+[WIP] Handicap shogi solver, in Rust.
+
+Standard handicap positions only, easiest first: 19-piece handicap
+(uwate king alone), 10-piece handicap (uwate king and nine pawns),
+fu-sanbyo (19-piece plus three pawns in hand). Uwate moves first.
+Solving means a proof that shitate mates, with exact distance to
+mate in plies against optimal defence.
+
+Design follows the 3x3 solver: exact DTM, fixed-point verification
+of the claimed DTM, results recorded with node counts and
+wall-clock, checkpointed WIP commits. Retrograde analysis does not
+fit a 9x9 full army, so the proof is forward: heuristic search
+finds a mate line, bounded AND-OR search with mirror-canonical
+transposition proves exactness, proof-number search is available.
+
+## Usage
+
+```
+cargo run --release -- 19 15        # exact DTM up to depth 15
+ENGINE=1 cargo run --release -- 19 10   # heuristic mate line
+PROVE=1 cargo run --release -- 19       # proof-number search
+cargo test --release
+```
+
+## Results
+
+| handicap | DTM (plies) | nodes | time |
+|---|---:|---:|---:|
+| 19-piece | >9 (exact search), mate line not yet found | 407,346 at depth 9 | 1.6 s |
+| 10-piece | unsolved | | |
+| fu-sanbyo | unsolved | | |

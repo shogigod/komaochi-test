@@ -1,6 +1,6 @@
 //! CLI: solve one standard handicap, or all of them in order.
 
-use komaochi_test::{MateSolver, handicap, verify_dtm};
+use komaochi_test::{Engine, MateSolver, ProofSearch, handicap, verify_dtm};
 use std::time::Instant;
 
 fn main() {
@@ -15,6 +15,30 @@ fn main() {
             eprintln!("unknown handicap: {name}");
             std::process::exit(2);
         };
+        if std::env::var("ENGINE").is_ok() {
+            let start = Instant::now();
+            let mut engine = Engine::new();
+            let (score, pv) = engine.analyse(&pos, max_depth);
+            let line: Vec<String> = pv.iter().map(|mv| mv.to_usi()).collect();
+            println!(
+                "handicap {name} score {score} nodes {} time {:.3}s pv {}",
+                engine.nodes,
+                start.elapsed().as_secs_f64(),
+                line.join(" ")
+            );
+            continue;
+        }
+        if std::env::var("PROVE").is_ok() {
+            let start = Instant::now();
+            let mut proof = ProofSearch::new();
+            let proven = proof.prove(&pos);
+            println!(
+                "handicap {name} proven {proven} nodes {} time {:.3}s",
+                proof.nodes,
+                start.elapsed().as_secs_f64()
+            );
+            continue;
+        }
         let start = Instant::now();
         let mut solver = MateSolver::new();
         let dtm = solver.solve(&pos, max_depth);
