@@ -233,7 +233,7 @@ impl MateSolver {
     // Attacker moves truncated or restricted: success proves,
     // failure proves nothing.
     pub fn is_limited(&self) -> bool {
-        self.candidate_limit > 0 || self.restrict_attacker
+        self.candidate_limit > 0 || self.restrict_attacker || self.no_defender_capture
     }
 
     // Apply the configured entry capacity to the table.

@@ -30,6 +30,7 @@ pub use checkpoint::*;
 pub use engine::*;
 pub use eval::*;
 pub use movegen::*;
+pub use ordering::allows_defender_capture;
 pub(crate) use ordering::*;
 pub use position::*;
 pub use proof::*;

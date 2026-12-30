@@ -130,10 +130,11 @@ impl MateSolver {
                 break;
             }
             let chosen = if current.turn == SENTE {
-                moves
-                    .iter()
-                    .copied()
-                    .find(|&mv| self.mate_within_root(&apply(&current, mv), remaining - 1))
+                moves.iter().copied().find(|&mv| {
+                    let next = apply(&current, mv);
+                    !(self.no_defender_capture && allows_defender_capture(&next))
+                        && self.mate_within_root(&next, remaining - 1)
+                })
             } else if self.is_limited() {
                 // Sample defence under a limited proof:
                 // any reply the strategy still mates against.

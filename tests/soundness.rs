@@ -22,17 +22,18 @@ fn checkpoint_bounds(path: &std::path::Path) -> (Vec<u8>, Vec<(i32, i32)>) {
 #[test]
 fn limited_failure_stores_no_disproof() {
     let pos = handicap("19").unwrap();
-    for limited in ["candidate", "restrict"] {
+    for limited in ["candidate", "restrict", "nocap"] {
         let dir =
             std::env::temp_dir().join(format!("komaochi-sound-{limited}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("table.ckpt");
         let _ = std::fs::remove_file(&path);
         let mut solver = MateSolver::new();
-        if limited == "candidate" {
-            solver.candidate_limit = 1;
-        } else {
-            solver.restrict_attacker = true;
+        match limited {
+            "candidate" => solver.candidate_limit = 1,
+            "restrict" => solver.restrict_attacker = true,
+            "nocap" => solver.no_defender_capture = true,
+            _ => solver.no_defender_capture = true,
         }
         solver.checkpoint_path = Some(path.clone());
         // Failure under a limit is unknown, and no disproven
@@ -45,6 +46,7 @@ fn limited_failure_stores_no_disproof() {
         // a poisoned root disproof would answer in one node.
         solver.candidate_limit = 0;
         solver.restrict_attacker = false;
+        solver.no_defender_capture = false;
         solver.checkpoint_path = None;
         let before = solver.nodes;
         assert_eq!(solver.prove_within(&pos, 4), SearchOutcome::Disproven);
@@ -130,7 +132,7 @@ fn extracted_strategy_verifies_against_every_defence() {
     // Exact, candidate-limited, and restricted proofs all
     // extract the same complete strategy: one sente move for
     // each of the two king replies.
-    for limited in ["exact", "candidate", "restrict"] {
+    for limited in ["exact", "candidate", "restrict", "nocap"] {
         let mut solver = MateSolver::new();
         match limited {
             "candidate" => solver.candidate_limit = 1,
@@ -158,4 +160,24 @@ fn extracted_strategy_verifies_against_every_defence() {
     capped.node_limit = 1;
     assert!(capped.extract_strategy(&pos, 2).is_none());
     assert!(capped.aborted);
+}
+
+#[test]
+fn defender_capture_predicate_is_legal_capture() {
+    // Gote king 5a, undefended sente pawn 5b: the king can
+    // capture it, so a sente move leaving this position is
+    // outside the no-capture class.
+    let mut pos = Position::empty();
+    pos.board[sq(4, 0)] = cell(KING, GOTE, false);
+    pos.board[sq(4, 1)] = cell(PAWN, SENTE, false);
+    pos.board[sq(4, 8)] = cell(KING, SENTE, false);
+    pos.turn = GOTE;
+    assert!(allows_defender_capture(&pos));
+    // A rook on rank 2 defends the pawn: capturing it would
+    // move into check, so no legal capture exists.
+    pos.board[sq(0, 1)] = cell(ROOK, SENTE, false);
+    assert!(!allows_defender_capture(&pos));
+    // No sente piece within reach: no capture.
+    pos.board[sq(4, 1)] = 0;
+    assert!(!allows_defender_capture(&pos));
 }

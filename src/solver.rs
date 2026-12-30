@@ -31,6 +31,10 @@ pub struct MateSolver {
     // major promotion/approach, captures near the king.
     // A proof under restriction is a complete upper bound.
     pub restrict_attacker: bool,
+    // No-capture strategy class: sente moves after which the
+    // defender has no legal capture are the only sente moves.
+    // Hard filter before candidate extraction (see ordering).
+    pub no_defender_capture: bool,
     // Table capacity bound in entries (rounded down to
     // whole buckets); set before searching.
     pub table_capacity: usize,
@@ -51,6 +55,7 @@ impl MateSolver {
             checkpoint_path: None,
             checkpoint_interval: 0,
             restrict_attacker: false,
+            no_defender_capture: false,
             table_capacity: DEFAULT_TABLE_CAPACITY,
             last_checkpoint_nodes: 0,
         }
@@ -169,96 +174,7 @@ impl MateSolver {
         }
         let prunes_before = self.rep_prunes;
         path.push(key);
-        // Children with ordering scores, best first for the mover.
-        let king = kings[GOTE as usize];
-        // King and sente coordinates once per node; scoring
-        // loops over moves and sente pieces would otherwise
-        // repeat the same table lookups.
-        let king_coords = king.map(|k| (file_of(k), rank_of(k)));
-        let mut sente_squares = [(0usize, 0i32, 0i32); 81];
-        let mut n_sente = 0;
-        if pos.turn == GOTE {
-            for (sq_idx, &c) in pos.board.iter().enumerate() {
-                if c != 0 && cell_owner(c) == SENTE {
-                    sente_squares[n_sente] = (sq_idx, file_of(sq_idx), rank_of(sq_idx));
-                    n_sente += 1;
-                }
-            }
-        }
-        children.clear();
-        if depth == 1 && pos.turn == SENTE && self.candidate_limit == 0 && !self.restrict_attacker {
-            // Depth-1 children are leaves: order cannot change
-            // the result or the node count, so skip scoring.
-            children.extend(moves.iter().map(|&mv| (0, mv)));
-        } else if pos.turn == SENTE && self.candidate_limit > 0 {
-            // Candidate ranking in two stages. Stage one is the
-            // cheap attacker score (check, capture, promotion,
-            // king distance); only its leading pool earns the
-            // two-ply greedy confinement score, the rollout
-            // policy that finds 18-ply mate lines: the worst
-            // king reply dominates. Scoring every legal move
-            // two plies deep cost ~70us per node and starved
-            // the proof search of nodes.
-            for &mv in &moves {
-                let next = apply(pos, mv);
-                children.push((attacker_score(pos, mv, &next, king), mv));
-            }
-            children.sort_unstable_by_key(|c| -c.0);
-            children.truncate((self.candidate_limit * 3).max(24));
-            for entry in children.iter_mut() {
-                let mv = entry.1;
-                let next = apply(pos, mv);
-                let replies = legal_moves(&next);
-                let greedy = if replies.is_empty() {
-                    1_000_000
-                } else {
-                    let worst = replies
-                        .iter()
-                        .map(|&reply| evaluate(&apply(&next, reply)))
-                        .min()
-                        .unwrap_or(0);
-                    worst + evaluate(&next) / 2 + entry.0 / 10
-                };
-                entry.0 = if path.contains(&canonical_key(hash_after(pos, mv, hash))) {
-                    greedy - 400
-                } else {
-                    greedy
-                };
-            }
-            children.sort_unstable_by_key(|c| -c.0);
-            children.truncate(self.candidate_limit);
-        } else {
-            for &mv in &moves {
-                let score = if pos.turn == SENTE {
-                    // Exact disproof explores every attacker move,
-                    // so ordering only needs to be cheap: capture,
-                    // promotion, drop, and king distance. The full
-                    // attacker score cost more than it saved.
-                    let mut score = 0;
-                    if pos.board[mv.to()] != 0 {
-                        score += 200;
-                    }
-                    if mv.promote() {
-                        score += 150;
-                    }
-                    if mv.from().is_none() {
-                        score += 80;
-                    }
-                    if let Some((kf, kr)) = king_coords {
-                        let dist = (file_of(mv.to()) - kf).abs() + (rank_of(mv.to()) - kr).abs();
-                        score += (12 - dist) * 8;
-                    }
-                    score
-                } else {
-                    defender_score(pos, mv, &sente_squares[..n_sente], king)
-                };
-                children.push((score, mv));
-            }
-            if pos.turn == SENTE && self.restrict_attacker {
-                children.retain(|&(_, mv)| attacker_relevant(pos, mv, king));
-            }
-            children.sort_unstable_by_key(|c| -c.0);
-        }
+        self.order_children(pos, hash, kings, depth, path, &moves, &mut children);
         let mut result = pos.turn == GOTE;
         for &(_, mv) in children.iter() {
             if self.aborted {

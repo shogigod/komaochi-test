@@ -125,6 +125,12 @@ impl MateSolver {
             let mut chosen = false;
             for &(_, mv) in &scored {
                 let next = apply(pos, mv);
+                // The chosen move itself must stay in the
+                // no-capture class, not only its successors:
+                // the child proof cannot see this move.
+                if self.no_defender_capture && allows_defender_capture(&next) {
+                    continue;
+                }
                 if self.mate_within_root(&next, depth - 1)
                     && !self.aborted
                     && self.collect_strategy(&next, depth - 1, strategy, expanded)

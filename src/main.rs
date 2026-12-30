@@ -99,6 +99,9 @@ fn main() {
         if std::env::var("RESTRICT").is_ok() {
             solver.restrict_attacker = true;
         }
+        if std::env::var("NOCAP").is_ok() {
+            solver.no_defender_capture = true;
+        }
         if let Ok(cand) = std::env::var("CAND") {
             solver.candidate_limit = cand.parse().unwrap_or(0);
         }
