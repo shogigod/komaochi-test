@@ -8,7 +8,7 @@ use crate::{
 
 mod drop_masks;
 mod existence;
-use drop_masks::{FILE_MASKS, dead_mask};
+use drop_masks::{DEAD_MASKS, FILE_MASKS};
 pub(crate) use existence::{has_any_non_king_move, has_capture_by, has_king_escape};
 pub(crate) fn pseudo_moves_into(pos: &Position, moves: &mut Vec<Move>) {
     let owner = pos.turn;
@@ -82,7 +82,7 @@ pub(crate) fn pseudo_moves_into(pos: &Position, moves: &mut Vec<Move>) {
         if pos.hands[owner as usize][(kind - 1) as usize] == 0 {
             continue;
         }
-        let mut targets = empty_mask & !dead_mask(kind, owner);
+        let mut targets = empty_mask & !DEAD_MASKS[owner as usize][kind as usize];
         if kind == PAWN {
             targets &= !pawn_files_mask;
         }

@@ -16,30 +16,40 @@ pub(super) const FILE_MASKS: [u128; 9] = {
     masks
 };
 
-// Squares where dropping `kind` for `owner` is dead.
-pub(super) const fn dead_mask(kind: u8, owner: u8) -> u128 {
-    let mut mask = 0u128;
-    let mut s = 0;
-    while s < 81 {
-        let rank = s / 9;
-        let dead = match (kind, owner) {
-            (PAWN | LANCE, SHITATE) => rank == 0,
-            (PAWN | LANCE, _) => rank == 8,
-            (KNIGHT, SHITATE) => rank <= 1,
-            (KNIGHT, _) => rank >= 7,
-            _ => false,
-        };
-        if dead {
-            mask |= 1u128 << s;
+// Squares where dropping a kind for an owner is dead,
+// precomputed per owner and kind: a runtime const-fn call
+// per drop kind measured slower on the 10-piece row.
+pub(super) const DEAD_MASKS: [[u128; 8]; 2] = {
+    let mut masks = [[0u128; 8]; 2];
+    let mut owner = 0;
+    while owner < 2 {
+        let mut kind = 0;
+        while kind < 8 {
+            let mut s = 0;
+            while s < 81 {
+                let rank = s / 9;
+                let dead = match (kind as u8, owner as u8) {
+                    (PAWN | LANCE, SHITATE) => rank == 0,
+                    (PAWN | LANCE, _) => rank == 8,
+                    (KNIGHT, SHITATE) => rank <= 1,
+                    (KNIGHT, _) => rank >= 7,
+                    _ => false,
+                };
+                if dead {
+                    masks[owner][kind] |= 1u128 << s;
+                }
+                s += 1;
+            }
+            kind += 1;
         }
-        s += 1;
+        owner += 1;
     }
-    mask
-}
+    masks
+};
 
 #[cfg(test)]
 mod tests {
-    use super::{FILE_MASKS, dead_mask};
+    use super::{DEAD_MASKS, FILE_MASKS};
     use crate::{PAWN, ROOK, SHITATE, UWATE, file_of, is_dead};
 
     // Masks pinned against the rule predicates they replace.
@@ -49,7 +59,7 @@ mod tests {
             for owner in [SHITATE, UWATE] {
                 for s in 0..81 {
                     assert_eq!(
-                        dead_mask(kind, owner) >> s & 1 == 1,
+                        DEAD_MASKS[owner as usize][kind as usize] >> s & 1 == 1,
                         is_dead(kind, owner, s)
                     );
                     assert_eq!(FILE_MASKS[file_of(s) as usize] >> s & 1, 1);
