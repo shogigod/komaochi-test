@@ -271,3 +271,28 @@ radius-4 diamond; cand8 depth 16 nodes identical,
 26.334 s to 23.713 s median of 3 same session. The upper
 bound DTM <= 20 stands by the fixed-move strategy above;
 remaining is exact DTM in {16, 18, 20}.
+
+## Fixed-prefix and guided probes at 18/16 (2026-12-30)
+
+The published fixed sequence does not shorten: with the
+first k shitate moves fixed and the tail exhaustive against
+every uwate reply (`strategy20` TARGET/FIXED_COUNT), mate
+within 18 fails for k = 8, 7, 6, 5 (824 / 31,886 / 899,293 /
+10,515,096 nodes; k = 5 took 81.126 s) and mate within 16
+fails for k = 7, 6, 5 (1,241 / 52,346 / 830,903 nodes).
+Failing tail positions have the king escaped to the far
+side (files 1-2) while the attack is built on the 7-file;
+the fixed class is exhausted at these depths, which says
+nothing about DTM itself. k = 4 at 18 (tail 9) is unmeasured:
+`strategy20` has no checkpoint, so it is not run long.
+Guided exact search (`ONLY=1`, GUIDE = the published eight
+moves, ordering only, node cap 100M, checkpoint every 10M
+nodes on disk) at depth 18 aborted unknown: 100,000,000
+nodes, 88.273 s, table 4,452,936, checkpoint retained at
+~/workspace/tmp/komaochi/guided18.ckpt (136MB). Backtracking
+around the guide does not close 18 within that budget;
+extending the cap without a better guide or ranking is
+blind search and is not the main line. The 20-ply
+certificate still verifies independently
+(`tools/verify_strategy.py docs/strategy-20.json`: PASS,
+481 nodes, 18 checkmate + 3 stalemate terminals).
