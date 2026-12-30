@@ -90,8 +90,7 @@ pub(crate) fn mate_in_1(
         // Cheap verify first: king escape early-exits. Full
         // reply generation only when the king is trapped but
         // other defender pieces or drops might still move.
-        if !has_king_escape(&next, king) && !has_any_non_king_move(&next)
-        {
+        if !has_king_escape(&next, king) && !has_any_non_king_move(&next) {
             return true;
         }
     }

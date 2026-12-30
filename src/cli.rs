@@ -3,8 +3,7 @@
 
 use crate::{
     Engine, MateSolver, Move, ParallelConfig, SearchOutcome, apply, handicap, legal_moves,
-    mate_within_parallel,
-    rollout, verify_dtm,
+    mate_within_parallel, rollout, verify_dtm,
 };
 use std::time::Instant;
 

@@ -24,6 +24,7 @@ truncation.
 | `ordering` | move ordering scores for both sides |
 | `candidates` | candidate restriction and strategy classes |
 | `solver` | bounded AND-OR exact search, outcomes proven/disproven/unknown |
+| `stats` | opt-in search measurement counters |
 | `store` | bound storage policy for solver results |
 | `tt` | fixed-bucket transposition table |
 | `checkpoint` | bound checkpoint save/load and format versioning |

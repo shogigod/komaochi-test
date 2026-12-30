@@ -139,19 +139,7 @@ impl MateSolver {
             self.uwate_hand_nodes += 1;
         }
         if self.hand_stats && depth >= 1 {
-            let mut code: u128 = 0;
-            for (i, hand) in pos.hands.iter().enumerate() {
-                for (j, &n) in hand.iter().enumerate() {
-                    code |= (n as u128) << (5 * (i * 7 + j));
-                }
-            }
-            match self.board_hands_seen.get(&crate::board_hash(pos)) {
-                Some(&seen) if seen != code => self.hand_variant_nodes += 1,
-                Some(_) => {}
-                None => {
-                    self.board_hands_seen.insert(crate::board_hash(pos), code);
-                }
-            }
+            self.note_hand_variant(pos);
         }
         if self.checkpoint_interval > 0
             && self.nodes - self.last_checkpoint_nodes >= self.checkpoint_interval

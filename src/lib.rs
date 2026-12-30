@@ -28,6 +28,7 @@ mod proof;
 mod rollout;
 mod sfen;
 mod solver;
+mod stats;
 mod store;
 mod strategy;
 mod tt;
@@ -47,7 +48,9 @@ pub(crate) use eval::{
 };
 pub(crate) use mate1::mate_in_1;
 pub use movegen::legal_moves;
-pub(crate) use movegen::{has_any_non_king_move, has_capture_by, has_king_escape, legal_moves_into};
+pub(crate) use movegen::{
+    has_any_non_king_move, has_capture_by, has_king_escape, legal_moves_into,
+};
 pub use movetype::Move;
 pub use ordering::allows_defender_capture;
 pub(crate) use ordering::{attacker_score, defender_score};
