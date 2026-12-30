@@ -75,4 +75,26 @@ fn main() {
         let result = solver.prove_within(&pos, 1);
         (result, solver.nodes, solver.table_len())
     });
+    // Strategy extraction plus independent verification on
+    // the branching mate fixture (king 5a, rook 1b, gold in
+    // hand, gote to move): two king replies, gold-drop mate
+    // against each. Proven only if the extracted strategy
+    // verifies against every defence.
+    run("strategy-extract-verify", SearchOutcome::Proven, || {
+        let mut pos = Position::empty();
+        pos.board[sq(4, 0)] = cell(KING, GOTE, false);
+        pos.board[sq(8, 1)] = cell(ROOK, SENTE, false);
+        pos.board[sq(4, 8)] = cell(KING, SENTE, false);
+        pos.hands[SENTE as usize][(GOLD - 1) as usize] = 1;
+        pos.turn = GOTE;
+        let mut solver = MateSolver::new();
+        solver.candidate_limit = 1;
+        let result = match solver.extract_strategy(&pos, 2) {
+            Some(strategy) if strategy.len() == 2 && verify_strategy_map(&pos, 2, &strategy) => {
+                SearchOutcome::Proven
+            }
+            _ => SearchOutcome::Unknown,
+        };
+        (result, solver.nodes, solver.table_len())
+    });
 }

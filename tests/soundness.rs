@@ -106,3 +106,56 @@ fn verify_strategy_checks_every_defence() {
     defended.turn = GOTE;
     assert!(!verify_strategy(&defended, 2, &|_| Some(mate)));
 }
+
+// Branching mate fixture from the rules: gote king 5a, sente
+// rook 1b covering rank 2, sente gold in hand, gote to move.
+// The king has exactly two replies (4a and 6a; rank-2 squares
+// are rook-covered), and a gold drop beside the king (4b or
+// 6b, rook-protected) mates each time: mate in two plies,
+// and no mate in one because gote moves first.
+fn branching_mate() -> Position {
+    let mut pos = Position::empty();
+    pos.board[sq(4, 0)] = cell(KING, GOTE, false);
+    pos.board[sq(8, 1)] = cell(ROOK, SENTE, false);
+    pos.board[sq(4, 8)] = cell(KING, SENTE, false);
+    pos.hands[SENTE as usize][(GOLD - 1) as usize] = 1;
+    pos.turn = GOTE;
+    pos
+}
+
+#[test]
+fn extracted_strategy_verifies_against_every_defence() {
+    let pos = branching_mate();
+    assert_eq!(legal_moves(&pos).len(), 2);
+    // Exact, candidate-limited, and restricted proofs all
+    // extract the same complete strategy: one sente move for
+    // each of the two king replies.
+    for limited in ["exact", "candidate", "restrict"] {
+        let mut solver = MateSolver::new();
+        match limited {
+            "candidate" => solver.candidate_limit = 1,
+            "restrict" => solver.restrict_attacker = true,
+            _ => {}
+        }
+        let strategy = solver
+            .extract_strategy(&pos, 2)
+            .unwrap_or_else(|| panic!("{limited} proof must extract"));
+        assert_eq!(strategy.len(), 2, "{limited}");
+        assert!(verify_strategy_map(&pos, 2, &strategy), "{limited}");
+        assert!(!verify_strategy_map(&pos, 1, &strategy), "{limited}");
+        // Dropping either reply's move breaks verification:
+        // the verifier really checks every defence.
+        let mut broken = strategy.clone();
+        let dropped = *broken.keys().next().unwrap();
+        broken.remove(&dropped);
+        assert!(!verify_strategy_map(&pos, 2, &broken), "{limited}");
+    }
+    // No proof, no strategy: depth 1 is disproven exactly,
+    // and a node-capped search aborts without one.
+    let mut solver = MateSolver::new();
+    assert!(solver.extract_strategy(&pos, 1).is_none());
+    let mut capped = MateSolver::new();
+    capped.node_limit = 1;
+    assert!(capped.extract_strategy(&pos, 2).is_none());
+    assert!(capped.aborted);
+}

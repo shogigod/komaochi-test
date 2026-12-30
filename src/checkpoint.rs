@@ -170,35 +170,6 @@ pub fn verify_dtm(pos: &Position, dtm: u32) -> bool {
     solver.solve(pos, dtm) == Some(dtm)
 }
 
-// Complete upper-bound verification of a candidate strategy:
-// `choose` names the attacker move at every sente node, and
-// every legal defender reply is checked, so success proves
-// mate within `depth` plies (DTM <= depth) independently of
-// the search, its table, and any candidate restriction used
-// to find the strategy. A single rollout line is not a
-// strategy and verifies nothing here.
-pub fn verify_strategy(
-    pos: &Position,
-    depth: u32,
-    choose: &dyn Fn(&Position) -> Option<Move>,
-) -> bool {
-    let moves = legal_moves(pos);
-    if moves.is_empty() {
-        return pos.turn == GOTE;
-    }
-    if depth == 0 {
-        return false;
-    }
-    if pos.turn == SENTE {
-        let Some(mv) = choose(pos) else { return false };
-        moves.contains(&mv) && verify_strategy(&apply(pos, mv), depth - 1, choose)
-    } else {
-        moves
-            .iter()
-            .all(|&mv| verify_strategy(&apply(pos, mv), depth - 1, choose))
-    }
-}
-
 // Mirror-canonical position: left-right flip, smaller board wins.
 // The handicap positions are mirror-symmetric, so this halves the
 // search space without changing DTM.

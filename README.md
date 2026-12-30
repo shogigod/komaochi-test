@@ -28,7 +28,12 @@ finds a mate line, bounded AND-OR search with mirror-canonical
 transposition proves exactness. Search outcomes are
 proven, disproven, or unknown: a candidate-limited or
 attacker-restricted failure is unknown, never a disproof,
-and stores no bound. Plain df-pn is unfit for the bare
+and stores no bound. A proof is accepted only with its
+complete strategy: extraction expands every defender reply,
+and the strategy is verified independently before it is
+reported (`strategy_entries`, `strategy_verified` in the
+CLI); a rollout line alone proves no upper bound. Plain
+df-pn is unfit for the bare
 king and disabled (see RESEARCH.md).
 
 ## Usage

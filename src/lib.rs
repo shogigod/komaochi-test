@@ -21,6 +21,7 @@ mod position;
 mod proof;
 mod rollout;
 mod solver;
+mod strategy;
 mod tt;
 mod zobrist;
 
@@ -34,5 +35,6 @@ pub use position::*;
 pub use proof::*;
 pub use rollout::*;
 pub use solver::*;
+pub use strategy::*;
 pub use tt::*;
 pub use zobrist::*;

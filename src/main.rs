@@ -133,6 +133,15 @@ fn main() {
                 // for the proof attempt, not for reading it back.
                 solver.node_limit = 0;
                 solver.aborted = false;
+                // Acceptance evidence for the proof: the
+                // complete strategy, extracted and verified
+                // against every defender reply. A proof that
+                // cannot produce one is reported, not hidden.
+                let strategy = solver.extract_strategy(&pos, dtm);
+                let (strategy_entries, strategy_verified) = match &strategy {
+                    Some(map) => (map.len(), true),
+                    None => (0, false),
+                };
                 let pv = solver.principal_variation(&pos, dtm);
                 let line: Vec<String> = pv.iter().map(|mv| mv.to_usi()).collect();
                 // A limited proof is a strategy upper bound
@@ -144,7 +153,7 @@ fn main() {
                     verify_dtm(&pos, dtm).to_string()
                 };
                 println!(
-                    "handicap {name} sfen {} outcome {outcome} dtm {dtm} nodes {} time {elapsed:.3}s verified {verified} pv {}",
+                    "handicap {name} sfen {} outcome {outcome} dtm {dtm} nodes {} time {elapsed:.3}s verified {verified} strategy_entries {strategy_entries} strategy_verified {strategy_verified} pv {}",
                     pos.to_sfen(),
                     solver.nodes,
                     line.join(" ")

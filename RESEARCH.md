@@ -44,7 +44,18 @@ files must not be used as exact evidence. A candidate
 strategy proves an upper bound only through complete
 verification against every defender reply
 (verify_strategy), which is the order of work: upper-bound
-strategy first, lower-bound disproof after.
+strategy first, lower-bound disproof after. Extraction is
+implemented (`extract_strategy`): sente moves are read back
+by re-proving children in attacker-score order, every
+defender reply is expanded, a position counts as covered
+only after its subtree succeeds, and the extracted map is
+returned only if independent verification against every
+defence passes. The CLI reports the entry count and
+verification result with every proof; the bench case
+`strategy-extract-verify` pins the branching fixture
+(2 king replies, gold-drop mate against each, 18 nodes).
+No candidate strategy for the 19-piece handicap itself is
+known yet, so no upper bound is claimed.
 
 ## Methods surveyed
 

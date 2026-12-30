@@ -1,0 +1,148 @@
+use crate::*;
+
+// A complete attacker strategy: the sente move at every sente
+// position the defender can reach. This, not a rollout line,
+// is what proves an upper bound (DTM <= depth).
+pub type Strategy = std::collections::HashMap<Position, Move, FastBuildHasher>;
+
+// Complete upper-bound verification of a candidate strategy:
+// `choose` names the attacker move at every sente node, and
+// every legal defender reply is checked, so success proves
+// mate within `depth` plies (DTM <= depth) independently of
+// the search, its table, and any candidate restriction used
+// to find the strategy. A single rollout line is not a
+// strategy and verifies nothing here.
+pub fn verify_strategy(
+    pos: &Position,
+    depth: u32,
+    choose: &dyn Fn(&Position) -> Option<Move>,
+) -> bool {
+    let moves = legal_moves(pos);
+    if moves.is_empty() {
+        return pos.turn == GOTE;
+    }
+    if depth == 0 {
+        return false;
+    }
+    if pos.turn == SENTE {
+        let Some(mv) = choose(pos) else { return false };
+        moves.contains(&mv) && verify_strategy(&apply(pos, mv), depth - 1, choose)
+    } else {
+        moves
+            .iter()
+            .all(|&mv| verify_strategy(&apply(pos, mv), depth - 1, choose))
+    }
+}
+
+// Verify an extracted strategy map against every defence.
+pub fn verify_strategy_map(pos: &Position, depth: u32, strategy: &Strategy) -> bool {
+    verify_strategy(pos, depth, &|p| strategy.get(p).copied())
+}
+
+impl MateSolver {
+    // Extract the complete strategy behind a proof at `depth`,
+    // or None if this solver cannot prove mate within `depth`
+    // (exact failure, limited failure, or abort alike: none of
+    // them yields a strategy). Sente moves are read back by
+    // re-proving each child, which the table makes cheap after
+    // a proof; every defender reply is expanded. A returned
+    // strategy is verified against every defence before it
+    // leaves, so Some is an upper-bound proof (DTM <= depth)
+    // that no longer trusts the search that found it.
+    pub fn extract_strategy(&mut self, pos: &Position, depth: u32) -> Option<Strategy> {
+        self.sync_table_capacity();
+        if let Err(e) = self.load_checkpoint() {
+            eprintln!("checkpoint load failed, ignoring file: {e}");
+        }
+        let extracted = self.extract_strategy_loaded(pos, depth);
+        if let Err(e) = self.save_checkpoint() {
+            eprintln!("checkpoint save failed: {e}");
+        }
+        extracted
+    }
+
+    // Extraction with the checkpoint already loaded.
+    fn extract_strategy_loaded(&mut self, pos: &Position, depth: u32) -> Option<Strategy> {
+        if !self.mate_within_root(pos, depth) || self.aborted {
+            return None;
+        }
+        let mut strategy = Strategy::default();
+        // Smallest remaining depth each position was fully
+        // expanded at; a revisit with at least that much depth
+        // left is already covered, a tighter revisit
+        // re-expands and overwrites with the tighter move.
+        let mut expanded: std::collections::HashMap<Position, u32, FastBuildHasher> =
+            std::collections::HashMap::default();
+        if !self.collect_strategy(pos, depth, &mut strategy, &mut expanded) {
+            return None;
+        }
+        // One move per position must serve every depth the
+        // position is reached at; only the independent
+        // verifier can certify that, so it gates the result.
+        verify_strategy_map(pos, depth, &strategy).then_some(strategy)
+    }
+
+    // Expand one strategy node; false if any defender reply
+    // escapes the proof. A position enters `expanded` only
+    // after its whole subtree succeeded: recording it before
+    // the children would let a failed expansion masquerade as
+    // covered when another branch reaches the same position.
+    fn collect_strategy(
+        &mut self,
+        pos: &Position,
+        depth: u32,
+        strategy: &mut Strategy,
+        expanded: &mut std::collections::HashMap<Position, u32, FastBuildHasher>,
+    ) -> bool {
+        if expanded.get(pos).is_some_and(|&seen| seen <= depth) {
+            return true;
+        }
+        let moves = legal_moves(pos);
+        if moves.is_empty() {
+            return pos.turn == GOTE;
+        }
+        if depth == 0 {
+            return false;
+        }
+        let done = if pos.turn == GOTE {
+            // Every legal defender reply stays in the strategy.
+            moves
+                .iter()
+                .all(|&mv| self.collect_strategy(&apply(pos, mv), depth - 1, strategy, expanded))
+        } else {
+            // Best-scoring sente moves first: under a candidate
+            // limit or restriction a failing child is unknown
+            // and its re-search is the expensive kind, so the
+            // proving child must be tried early. A proving
+            // child is a complete sub-strategy; a failing one
+            // is simply not chosen.
+            let king = pos.king_square(GOTE);
+            let mut scored: Vec<(i32, Move)> = moves
+                .iter()
+                .map(|&mv| (attacker_score(pos, mv, &apply(pos, mv), king), mv))
+                .collect();
+            scored.sort_unstable_by_key(|c| -c.0);
+            let mut chosen = false;
+            for &(_, mv) in &scored {
+                let next = apply(pos, mv);
+                if self.mate_within_root(&next, depth - 1)
+                    && !self.aborted
+                    && self.collect_strategy(&next, depth - 1, strategy, expanded)
+                {
+                    strategy.insert(*pos, mv);
+                    chosen = true;
+                    break;
+                }
+                if self.aborted {
+                    break;
+                }
+            }
+            chosen
+        };
+        if done {
+            let seen = expanded.entry(*pos).or_insert(depth);
+            *seen = (*seen).min(depth);
+        }
+        done
+    }
+}

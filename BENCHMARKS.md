@@ -57,3 +57,4 @@ ordering changed; result agrees.
 Historical cand8/restrict rows above record `false`: that is
 a limited-search failure, now reported as unknown. It was
 never a disproof.
+| strategy-extract-verify | 2026-12-30 | candidate-limited (CAND=1) extraction in attacker-score order + independent every-defence verification; branching fixture, 2 king replies | proven | proven | 18 | <0.001 (median of 3) | | table 5 |
