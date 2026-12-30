@@ -28,3 +28,5 @@ ordering changed; result agrees.
 | move-pack | 2026-12-30 | same | 19-exact-depth12 | false | false | 50,173,318 | 18.179 (1 run) | 2,759,987 | n/m |
 | kings | 2026-12-30 | king squares threaded, no per-node board scans; bench prints table size | 19-exact-depth9 | false | false | 389,739 | 0.251 | 1,553,748 | table 133,918 |
 | kings | 2026-12-30 | same | 19-exact-depth12 | false | false | 50,173,318 | 16.552 (1 run) | 3,031,181 | table 6,571,239 |
+| depth0 | 2026-12-30 | depth-0 exact shortcut, no TT get/store except proven-0; leaves no longer poison repetition cleanliness | 19-exact-depth9 | false | false | 386,729 | 0.133 (median of 3; same-session baseline 0.275) | 2,912,870 | table 78,806 |
+| depth0 | 2026-12-30 | same | 19-exact-depth12 | false | false | 23,024,117 | 14.299 (1 run; same-session baseline 16.771, nodes 50,173,318) | 1,610,174 | table 1,213,307 |

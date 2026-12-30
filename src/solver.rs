@@ -35,32 +35,6 @@ pub struct MateSolver {
     pub(crate) last_checkpoint_nodes: u64,
 }
 
-// Fast non-cryptographic hasher for position keys.
-#[derive(Default)]
-pub struct FastHasher(u64);
-impl std::hash::Hasher for FastHasher {
-    fn finish(&self) -> u64 {
-        self.0
-    }
-    fn write(&mut self, bytes: &[u8]) {
-        for &b in bytes {
-            self.write_u8(b);
-        }
-    }
-    fn write_u8(&mut self, n: u8) {
-        self.0 = (self.0 ^ n as u64).wrapping_mul(0x100000001b3);
-        self.0 ^= self.0 >> 29;
-    }
-    fn write_usize(&mut self, n: usize) {
-        self.0 = (self.0 ^ n as u64).wrapping_mul(0x100000001b3);
-    }
-    fn write_u64(&mut self, n: u64) {
-        self.0 = (self.0 ^ n).wrapping_mul(0x100000001b3);
-        self.0 ^= self.0 >> 29;
-    }
-}
-pub type FastBuildHasher = std::hash::BuildHasherDefault<FastHasher>;
-
 impl MateSolver {
     pub fn new() -> MateSolver {
         MateSolver {
@@ -119,6 +93,33 @@ impl MateSolver {
             self.last_checkpoint_nodes = self.nodes;
             let _ = self.save_checkpoint();
         }
+        // Depth exhausted is exact without the table: sente to
+        // move is unconditionally no mate, and gote to move is
+        // mate iff it has no legal move. A disproven-0 bound
+        // could only serve depth-0 queries, which this answers
+        // directly, so only a proven-0 (mate already) is stored
+        // for deeper queries of the same position. Neither
+        // result is path-dependent, so repetition state is not
+        // touched and ancestors stay clean.
+        if depth == 0 {
+            if pos.turn == SENTE {
+                return false;
+            }
+            let level = path.len();
+            while self.move_pool.len() < 2 * level + 2 {
+                self.move_pool.push(Vec::new());
+            }
+            let mut moves = std::mem::take(&mut self.move_pool[2 * level]);
+            let mut scratch = std::mem::take(&mut self.move_pool[2 * level + 1]);
+            legal_moves_into(pos, &mut moves, &mut scratch, kings);
+            let result = moves.is_empty();
+            self.move_pool[2 * level] = moves;
+            self.move_pool[2 * level + 1] = scratch;
+            if result {
+                self.store(canonical_key(hash), 0, true, true);
+            }
+            return result;
+        }
         let key = canonical_key(hash);
         // A repeated position can be cut from any mating line, so
         // it cannot help mate within the remaining depth.
@@ -146,7 +147,7 @@ impl MateSolver {
         let mut scratch = std::mem::take(&mut self.move_pool[2 * level + 1]);
         let mut children = std::mem::take(&mut self.scored_pool[level]);
         legal_moves_into(pos, &mut moves, &mut scratch, kings);
-        if moves.is_empty() || depth == 0 {
+        if moves.is_empty() {
             // No legal move loses: mate iff gote to move.
             let result = moves.is_empty() && pos.turn == GOTE;
             self.move_pool[2 * level] = moves;
