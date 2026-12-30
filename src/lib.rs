@@ -14,6 +14,7 @@
 mod attacks;
 mod bestmove;
 mod candidates;
+mod certificate;
 mod checkpoint;
 pub mod cli;
 mod engine;
@@ -41,6 +42,7 @@ pub(crate) use attacks::{
 };
 pub(crate) use bestmove::{decode_best, encode_best};
 pub(crate) use candidates::attacker_relevant;
+pub use certificate::{Certificate, StrategyAudit, audit_strategy, certificate_json};
 pub use checkpoint::verify_dtm;
 pub use engine::Engine;
 pub use eval::evaluate;

@@ -6,8 +6,8 @@
 //! this test ties the same file to `cargo test`.
 
 use komaochi_test::{
-    Move, Position, SHITATE, Strategy, UWATE, apply, handicap, in_check, legal_moves,
-    verify_strategy_map,
+    Certificate, Move, Position, SHITATE, Strategy, UWATE, apply, audit_strategy, certificate_json,
+    handicap, in_check, legal_moves, verify_strategy_map,
 };
 use std::collections::HashSet;
 
@@ -142,4 +142,52 @@ fn strategy_20_certificate_verifies() {
     let (checkmate, stalemate) = traverse(&root, 20, &strategy, &mut HashSet::new(), &mut reached);
     assert_eq!((checkmate, stalemate), (21, 0), "terminal kinds");
     assert_eq!(reached.len(), strategy.len(), "all entries reached");
+}
+
+#[test]
+fn certificate_audit_and_json() {
+    // Gold drop on 5b, defended by the rook on 5i, mates
+    // the bare king on 5a in one ply: every escape square
+    // (4a, 6a, 4b, 6b) is covered by the gold.
+    let root = Position::from_sfen("4k4/9/9/9/9/9/9/9/4RK3 b G").unwrap();
+    let gold_drop = legal_moves(&root)
+        .into_iter()
+        .find(|mv| mv.to_usi() == "G*5b")
+        .expect("gold drop is legal");
+    let mut strategy = Strategy::default();
+    strategy.insert(root, gold_drop);
+    // An unreached entry is padding: audit reports only the
+    // reached position, so emission can prune it.
+    let elsewhere = handicap("19").unwrap();
+    strategy.insert(elsewhere, legal_moves(&elsewhere)[0]);
+    let audit = audit_strategy(&root, 1, &strategy).expect("mate in 1 audits");
+    assert_eq!(audit.checkmate_terminals, 1);
+    assert_eq!(audit.stalemate_terminals, 0);
+    assert_eq!(audit.reachable.len(), 1);
+    // No depth, or no strategy move, is not a certificate.
+    assert!(audit_strategy(&root, 0, &strategy).is_none());
+    assert!(audit_strategy(&root, 1, &Strategy::default()).is_none());
+    let entries = vec![(root.to_sfen(), "G*5b".to_string())];
+    let initial_sfen = root.to_sfen();
+    let json = certificate_json(&Certificate {
+        handicap: "19",
+        depth: 1,
+        initial_sfen: &initial_sfen,
+        moves_label: "guide_shitate_moves",
+        moves: &[],
+        checkmate_terminals: audit.checkmate_terminals,
+        stalemate_terminals: audit.stalemate_terminals,
+        entries: &entries,
+    });
+    // Header pins the verifier re-derives, in issued form.
+    for needle in [
+        "\"handicap\": \"19\"",
+        "\"claim\": \"DTM <= 1\"",
+        "\"stalemate_is_win\": true",
+        "\"checkmate_terminals\": 1",
+        "\"stalemate_terminals\": 0",
+        "\"G*5b\"",
+    ] {
+        assert!(json.contains(needle), "missing {needle} in {json}");
+    }
 }

@@ -2,8 +2,8 @@
 //! fixed shitate moves, exhaustive tail, JSON for checking.
 
 use komaochi_test::{
-    MateSolver, Move, Position, SHITATE, SearchOutcome, UWATE, apply, handicap, in_check,
-    legal_moves,
+    Certificate, MateSolver, Move, Position, SearchOutcome, Strategy, UWATE, apply, audit_strategy,
+    certificate_json, handicap, in_check, legal_moves,
 };
 use std::collections::BTreeMap;
 // Fixed shitate moves: 78R 76P 75P 74P 73P+ 72+P 73R+ 33B+.
@@ -89,37 +89,28 @@ fn mate_after(cert: &mut Cert, pos: &Position, plies: u32) -> (bool, bool) {
     }
     (true, pure)
 }
-// Traverse the recorded strategy, counting terminal kinds.
-fn recount(
-    cert: &mut Cert,
-    pos: &Position,
-    plies: u32,
-    seen: &mut std::collections::HashSet<(String, u32)>,
-    reachable: &mut std::collections::HashSet<String>,
-) {
-    if !seen.insert((pos.to_sfen(), plies)) {
-        return;
+// Audit the recorded strategy in the library: terminal
+// counts from the memoised DAG, entries pruned to those
+// reached. False when the map is not a complete strategy.
+fn audit_and_prune(cert: &mut Cert, start: &Position, target: u32) -> bool {
+    let mut strategy = Strategy::default();
+    for (sfen, usi) in &cert.strategy {
+        let Some(pos) = Position::from_sfen(sfen) else {
+            return false;
+        };
+        let Some(mv) = parse_usi(&pos, usi) else {
+            return false;
+        };
+        strategy.insert(pos, mv);
     }
-    let moves = legal_moves(pos);
-    if moves.is_empty() {
-        if in_check(pos, UWATE) {
-            cert.checkmate_terminals += 1;
-        } else {
-            cert.stalemate_terminals += 1;
-        }
-        return;
-    }
-    assert!(plies > 0, "strategy exceeds depth at {}", pos.to_sfen());
-    if pos.turn == SHITATE {
-        reachable.insert(pos.to_sfen());
-        let usi = cert.strategy.get(&pos.to_sfen()).expect("strategy entry");
-        let mv = parse_usi(pos, usi).expect("legal strategy move");
-        recount(cert, &apply(pos, mv), plies - 1, seen, reachable);
-    } else {
-        for mv in moves {
-            recount(cert, &apply(pos, mv), plies - 1, seen, reachable);
-        }
-    }
+    let Some(audit) = audit_strategy(start, target, &strategy) else {
+        return false;
+    };
+    cert.checkmate_terminals = audit.checkmate_terminals as u64;
+    cert.stalemate_terminals = audit.stalemate_terminals as u64;
+    cert.strategy
+        .retain(|sfen, _| Position::from_sfen(sfen).is_some_and(|p| audit.reachable.contains(&p)));
+    true
 }
 fn main() {
     // Probe parameters; defaults are the published 20-ply form.
@@ -170,7 +161,7 @@ fn main() {
             Vec::new()
         };
         let probe = solver.probe_fixed_prefix(&start, &fixed_refs, &guide, target);
-        let ok = probe
+        let mut ok = probe
             .as_ref()
             .is_some_and(|p| p.outcome == SearchOutcome::Proven);
         if let Some(p) = &probe {
@@ -186,15 +177,7 @@ fn main() {
         }
         cert.nodes = solver.nodes;
         if ok {
-            let mut reachable = std::collections::HashSet::new();
-            recount(
-                &mut cert,
-                &start,
-                target,
-                &mut Default::default(),
-                &mut reachable,
-            );
-            cert.strategy.retain(|sfen, _| reachable.contains(sfen));
+            ok = audit_and_prune(&mut cert, &start, target);
         }
         eprintln!(
             "ok={ok} nodes={} strategy_entries={} checkmate_terminals={} stalemate_terminals={} frontier={}",
@@ -255,21 +238,10 @@ fn main() {
             }
         }
     }
-    // Recount terminals inside the chosen strategy tree only,
-    // and only when a complete strategy exists to recount.
-    cert.checkmate_terminals = 0;
-    cert.stalemate_terminals = 0;
+    // Audit terminals inside the chosen strategy only, and
+    // only when a complete strategy exists to audit.
     if ok {
-        let mut reachable = std::collections::HashSet::new();
-        recount(
-            &mut cert,
-            &start,
-            target,
-            &mut Default::default(),
-            &mut reachable,
-        );
-        // Drop entries recorded inside rejected branches.
-        cert.strategy.retain(|sfen, _| reachable.contains(sfen));
+        ok = audit_and_prune(&mut cert, &start, target);
     }
     eprintln!(
         "ok={ok} nodes={} strategy_entries={} checkmate_terminals={} stalemate_terminals={} king_squares_17={:?}",
@@ -284,24 +256,23 @@ fn main() {
 }
 // Emit the certificate JSON on stdout.
 fn emit(cert: &Cert, target: u32, fixed: &[String], name: &str, start: &Position) {
-    println!("{{");
-    println!("  \"handicap\": {name:?},");
-    println!("  \"claim\": \"DTM <= {target}\",");
-    println!("  \"stalemate_is_win\": true,");
-    println!("  \"initial_sfen\": {:?},", start.to_sfen());
-    println!("  \"fixed_shitate_moves\": {:?},", fixed);
-    println!("  \"checkmate_terminals\": {},", cert.checkmate_terminals);
-    println!("  \"stalemate_terminals\": {},", cert.stalemate_terminals);
-    println!("  \"strategy\": {{");
-    let n = cert.strategy.len();
-    for (i, (sfen, usi)) in cert.strategy.iter().enumerate() {
-        println!(
-            "    {:?}: {:?}{}",
-            sfen,
-            usi,
-            if i + 1 == n { "" } else { "," }
-        );
-    }
-    println!("  }}");
-    println!("}}");
+    let entries: Vec<(String, String)> = cert
+        .strategy
+        .iter()
+        .map(|(sfen, usi)| (sfen.clone(), usi.clone()))
+        .collect();
+    let initial_sfen = start.to_sfen();
+    print!(
+        "{}",
+        certificate_json(&Certificate {
+            handicap: name,
+            depth: target,
+            initial_sfen: &initial_sfen,
+            moves_label: "fixed_shitate_moves",
+            moves: fixed,
+            checkmate_terminals: cert.checkmate_terminals as usize,
+            stalemate_terminals: cert.stalemate_terminals as usize,
+            entries: &entries,
+        })
+    );
 }

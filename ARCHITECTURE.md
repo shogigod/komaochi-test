@@ -30,6 +30,7 @@ truncation.
 | `lazy_smp` | shared sharded table and Lazy SMP parallel exact search |
 | `checkpoint` | bound checkpoint save/load and format versioning |
 | `strategy` | strategy extraction and every-defence verification |
+| `certificate` | strategy audit (terminal counts, reachability) and certificate JSON |
 | `mate1` | analytic mate-in-one by escape-square coverage |
 | `eval`, `engine`, `rollout` | heuristic search for candidate lines only |
 | `proof` | disabled df-pn reference; see RESEARCH.md |
@@ -88,7 +89,8 @@ failure storing no disproof, contaminated checkpoint handling,
 strategy verification against every defence, class-bound reuse
 scope, SFEN round trip and malformed-SFEN rejection, the
 published 20-ply strategy certificate verified at depth 20
-(and not at 18) from `docs/strategy-20.json`.
+(and not at 18) from `docs/strategy-20.json`, certificate
+audit/JSON header pins on a mate-in-1 fixture.
 
 ## Formal benchmarks
 

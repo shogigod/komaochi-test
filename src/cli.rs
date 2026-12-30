@@ -2,8 +2,8 @@
 //! mode dispatch, result printing. Logic lives in the solver.
 
 use crate::{
-    Engine, MateSolver, Move, ParallelConfig, SearchOutcome, apply, handicap, legal_moves,
-    mate_within_parallel, rollout, verify_dtm,
+    Certificate, Engine, MateSolver, Move, ParallelConfig, SearchOutcome, apply, audit_strategy,
+    certificate_json, handicap, legal_moves, mate_within_parallel, rollout, verify_dtm,
 };
 use std::time::Instant;
 
@@ -19,11 +19,12 @@ pub fn run() {
             eprintln!("unknown handicap: {name}");
             std::process::exit(2);
         };
-        if let Ok(root) = std::env::var("ROOT_MOVE") {
+        let root_move = std::env::var("ROOT_MOVE").ok();
+        if let Some(root) = &root_move {
             // Split search by the defender's first move.
             let mv = legal_moves(&pos)
                 .into_iter()
-                .find(|m| m.to_usi() == root)
+                .find(|m| m.to_usi() == *root)
                 .expect("ROOT_MOVE must be legal");
             pos = apply(&pos, mv);
         }
@@ -189,22 +190,35 @@ pub fn run() {
                 // strategy as a certificate for the independent
                 // verifier (tools/verify_strategy.py).
                 if let (Some(map), Ok(path)) = (&strategy, std::env::var("STRATEGY_JSON")) {
-                    let mut entries: Vec<(String, String)> = map
-                        .iter()
-                        .map(|(p, mv)| (p.to_sfen(), mv.to_usi()))
-                        .collect();
-                    entries.sort();
-                    let mut out = format!(
-                        "{{\n  \"handicap\": \"{name}\",\n  \"claim\": \"DTM <= {dtm}\",\n  \"guide_shitate_moves\": {guide_usi:?},\n  \"strategy\": {{\n"
-                    );
-                    for (i, (sfen, usi)) in entries.iter().enumerate() {
-                        out += &format!(
-                            "    {sfen:?}: {usi:?}{}\n",
-                            if i + 1 == entries.len() { "" } else { "," }
-                        );
+                    // A certificate names the handicap initial
+                    // position; a ROOT_MOVE subtree is not one,
+                    // and issuing it under the handicap name
+                    // would be a false certificate.
+                    if root_move.is_some() {
+                        eprintln!("STRATEGY_JSON skipped: ROOT_MOVE is not the initial");
+                    } else if let Some(audit) = audit_strategy(&pos, dtm, map) {
+                        // Prune unreached entries: the verifier
+                        // rejects padding.
+                        let entries: Vec<(String, String)> = map
+                            .iter()
+                            .filter(|(p, _)| audit.reachable.contains(p))
+                            .map(|(p, mv)| (p.to_sfen(), mv.to_usi()))
+                            .collect();
+                        let initial_sfen = pos.to_sfen();
+                        let out = certificate_json(&Certificate {
+                            handicap: name,
+                            depth: dtm,
+                            initial_sfen: &initial_sfen,
+                            moves_label: "guide_shitate_moves",
+                            moves: &guide_usi,
+                            checkmate_terminals: audit.checkmate_terminals,
+                            stalemate_terminals: audit.stalemate_terminals,
+                            entries: &entries,
+                        });
+                        std::fs::write(&path, out).expect("write STRATEGY_JSON");
+                    } else {
+                        eprintln!("STRATEGY_JSON skipped: strategy audit failed");
                     }
-                    out += "  }\n}\n";
-                    std::fs::write(&path, out).expect("write STRATEGY_JSON");
                 }
                 // ONLY mode claims DTM <= dtm, not exact DTM:
                 // the verified strategy is the acceptance
