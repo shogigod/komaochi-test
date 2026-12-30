@@ -1333,3 +1333,47 @@ pub fn rollout(pos: &Position, seed: u64, max_plies: u32) -> Option<Vec<Move>> {
     // Mate exactly on the final ply still counts.
     (legal_moves(&current).is_empty() && current.turn == GOTE).then_some(line)
 }
+
+// Parallel exact-depth check: root defender moves split across
+// threads, each with its own transposition table. Returns mate
+// within `depth` and total nodes. Mirror-duplicate root moves are
+// checked once.
+pub fn mate_within_parallel(pos: &Position, depth: u32) -> (bool, u64) {
+    if pos.turn != GOTE || depth == 0 {
+        let mut solver = MateSolver::new();
+        let result = solver.mate_within_root(pos, depth);
+        return (result, solver.nodes);
+    }
+    let mut seen: Vec<Position> = Vec::new();
+    let mut children: Vec<Position> = Vec::new();
+    for mv in legal_moves(pos) {
+        let next = apply(pos, mv);
+        let key = mirror_canonical(&next);
+        if !seen.contains(&key) {
+            seen.push(key);
+            children.push(next);
+        }
+    }
+    if children.is_empty() {
+        return (true, 1);
+    }
+    let results: Vec<(bool, u64)> = std::thread::scope(|scope| {
+        let handles: Vec<_> = children
+            .iter()
+            .map(|child| {
+                scope.spawn(move || {
+                    let mut solver = MateSolver::new();
+                    // Iterative deepening fills the table with
+                    // bounds that prune the exact-depth pass.
+                    let result = solver.solve(child, depth - 1).is_some();
+                    (result, solver.nodes)
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+    (
+        results.iter().all(|&(result, _)| result),
+        results.iter().map(|&(_, nodes)| nodes).sum(),
+    )
+}

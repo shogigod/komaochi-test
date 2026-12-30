@@ -1,6 +1,8 @@
 //! CLI: solve one standard handicap, or all of them in order.
 
-use komaochi_test::{Engine, MateSolver, ProofSearch, handicap, rollout, verify_dtm};
+use komaochi_test::{
+    Engine, MateSolver, ProofSearch, handicap, mate_within_parallel, rollout, verify_dtm,
+};
 use std::time::Instant;
 
 fn main() {
@@ -68,6 +70,15 @@ fn main() {
             println!(
                 "handicap {name} proven {proven} nodes {} time {:.3}s",
                 proof.nodes,
+                start.elapsed().as_secs_f64()
+            );
+            continue;
+        }
+        if std::env::var("PAR").is_ok() {
+            let start = Instant::now();
+            let (mate, nodes) = mate_within_parallel(&pos, max_depth);
+            println!(
+                "handicap {name} mate_within {max_depth} {mate} nodes {nodes} time {:.3}s",
                 start.elapsed().as_secs_f64()
             );
             continue;
