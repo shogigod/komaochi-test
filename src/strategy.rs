@@ -1,4 +1,9 @@
-use crate::*;
+//! Strategy extraction and every-defence verification.
+
+use crate::{
+    FastBuildHasher, MateSolver, Move, Position, SHITATE, UWATE, allows_defender_capture, apply,
+    attacker_score, legal_moves,
+};
 
 // A complete attacker strategy: the shitate move at every shitate
 // position the defender can reach. This, not a rollout line,
@@ -167,10 +172,10 @@ impl MateSolver {
     }
 }
 
-// Fixed-prefix strategy class: the first sente moves are
+// Fixed-prefix strategy class: the first shitate moves are
 // fixed USI, every defender reply is expanded, and the tail
 // is exact search (guide moves ordered first) from each
-// resulting sente position. Proven means a complete verified
+// resulting shitate position. Proven means a complete verified
 // strategy (DTM <= target). Unknown with `refuting` set is an
 // exact failure of this class only: that frontier position is
 // not mate within the tail, which says nothing about DTM
@@ -184,7 +189,7 @@ pub struct FixedPrefixProbe {
 
 impl MateSolver {
     // None when a fixed move is illegal against some defender
-    // reply, or the target parity cannot end on a sente move.
+    // reply, or the target parity cannot end on a shitate move.
     pub fn probe_fixed_prefix(
         &mut self,
         start: &Position,
@@ -192,7 +197,7 @@ impl MateSolver {
         guide: &[&str],
         target: u32,
     ) -> Option<FixedPrefixProbe> {
-        if start.turn != GOTE {
+        if start.turn != UWATE {
             return None;
         }
         let tail = target.checked_sub(2 * fixed.len() as u32 + 1)?;
@@ -220,7 +225,7 @@ impl MateSolver {
             }
             frontier = dedup(next);
         }
-        // One more defender reply: sente to move, tail to mate.
+        // One more defender reply: shitate to move, tail to mate.
         // A defender with no reply is already mated: no entry.
         let mut roots = Vec::new();
         for pos in &frontier {

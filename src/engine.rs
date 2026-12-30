@@ -1,4 +1,10 @@
-use crate::*;
+//! Heuristic alpha-beta search for candidate lines.
+
+use crate::{
+    BISHOP, FastBuildHasher, GOLD, KNIGHT, LANCE, Move, PAWN, Position, ROOK, SHITATE, SILVER,
+    UWATE, apply, attacker_score, cell_owner, defender_score, evaluate, file_of, legal_moves,
+    mirror_canonical, rank_of,
+};
 pub struct Engine {
     pub nodes: u64,
     // Depth, score, bound flag (0 exact, 1 lower, 2 upper), and

@@ -1,6 +1,10 @@
 //! Formal tests: standard forms, rules, exact DTM fixed point.
 
-use komaochi_test::*;
+use komaochi_test::{
+    BISHOP, GOLD, KING, KNIGHT, MateSolver, Move, PAWN, Position, ROOK, SHITATE, SearchOutcome,
+    UWATE, apply, canonical_key, cell, handicap, hash_after, is_attacked, legal_moves,
+    position_hash, sq, verify_strategy_map,
+};
 
 // Standard handicap forms, uwate to move.
 #[test]

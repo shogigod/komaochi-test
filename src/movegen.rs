@@ -1,4 +1,10 @@
-use crate::*;
+//! Legal move generation.
+
+use crate::{
+    KING, Move, PAWN, Position, ROOK, SHITATE, apply, cell_kind, cell_owner, cell_promoted,
+    file_of, in_check_at, in_zone, is_attacked, is_dead, on_board, promotable, rank_of, slides, sq,
+    steps,
+};
 pub(crate) fn pseudo_moves_into(pos: &Position, moves: &mut Vec<Move>) {
     let owner = pos.turn;
     let dir = if owner == SHITATE { 1 } else { -1 };

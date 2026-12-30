@@ -1,4 +1,10 @@
-use crate::*;
+//! Bounded AND-OR exact mate search.
+
+use crate::{
+    BoundTable, DEFAULT_TABLE_CAPACITY, KING, Move, PosHash, Position, SHITATE, UWATE, apply,
+    canonical_key, class_usable, decode_best, has_king_escape, hash_after, legal_moves_into,
+    mate_in_1, position_hash,
+};
 pub struct MateSolver {
     pub nodes: u64,
     // Candidate limit (0 = all): failure proves nothing.

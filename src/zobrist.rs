@@ -1,4 +1,6 @@
-use crate::*;
+//! Position hashing and mirror canonical keys.
+
+use crate::{Move, Position, UWATE, cell, cell_kind, cell_promoted, file_of};
 
 // Incremental Zobrist hash pair: two independent 64-bit hashes
 // for the position and two for its left-right mirror, so the

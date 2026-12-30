@@ -1,4 +1,9 @@
-use crate::*;
+//! Search outcomes, bound checkpoints, DTM verification.
+
+use crate::{
+    Bounds, MateSolver, Move, Position, SHITATE, UWATE, allows_defender_capture, apply,
+    legal_moves, sq,
+};
 
 // Outcome of a bounded mate search. Only an unrestricted,
 // unaborted failure is a disproof; a candidate-limited or

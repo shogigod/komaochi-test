@@ -1,4 +1,9 @@
-use crate::*;
+//! Randomised rollout lines and parallel mate search.
+
+use crate::{
+    FastBuildHasher, MateSolver, Move, Position, UWATE, apply, attacker_score, evaluate,
+    legal_moves, mirror_canonical,
+};
 pub fn rollout(pos: &Position, seed: u64, max_plies: u32) -> Option<Vec<Move>> {
     // Xorshift64* deterministic generator.
     let mut state = seed.wrapping_add(0x9e3779b97f4a7c15);

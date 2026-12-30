@@ -1,23 +1,24 @@
-// 公開された20手手順 upper-bound certificate for the 19-piece handicap.
-// Fixed shitate moves on even plies, then exhaustive search for
-// the remaining plies against every uwate reply. Emits the
-// complete strategy as JSON (SFEN -> USI) for independent checking.
-// Defaults reproduce the DTM <= 20 certificate; TARGET (total
-// plies), FIXED_COUNT (prefix length) and FIXED_SEQ (comma USI)
-// probe shorter bounds in the same fixed-prefix class.
-use komaochi_test::*;
-use std::collections::BTreeMap;
+//! Published 20-ply upper-bound certificate for the
+//! 19-piece handicap: fixed shitate moves, exhaustive tail
+//! against every uwate reply, JSON for independent checking.
 
+use komaochi_test::{
+    MateSolver, Move, Position, SHITATE, SearchOutcome, UWATE, apply, handicap, in_check,
+    legal_moves,
+};
+use std::collections::BTreeMap;
 // Fixed shitate moves: 78R 76P 75P 74P 73P+ 72+P 73R+ 33B+.
 const FIXED: [&str; 8] = [
     "2h7h", "7g7f", "7f7e", "7e7d", "7d7c+", "7c7b", "7h7c+", "8h3c+",
 ];
-
+fn env_num<T: std::str::FromStr>(k: &str) -> Option<T> {
+    std::env::var(k).ok().and_then(|v| v.parse().ok())
+}
 // Parse a USI move against the legal move list.
 fn parse_usi(pos: &Position, usi: &str) -> Option<Move> {
     legal_moves(pos).into_iter().find(|mv| mv.to_usi() == usi)
 }
-
+#[derive(Default)]
 struct Cert {
     strategy: BTreeMap<String, String>,
     nodes: u64,
@@ -27,7 +28,6 @@ struct Cert {
     // (mate forced, stalemate-free) per position+plies.
     memo: std::collections::HashMap<(String, u32), (bool, bool)>,
 }
-
 // Solve the tail: shitate to move with `plies` left (even, >= 2),
 // recording the chosen move. Returns (mate forced,
 // stalemate-free): the memo must remember both, or a
@@ -42,7 +42,6 @@ fn solve_tail(cert: &mut Cert, pos: &Position, plies: u32) -> (bool, bool) {
     cert.memo.insert(key, result);
     result
 }
-
 fn solve_tail_uncached(cert: &mut Cert, pos: &Position, plies: u32) -> (bool, bool) {
     // Prefer a pure checkmate subtree over stalemate-dependent wins.
     let mut fallback: Option<Move> = None;
@@ -63,7 +62,6 @@ fn solve_tail_uncached(cert: &mut Cert, pos: &Position, plies: u32) -> (bool, bo
     }
     (false, false)
 }
-
 // Uwate to move with `plies` left after a shitate move.
 fn mate_after(cert: &mut Cert, pos: &Position, plies: u32) -> (bool, bool) {
     cert.nodes += 1;
@@ -92,7 +90,6 @@ fn mate_after(cert: &mut Cert, pos: &Position, plies: u32) -> (bool, bool) {
     }
     (true, pure)
 }
-
 // Traverse the recorded strategy, counting terminal kinds.
 fn recount(
     cert: &mut Cert,
@@ -125,20 +122,13 @@ fn recount(
         }
     }
 }
-
 fn main() {
     // Probe parameters; defaults are the published 20-ply form.
-    let target: u32 = std::env::var("TARGET")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(20);
+    let target: u32 = env_num("TARGET").unwrap_or(20);
     let fixed: Vec<String> = match std::env::var("FIXED_SEQ") {
         Ok(seq) => seq.split(',').map(str::to_string).collect(),
         Err(_) => {
-            let count: usize = std::env::var("FIXED_COUNT")
-                .ok()
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(FIXED.len());
+            let count: usize = env_num("FIXED_COUNT").unwrap_or(FIXED.len());
             FIXED[..count].iter().map(|s| s.to_string()).collect()
         }
     };
@@ -146,14 +136,64 @@ fn main() {
     let tail = target - (2 * fixed.len() as u32 + 1);
     assert!(tail % 2 == 1, "tail must end on a shitate move");
     let start = handicap("19").expect("19-piece handicap");
-    let mut cert = Cert {
-        strategy: BTreeMap::new(),
-        nodes: 0,
-        stalemate_terminals: 0,
-        checkmate_terminals: 0,
-        king_squares_17: Default::default(),
-        memo: Default::default(),
-    };
+    let mut cert = Cert::default();
+    // Solver tail: exact MateSolver per frontier root (TT,
+    // guide, checkpoint, node cap); SFEN-memo tail cannot
+    // reach k = 4. Env: CHECKPOINT(_NODES), NODES, TABLE_CAP.
+    if std::env::var("SOLVER_TAIL").is_ok() {
+        let mut solver = MateSolver::new();
+        if let Some(cap) = env_num("TABLE_CAP") {
+            solver.table_capacity = cap;
+        }
+        solver.node_limit = env_num("NODES").unwrap_or(0);
+        if let Ok(path) = std::env::var("CHECKPOINT") {
+            solver.checkpoint_path = Some(path.into());
+            solver.checkpoint_interval = env_num("CHECKPOINT_NODES").unwrap_or(10_000_000);
+        }
+        let fixed_refs: Vec<&str> = fixed.iter().map(String::as_str).collect();
+        let guide: Vec<&str> = if fixed_refs == FIXED[..fixed.len()] {
+            FIXED[fixed.len()..].to_vec()
+        } else {
+            Vec::new()
+        };
+        let probe = solver.probe_fixed_prefix(&start, &fixed_refs, &guide, target);
+        let ok = probe
+            .as_ref()
+            .is_some_and(|p| p.outcome == SearchOutcome::Proven);
+        if let Some(p) = &probe {
+            if let Some(pos) = &p.refuting {
+                eprintln!("FAIL: fixed class refuted at {}", pos.to_sfen());
+            }
+            if let Some(map) = &p.strategy {
+                cert.strategy = map
+                    .iter()
+                    .map(|(pos, mv)| (pos.to_sfen(), mv.to_usi()))
+                    .collect();
+            }
+        }
+        cert.nodes = solver.nodes;
+        if ok {
+            let mut reachable = std::collections::HashSet::new();
+            recount(
+                &mut cert,
+                &start,
+                target,
+                &mut Default::default(),
+                &mut reachable,
+            );
+            cert.strategy.retain(|sfen, _| reachable.contains(sfen));
+        }
+        eprintln!(
+            "ok={ok} nodes={} strategy_entries={} checkmate_terminals={} stalemate_terminals={} frontier={}",
+            cert.nodes,
+            cert.strategy.len(),
+            cert.checkmate_terminals,
+            cert.stalemate_terminals,
+            probe.as_ref().map_or(0, |p| p.frontier)
+        );
+        emit(&cert, target, &fixed);
+        std::process::exit(if ok { 0 } else { 1 });
+    }
     // Expand every uwate reply through the fixed shitate moves.
     let mut frontier = vec![start];
     for (i, usi) in fixed.iter().enumerate() {
@@ -229,7 +269,6 @@ fn main() {
     emit(&cert, target, &fixed);
     std::process::exit(if ok { 0 } else { 1 });
 }
-
 // Emit the certificate JSON on stdout.
 fn emit(cert: &Cert, target: u32, fixed: &[String]) {
     println!("{{");

@@ -1,4 +1,11 @@
-use crate::*;
+//! Candidate restriction and strategy classes.
+
+use crate::{
+    BISHOP, GOLD, KING, KNIGHT, LANCE, MateSolver, Move, PAWN, PosHash, Position, ROOK, SHITATE,
+    SILVER, UWATE, allows_defender_capture, apply, attacker_score, evaluate_with_uwate_king,
+    file_of, in_check, king_capture_base, king_confinement, legal_moves_into, material_base,
+    on_board, piece_attacks, rank_of, sq,
+};
 
 // Left-right mirror of a square, move, and position. The
 // transposition key is mirror-canonical, so the candidate

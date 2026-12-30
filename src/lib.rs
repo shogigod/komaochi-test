@@ -21,6 +21,7 @@ mod mate1;
 mod movegen;
 mod ordering;
 mod position;
+mod probe;
 mod proof;
 mod rollout;
 mod solver;
@@ -29,20 +30,30 @@ mod strategy;
 mod tt;
 mod zobrist;
 
-pub use attacks::*;
-pub(crate) use bestmove::*;
-pub(crate) use candidates::*;
-pub use checkpoint::*;
-pub use engine::*;
-pub use eval::*;
-pub(crate) use mate1::*;
-pub use movegen::*;
+pub use attacks::{apply, in_check, in_check_at, is_attacked};
+pub(crate) use attacks::{in_zone, is_dead, piece_attacks, promotable, slides, steps};
+pub(crate) use bestmove::{decode_best, encode_best};
+pub(crate) use candidates::attacker_relevant;
+pub use checkpoint::{SearchOutcome, mirror_canonical, verify_dtm};
+pub use engine::Engine;
+pub use eval::evaluate;
+pub(crate) use eval::{
+    evaluate_with_uwate_king, king_capture_base, king_confinement, material_base,
+};
+pub(crate) use mate1::mate_in_1;
+pub use movegen::legal_moves;
+pub(crate) use movegen::{has_king_escape, legal_moves_into};
 pub use ordering::allows_defender_capture;
-pub(crate) use ordering::*;
-pub use position::*;
-pub use proof::*;
-pub use rollout::*;
-pub use solver::*;
-pub use strategy::*;
-pub(crate) use tt::*;
-pub use zobrist::*;
+pub(crate) use ordering::{attacker_score, defender_score};
+pub use position::{
+    BISHOP, GOLD, KING, KNIGHT, LANCE, Move, PAWN, Position, ROOK, SHITATE, SILVER, UWATE, cell,
+    cell_kind, cell_owner, cell_promoted, handicap, sq,
+};
+pub(crate) use position::{file_of, on_board, rank_of};
+pub use probe::FixedPrefixProbe;
+pub use proof::ProofSearch;
+pub use rollout::{mate_within_parallel, rollout};
+pub use solver::MateSolver;
+pub use strategy::{Strategy, verify_strategy, verify_strategy_map};
+pub(crate) use tt::{BoundTable, Bounds, DEFAULT_TABLE_CAPACITY, class_usable};
+pub use zobrist::{FastBuildHasher, FastHasher, PosHash, canonical_key, hash_after, position_hash};

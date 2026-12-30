@@ -1,4 +1,6 @@
-use crate::*;
+//! Disabled df-pn reference; see RESEARCH.md.
+
+use crate::{Move, Position, SHITATE, UWATE, apply, legal_moves, mirror_canonical};
 // Plain df-pn, kept for reference only: unfit for the bare
 // king as written. The graph is unbounded and cyclic (king
 // shuttles repeat positions; in-progress nodes are unmarked,

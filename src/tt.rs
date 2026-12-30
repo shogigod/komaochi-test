@@ -1,7 +1,7 @@
-// Fixed-length bucket transposition table, after YaneuraOu:
-// four entries per bucket, depth-preferred replacement, never
-// a whole-table clear. Eviction loses a bound, never
-// soundness. Grows by doubling to capacity, then replaces in place.
+//! Fixed-bucket transposition table.
+
+// Four entries per bucket, depth-preferred replacement, never
+// a whole-table clear. Eviction loses a bound, never soundness.
 const BUCKET_SIZE: usize = 4;
 const INITIAL_BUCKETS: usize = 1 << 12;
 pub(crate) const DEFAULT_TABLE_CAPACITY: usize = 20_000_000;

@@ -1,4 +1,9 @@
-use crate::*;
+//! Move ordering scores for both sides.
+
+use crate::{
+    KING, MateSolver, Move, PosHash, Position, SHITATE, UWATE, apply, attacker_relevant, cell_kind,
+    cell_owner, file_of, is_attacked, legal_moves, on_board, piece_attacks, rank_of, sq,
+};
 // No-capture strategy class: after this shitate move the
 // defender has no legal capture at all, so the defender hand
 // stays empty and every defender reply is a king move (in the

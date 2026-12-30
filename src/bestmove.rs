@@ -1,4 +1,6 @@
-use crate::*;
+//! Packed best-move encoding for table entries.
+
+use crate::{Move, file_of, rank_of, sq};
 
 // Best-move u16 encoding, in mirror-canonical orientation:
 // board move from7|to7<<7|promote<<14; drop flag15|kind<<11|to7.

@@ -1,6 +1,9 @@
 //! Formal benchmark: fixed positions, expected results from
 //! rules and known values. Prints one row per case per run.
-use komaochi_test::*;
+use komaochi_test::{
+    GOLD, KING, KNIGHT, MateSolver, Move, Position, ROOK, SHITATE, SearchOutcome, UWATE, cell,
+    handicap, sq, verify_strategy_map,
+};
 use std::time::Instant;
 
 fn run(name: &str, expected: SearchOutcome, f: impl Fn() -> (SearchOutcome, u64, usize)) {

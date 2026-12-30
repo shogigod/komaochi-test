@@ -3,7 +3,10 @@
 //! Candidate failure memoises as a class-relative bound for
 //! its exact class only.
 
-use komaochi_test::*;
+use komaochi_test::{
+    GOLD, KING, KNIGHT, MateSolver, PAWN, Position, ROOK, SHITATE, SearchOutcome, UWATE,
+    allows_defender_capture, cell, handicap, legal_moves, sq, verify_strategy, verify_strategy_map,
+};
 
 // Parse (proven, disproven, limited, limited_class) out of
 // a version-5 checkpoint file.

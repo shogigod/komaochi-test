@@ -1,4 +1,9 @@
-use crate::*;
+//! Attack tests and king-escape detection.
+
+use crate::{
+    BISHOP, GOLD, KING, KNIGHT, LANCE, Move, PAWN, Position, ROOK, SHITATE, SILVER, UWATE, cell,
+    cell_kind, cell_owner, cell_promoted, file_of, on_board, rank_of, sq,
+};
 pub(crate) fn steps(kind: u8, promoted: bool) -> &'static [(i32, i32)] {
     if promoted && matches!(kind, PAWN | LANCE | KNIGHT | SILVER) {
         return &GOLD_STEPS;

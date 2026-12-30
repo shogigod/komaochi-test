@@ -1,4 +1,6 @@
-use crate::*;
+//! Bound storage policy for solver results.
+
+use crate::{MateSolver, Move, encode_best};
 
 impl MateSolver {
     // Attacker moves truncated or restricted: success proves,

@@ -1,4 +1,9 @@
-use crate::*;
+//! Analytic mate-in-one by escape-square coverage.
+
+use crate::{
+    KING, Move, Position, SHITATE, UWATE, apply, cell_kind, cell_owner, cell_promoted, file_of,
+    has_king_escape, is_attacked, legal_moves, on_board, piece_attacks, rank_of, slides, sq, steps,
+};
 
 // Exact mate-in-1 test without recursing into depth-0
 // children (78% of depth-12 nodes were those leaves).

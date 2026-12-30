@@ -1,4 +1,9 @@
-use crate::*;
+//! Static evaluation: material base plus king confinement.
+
+use crate::{
+    BISHOP, GOLD, KING, PAWN, Position, ROOK, SHITATE, SILVER, UWATE, cell_kind, cell_owner,
+    cell_promoted, file_of, in_check_at, is_attacked, on_board, rank_of, sq,
+};
 pub fn evaluate(pos: &Position) -> i32 {
     evaluate_with_gote_king(pos, pos.king_square(UWATE))
 }
@@ -152,7 +157,8 @@ pub(crate) fn evaluate_with_gote_king(pos: &Position, gote_king: Option<usize>) 
 
 #[cfg(test)]
 mod tests {
-    use crate::*;
+    use super::{evaluate, king_capture_base, king_confinement, material_base};
+    use crate::{KING, UWATE, apply, handicap, legal_moves};
 
     // Split evaluation and king-capture base delta agree with
     // the whole-board evaluation on a deterministic walk from
