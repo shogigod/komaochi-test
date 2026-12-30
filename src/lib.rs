@@ -15,10 +15,12 @@ mod attacks;
 mod bestmove;
 mod candidates;
 mod checkpoint;
+pub mod cli;
 mod engine;
 mod eval;
 mod mate1;
 mod movegen;
+mod movetype;
 mod ordering;
 mod position;
 mod probe;
@@ -43,10 +45,11 @@ pub(crate) use eval::{
 pub(crate) use mate1::mate_in_1;
 pub use movegen::legal_moves;
 pub(crate) use movegen::{has_king_escape, legal_moves_into};
+pub use movetype::Move;
 pub use ordering::allows_defender_capture;
 pub(crate) use ordering::{attacker_score, defender_score};
 pub use position::{
-    BISHOP, GOLD, KING, KNIGHT, LANCE, Move, PAWN, Position, ROOK, SHITATE, SILVER, UWATE, cell,
+    BISHOP, GOLD, KING, KNIGHT, LANCE, PAWN, Position, ROOK, SHITATE, SILVER, UWATE, cell,
     cell_kind, cell_owner, cell_promoted, handicap, sq,
 };
 pub(crate) use position::{file_of, on_board, rank_of};
