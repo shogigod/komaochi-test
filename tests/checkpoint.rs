@@ -5,7 +5,9 @@
 mod common;
 
 use common::checkpoint_bounds;
-use komaochi_test::{MateSolver, SearchOutcome, handicap};
+use komaochi_test::{
+    MAX_CHECKPOINT_INTERVAL, MateSolver, SearchOutcome, handicap, parse_checkpoint_env,
+};
 
 #[test]
 fn contaminated_v2_checkpoint_drops_disproofs() {
@@ -59,4 +61,32 @@ fn checkpoint_best_moves_round_trip() {
     second.save_checkpoint().unwrap();
     assert_eq!(saved, bests(&path), "best moves lost on resume");
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn checkpoint_gate_refuses_unconfigured_long_programs() {
+    // Missing, empty, and whitespace CHECKPOINT are refused,
+    // with or without an interval: no silent default path.
+    for checkpoint in [None, Some(""), Some("  ")] {
+        assert!(parse_checkpoint_env(checkpoint, None, 10).is_err());
+        assert!(parse_checkpoint_env(checkpoint, Some("1000"), 10).is_err());
+    }
+    // A valid path takes the caller's default interval.
+    let env = parse_checkpoint_env(Some("/home/u/ckpt/a.ckpt"), None, 10).unwrap();
+    assert_eq!(env.interval, 10);
+    assert!(env.path.ends_with("a.ckpt"));
+    // Explicit interval is honoured at both bounds.
+    for nodes in ["1", "50000000"] {
+        let env = parse_checkpoint_env(Some("a.ckpt"), Some(nodes), 10).unwrap();
+        assert_eq!(env.interval, nodes.parse::<u64>().unwrap());
+    }
+    // Zero, over-maximum, and non-numeric intervals are a
+    // checkpoint in name only: refused, never repaired.
+    for nodes in ["0", "50000001", "-1", "soon", ""] {
+        assert!(
+            parse_checkpoint_env(Some("a.ckpt"), Some(nodes), 10).is_err(),
+            "interval {nodes:?} accepted"
+        );
+    }
+    assert_eq!(MAX_CHECKPOINT_INTERVAL, 50_000_000);
 }

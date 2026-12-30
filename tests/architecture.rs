@@ -59,3 +59,52 @@ fn every_module_has_doc_header() {
         );
     }
 }
+
+#[test]
+fn long_program_entry_points_are_checkpoint_gated() {
+    // Every binary either calls the checkpoint gate or is a
+    // named short-program exemption: bench (fixed formal
+    // cases; a checkpoint would contaminate node counts) and
+    // legal_moves (one line in, one line out). A new binary
+    // without the gate fails here, not after a lost long run.
+    // The main CLI lives in src/cli.rs and is gated there.
+    let exempt = ["bench.rs", "legal_moves.rs"];
+    let mut files = Vec::new();
+    rust_files(Path::new("src/bin"), &mut files);
+    assert!(!files.is_empty());
+    for path in files {
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let text = std::fs::read_to_string(&path).unwrap();
+        if exempt.contains(&name.as_str()) {
+            assert!(
+                !text.contains("env::var(\"CHECKPOINT\")"),
+                "{name}: exempt binary must not read CHECKPOINT"
+            );
+        } else {
+            assert!(
+                text.contains("require_checkpoint_or_exit"),
+                "{name}: long-program entry point without checkpoint gate"
+            );
+        }
+    }
+    let cli = std::fs::read_to_string("src/cli.rs").unwrap();
+    assert!(
+        cli.contains("require_checkpoint_or_exit"),
+        "src/cli.rs: exact search without checkpoint gate"
+    );
+    // No entry point may reintroduce the optional form: an
+    // `if let Ok(..CHECKPOINT..)` silently runs without one.
+    let mut files = Vec::new();
+    rust_files(Path::new("src"), &mut files);
+    for path in files {
+        if path.file_name().is_some_and(|n| n == "checkpoint_env.rs") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            !text.contains("env::var(\"CHECKPOINT\")"),
+            "{}: CHECKPOINT read outside the gate",
+            path.display()
+        );
+    }
+}

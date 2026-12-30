@@ -70,7 +70,11 @@ impl MateSolver {
         }
         out.flush()?;
         drop(out);
-        std::fs::rename(&tmp, path)
+        std::fs::rename(&tmp, path)?;
+        // Save evidence in the log: a long run must be able to
+        // show periodic checkpointing, not merely claim it.
+        eprintln!("checkpoint saved: {count} entries -> {}", path.display());
+        Ok(())
     }
 
     // Load saved bounds, merging with any existing table.
@@ -85,7 +89,10 @@ impl MateSolver {
         };
         let buf = match std::fs::read(&path) {
             Ok(buf) => buf,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                eprintln!("checkpoint resume: no file yet at {}", path.display());
+                return Ok(0);
+            }
             Err(e) => return Err(e),
         };
         let contaminated = buf.len() >= 17 && &buf[..9] == b"KOMAOCHI2";
@@ -159,6 +166,10 @@ impl MateSolver {
                 loaded += 1;
             }
         }
+        eprintln!(
+            "checkpoint resumed: {loaded} entries from {}",
+            path.display()
+        );
         Ok(loaded)
     }
 

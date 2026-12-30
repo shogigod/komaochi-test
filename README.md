@@ -17,9 +17,19 @@ the standard shogi-AI convention; the
 The transposition table is fixed-length buckets (four
 entries, depth-preferred replacement, capacity-bounded by
 `table_capacity`); it never clears whole under pressure.
-Long searches checkpoint the transposition-table bounds:
+Long searches checkpoint the transposition-table bounds, and
+the gate is mechanical: exact search and `strategy20`
+solver-tail probes refuse to start without `CHECKPOINT`
+(exit 2), because the machine may restart at any time.
 `CHECKPOINT=path CHECKPOINT_NODES=50000000` saves periodically
-and resumes from saved bounds on restart. Checkpoint format
+and resumes from saved bounds on restart; the path must be
+outside the repo and outside `/tmp`, its parent directory
+must exist, and the interval must be 1..=50,000,000 nodes.
+Startup, resume, and each save are logged to stderr. The
+formal benchmark is the one exemption: its cases are fixed
+in code and a loaded checkpoint would contaminate node
+counts. Heuristic `ROLLOUT`/`ENGINE` modes have no resumable
+state and are capped as short probes instead. Checkpoint format
 KOMAOCHI5; version-2 files may contain limited-search
 failures mis-stored as disproofs, so only their proven
 bounds load. Entries also carry a class-relative limited
@@ -50,7 +60,9 @@ king and disabled (see RESEARCH.md).
 ## Usage
 
 ```
-cargo run --release -- 19 15        # exact DTM up to depth 15
+mkdir -p "$HOME/komaochi-checkpoints"
+CHECKPOINT="$HOME/komaochi-checkpoints/19.ckpt" \
+  cargo run --release -- 19 15        # exact DTM up to depth 15
 ROLLOUT=1 SEEDS=200 cargo run --release -- 19 99  # mate lines
 ENGINE=1 cargo run --release -- 19 10   # heuristic search
 cargo test --release

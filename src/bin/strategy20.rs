@@ -3,7 +3,7 @@
 
 use komaochi_test::{
     Certificate, MateSolver, Move, Position, SearchOutcome, Strategy, UWATE, apply, audit_strategy,
-    certificate_json, handicap, in_check, legal_moves,
+    certificate_json, handicap, in_check, legal_moves, require_checkpoint_or_exit,
 };
 use std::collections::BTreeMap;
 // Fixed shitate moves: 78R 76P 75P 74P 73P+ 72+P 73R+ 33B+.
@@ -143,10 +143,11 @@ fn main() {
         // limited failure is unknown, never a refutation.
         solver.candidate_limit = env_num("CAND").unwrap_or(0);
         solver.guide_admit = std::env::var("GUIDE_ADMIT").is_ok();
-        if let Ok(path) = std::env::var("CHECKPOINT") {
-            solver.checkpoint_path = Some(path.into());
-            solver.checkpoint_interval = env_num("CHECKPOINT_NODES").unwrap_or(10_000_000);
-        }
+        // Checkpoint gate: a solver-tail probe is a long
+        // program and refuses to start without CHECKPOINT.
+        let checkpoint = require_checkpoint_or_exit(10_000_000);
+        solver.checkpoint_path = Some(checkpoint.path);
+        solver.checkpoint_interval = checkpoint.interval;
         let fixed_refs: Vec<&str> = fixed.iter().map(String::as_str).collect();
         // GUIDE=usi,... overrides the tail guide (ordering
         // only); default is the rest of the published line.
@@ -190,6 +191,22 @@ fn main() {
         );
         emit(&cert, target, &fixed, &name, &start);
         std::process::exit(if ok { 0 } else { 1 });
+    }
+    // The memo tail has no checkpoint/resume, so it may only
+    // regenerate the published 19-piece 20-ply certificate, a
+    // known-short deterministic computation. Every other
+    // probe must use SOLVER_TAIL=1, which is checkpoint-gated
+    // above; a long memo search checkpoint-free is refused.
+    let published = name == "19"
+        && target == 20
+        && fixed.len() == FIXED.len()
+        && fixed.iter().map(String::as_str).eq(FIXED);
+    if !published {
+        eprintln!(
+            "refusing to start: memo tail cannot checkpoint; use \
+             SOLVER_TAIL=1 with CHECKPOINT=<path> for probes"
+        );
+        std::process::exit(2);
     }
     // Expand every uwate reply through the fixed shitate moves.
     let mut frontier = vec![start];

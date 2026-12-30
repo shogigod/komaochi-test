@@ -1,5 +1,9 @@
 //! Formal benchmark: fixed positions, expected results from
 //! rules and known values. Prints one row per case per run.
+//! Checkpoint-gate exemption: cases are fixed in code and a
+//! loaded checkpoint would contaminate node counts, so this
+//! binary must never read CHECKPOINT or grow into a search
+//! entry point; long work belongs in the gated solver.
 use komaochi_test::{
     GOLD, KING, KNIGHT, MateSolver, Move, Position, ROOK, SHITATE, SearchOutcome, UWATE, cell,
     handicap, sq, verify_strategy_map,

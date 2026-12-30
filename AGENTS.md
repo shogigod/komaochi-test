@@ -20,7 +20,14 @@ Read ARCHITECTURE.md first. Rules that bite:
   accepted only with a complete strategy verified against
   every defender reply.
 - Long programs checkpoint to disk and resume; checkpoint-free
-  long execution is forbidden. No blind searching.
+  long execution is forbidden and mechanically refused:
+  exact search and strategy20 solver-tail probes exit(2)
+  without `CHECKPOINT` (outside repo and `/tmp`, interval
+  1..=50,000,000 nodes). Never bypass the gate, never read
+  `CHECKPOINT` outside `src/checkpoint_env.rs`; the
+  architecture test pins every binary to the gate or a named
+  short-program exemption (bench, legal_moves). No blind
+  searching.
 - Gates before push: `cargo fmt --check`,
   `cargo clippy --release --all-targets -- -D warnings`,
   `cargo test --release`, full log read.

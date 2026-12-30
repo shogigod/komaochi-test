@@ -3,7 +3,8 @@
 
 use crate::{
     Certificate, Engine, MateSolver, Move, ParallelConfig, SearchOutcome, apply, audit_strategy,
-    certificate_json, handicap, legal_moves, mate_within_parallel, rollout, verify_dtm,
+    certificate_json, handicap, legal_moves, mate_within_parallel, require_checkpoint_or_exit,
+    rollout, verify_dtm,
 };
 use std::time::Instant;
 
@@ -14,6 +15,17 @@ pub fn run() {
         Some(name) => vec![Box::leak(name.to_string().into_boxed_str())],
     };
     let max_depth: u32 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(31);
+    // Checkpoint gate: exact search is a long program and
+    // refuses to start without CHECKPOINT (see
+    // checkpoint_env.rs). ROLLOUT/ENGINE are heuristic short
+    // probes with no resumable state, capped below instead;
+    // PROVE already refuses outright.
+    let heuristic = std::env::var("ROLLOUT").is_ok() || std::env::var("ENGINE").is_ok();
+    let checkpoint = if heuristic || std::env::var("PROVE").is_ok() {
+        None
+    } else {
+        Some(require_checkpoint_or_exit(50_000_000))
+    };
     for name in names {
         let Some(mut pos) = handicap(name) else {
             eprintln!("unknown handicap: {name}");
@@ -33,6 +45,12 @@ pub fn run() {
                 .ok()
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(200);
+            // Short-probe cap: rollout state cannot resume, so
+            // a long rollout is refused, not run checkpoint-free.
+            if seeds > 2_000 {
+                eprintln!("refusing to start: ROLLOUT SEEDS capped at 2000, got {seeds}");
+                std::process::exit(2);
+            }
             let start = Instant::now();
             let mut best: Option<Vec<Move>> = None;
             let mut successes = 0u64;
@@ -62,6 +80,14 @@ pub fn run() {
             continue;
         }
         if std::env::var("ENGINE").is_ok() {
+            // Short-probe cap, as for ROLLOUT above.
+            if max_depth > 12 {
+                eprintln!(
+                    "refusing to start: ENGINE depth capped at 12, got {max_depth}; \
+                     long work uses the checkpointed exact solver"
+                );
+                std::process::exit(2);
+            }
             let start = Instant::now();
             let mut engine = Engine::new();
             let (score, pv) = engine.analyse(&pos, max_depth);
@@ -101,13 +127,11 @@ pub fn run() {
         if let Ok(cap) = std::env::var("TABLE_CAP") {
             solver.table_capacity = cap.parse().unwrap_or(solver.table_capacity);
         }
-        if let Ok(path) = std::env::var("CHECKPOINT") {
-            solver.checkpoint_path = Some(path.into());
-            solver.checkpoint_interval = std::env::var("CHECKPOINT_NODES")
-                .ok()
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(50_000_000);
-        }
+        // Guaranteed present by the gate above: this branch is
+        // exact search, never a heuristic short probe.
+        let checkpoint = checkpoint.as_ref().expect("checkpoint gate");
+        solver.checkpoint_path = Some(checkpoint.path.clone());
+        solver.checkpoint_interval = checkpoint.interval;
         if std::env::var("BEST").is_ok_and(|v| v == "0") {
             solver.use_best = false;
         }

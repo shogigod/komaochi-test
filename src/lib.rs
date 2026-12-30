@@ -16,6 +16,7 @@ mod bestmove;
 mod candidates;
 mod certificate;
 mod checkpoint;
+mod checkpoint_env;
 pub mod cli;
 mod engine;
 mod eval;
@@ -44,6 +45,9 @@ pub(crate) use bestmove::{decode_best, encode_best};
 pub(crate) use candidates::attacker_relevant;
 pub use certificate::{Certificate, StrategyAudit, audit_strategy, certificate_json};
 pub use checkpoint::verify_dtm;
+pub use checkpoint_env::{
+    CheckpointEnv, MAX_CHECKPOINT_INTERVAL, parse_checkpoint_env, require_checkpoint_or_exit,
+};
 pub use engine::Engine;
 pub use eval::evaluate;
 pub(crate) use eval::{
