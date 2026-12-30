@@ -82,7 +82,7 @@ fn contaminated_v2_checkpoint_drops_disproofs() {
     let mut buf = Vec::new();
     buf.extend_from_slice(b"KOMAOCHI2");
     buf.extend_from_slice(&2u64.to_le_bytes());
-    for (key, proven, disproven) in [(1u64, -1i32, 6i32), (2, 3, 6)] {
+    for (key, proven, disproven) in [(1u64, -1i32, 6i32), (2, 5, 6)] {
         buf.extend_from_slice(&key.to_le_bytes());
         buf.extend_from_slice(&0u64.to_le_bytes());
         buf.extend_from_slice(&proven.to_le_bytes());
@@ -97,7 +97,7 @@ fn contaminated_v2_checkpoint_drops_disproofs() {
     solver.save_checkpoint().unwrap();
     let (magic, bounds) = checkpoint_bounds(&path);
     assert_eq!(magic, b"KOMAOCHI5");
-    assert_eq!(bounds, vec![(3, -1, -1, 0)]);
+    assert_eq!(bounds, vec![(5, -1, -1, 0)]);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 

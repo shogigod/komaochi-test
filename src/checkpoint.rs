@@ -32,26 +32,44 @@ impl MateSolver {
         let Some(path) = &self.checkpoint_path else {
             return Ok(());
         };
-        let mut buf = Vec::with_capacity(self.table.len() * 32 + 17);
+        use std::io::Write;
+        // Only depth >= 4 bounds are worth persisting; the
+        // shallow majority recomputes cheaply and dominated
+        // file size. Streamed: no whole-table Vec copy.
+        let keep = |b: &Bounds| {
+            b.0.is_some_and(|d| d >= 4)
+                || b.1.is_some_and(|d| d >= 4)
+                || b.2.is_some_and(|(d, _)| d >= 4)
+        };
+        let count = self.table.iter().filter(|(_, b)| keep(b)).count();
+        // Append, never replace the extension: foo.14 and
+        // foo.16 must not share one temp file.
+        let mut tmp = path.clone().into_os_string();
+        tmp.push(".tmp");
+        let tmp = std::path::PathBuf::from(tmp);
+        let mut out = std::io::BufWriter::new(std::fs::File::create(&tmp)?);
         // Version 5 widens the class-relative limited bound's
         // class to u16 (candidate limit in bits 2+); version 4
         // stored filter bits only in one byte. Version 3 has
         // no limited bound; version-2 files may contain
         // disproven bounds written by limited searches, which
         // are not disproofs (see store()).
-        buf.extend_from_slice(b"KOMAOCHI5");
-        buf.extend_from_slice(&(self.table.len() as u64).to_le_bytes());
-        for (key, (proven, disproven, limited)) in self.table.iter() {
-            buf.extend_from_slice(&key.0.to_le_bytes());
-            buf.extend_from_slice(&key.1.to_le_bytes());
-            buf.extend_from_slice(&proven.map_or(-1i32, |d| d as i32).to_le_bytes());
-            buf.extend_from_slice(&disproven.map_or(-1i32, |d| d as i32).to_le_bytes());
-            buf.extend_from_slice(&limited.map_or(-1i32, |(d, _)| d as i32).to_le_bytes());
-            buf.extend_from_slice(&limited.map_or(0u16, |(_, class)| class).to_le_bytes());
-            buf.extend_from_slice(&[0; 2]);
+        out.write_all(b"KOMAOCHI5")?;
+        out.write_all(&(count as u64).to_le_bytes())?;
+        for (key, bounds @ (proven, disproven, limited)) in self.table.iter() {
+            if !keep(&bounds) {
+                continue;
+            }
+            out.write_all(&key.0.to_le_bytes())?;
+            out.write_all(&key.1.to_le_bytes())?;
+            out.write_all(&proven.map_or(-1i32, |d| d as i32).to_le_bytes())?;
+            out.write_all(&disproven.map_or(-1i32, |d| d as i32).to_le_bytes())?;
+            out.write_all(&limited.map_or(-1i32, |(d, _)| d as i32).to_le_bytes())?;
+            out.write_all(&limited.map_or(0u16, |(_, class)| class).to_le_bytes())?;
+            out.write_all(&[0; 2])?;
         }
-        let tmp = path.with_extension("tmp");
-        std::fs::write(&tmp, buf)?;
+        out.flush()?;
+        drop(out);
         std::fs::rename(&tmp, path)
     }
 
@@ -167,12 +185,19 @@ impl MateSolver {
     pub fn solve(&mut self, pos: &Position, max_depth: u32) -> Option<u32> {
         assert!(!self.is_limited(), "solve is exact-only; use prove_within");
         self.sync_table_capacity();
+        if let Err(e) = self.load_checkpoint() {
+            eprintln!("checkpoint load failed, ignoring file: {e}");
+        }
         let start = if pos.turn == GOTE { 0 } else { 1 };
-        (start..=max_depth).step_by(2).find(|&depth| {
+        let found = (start..=max_depth).step_by(2).find(|&depth| {
             let result = self.mate_within_root(pos, depth);
             eprintln!("depth {depth} mate {result} nodes {}", self.nodes);
-            result
-        })
+            result && !self.aborted
+        });
+        if let Err(e) = self.save_checkpoint() {
+            eprintln!("checkpoint save failed: {e}");
+        }
+        if self.aborted { None } else { found }
     }
 
     // One optimal line: attacker minimises, defender maximises.
