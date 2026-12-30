@@ -757,7 +757,7 @@ impl MateSolver {
         }
         // Bounded table: depth-14 search OOM-killed at 6 GB with an
         // unbounded table. Clearing loses bounds, never soundness.
-        if self.table.len() >= 8_000_000 && !self.table.contains_key(&key) {
+        if self.table.len() >= 20_000_000 && !self.table.contains_key(&key) {
             self.table.clear();
         }
         let entry = self.table.entry(key).or_insert((None, None));
@@ -772,9 +772,11 @@ impl MateSolver {
     // on a sente move, so DTM parity is fixed by the side to move.
     pub fn solve(&mut self, pos: &Position, max_depth: u32) -> Option<u32> {
         let start = if pos.turn == GOTE { 0 } else { 1 };
-        (start..=max_depth)
-            .step_by(2)
-            .find(|&depth| self.mate_within_root(pos, depth))
+        (start..=max_depth).step_by(2).find(|&depth| {
+            let result = self.mate_within_root(pos, depth);
+            eprintln!("depth {depth} mate {result} nodes {}", self.nodes);
+            result
+        })
     }
 
     // One optimal line: attacker minimises, defender maximises.
