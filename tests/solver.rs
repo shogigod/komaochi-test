@@ -194,3 +194,35 @@ fn zobrist_incremental_and_mirror() {
         );
     }
 }
+
+// Outward attack test against hand-derived squares: blocked
+// rook ray, gote knight direction, promoted bishop step+slide.
+#[test]
+fn is_attacked_fixtures() {
+    // Sente rook on 5五 attacks its file and rank until blocked.
+    let mut pos = Position::empty();
+    pos.board[sq(4, 4)] = cell(ROOK, SENTE, false);
+    pos.board[sq(4, 1)] = cell(PAWN, GOTE, false);
+    pos.board[sq(4, 0)] = cell(KING, GOTE, false);
+    pos.board[sq(4, 8)] = cell(KING, SENTE, false);
+    assert!(is_attacked(&pos, sq(4, 1), SENTE));
+    assert!(!is_attacked(&pos, sq(4, 0), SENTE));
+    assert!(is_attacked(&pos, sq(0, 4), SENTE));
+    assert!(!is_attacked(&pos, sq(0, 0), SENTE));
+    // Gote knight attacks two ranks toward sente (downward).
+    let mut pos = Position::empty();
+    pos.board[sq(4, 2)] = cell(KNIGHT, GOTE, false);
+    pos.board[sq(4, 8)] = cell(KING, SENTE, false);
+    pos.board[sq(4, 0)] = cell(KING, GOTE, false);
+    assert!(is_attacked(&pos, sq(3, 4), GOTE));
+    assert!(is_attacked(&pos, sq(5, 4), GOTE));
+    assert!(!is_attacked(&pos, sq(2, 0), GOTE));
+    // Promoted bishop steps orthogonally and slides diagonally.
+    let mut pos = Position::empty();
+    pos.board[sq(4, 4)] = cell(BISHOP, SENTE, true);
+    pos.board[sq(4, 8)] = cell(KING, SENTE, false);
+    pos.board[sq(4, 0)] = cell(KING, GOTE, false);
+    assert!(is_attacked(&pos, sq(4, 3), SENTE));
+    assert!(!is_attacked(&pos, sq(4, 2), SENTE));
+    assert!(is_attacked(&pos, sq(1, 1), SENTE));
+}

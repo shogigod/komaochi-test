@@ -122,12 +122,62 @@ pub(crate) fn piece_attacks(pos: &Position, s: usize, target: usize) -> bool {
     false
 }
 
-// Is a square attacked by an owner?
+// Is a square attacked by an owner? Outward from the target:
+// step attackers sit on a neighbouring or knight square, and a
+// sliding attacker is the first piece on its ray. Equivalent
+// to scanning every attacker piece, at a fraction of the cost.
 pub fn is_attacked(pos: &Position, target: usize, by: u8) -> bool {
-    pos.board
-        .iter()
-        .enumerate()
-        .any(|(s, &c)| c != 0 && cell_owner(c) == by && piece_attacks(pos, s, target))
+    let (tf, tr) = (file_of(target), rank_of(target));
+    // Neighbour and knight squares: step attackers.
+    for (df, dr) in [
+        (-1, -1),
+        (0, -1),
+        (1, -1),
+        (-1, 0),
+        (1, 0),
+        (-1, 1),
+        (0, 1),
+        (1, 1),
+        (-1, -2),
+        (1, -2),
+        (-1, 2),
+        (1, 2),
+    ] {
+        let (f, r) = (tf + df, tr + dr);
+        if on_board(f, r) {
+            let s = sq(f, r);
+            let c = pos.board[s];
+            if c != 0 && cell_owner(c) == by && piece_attacks(pos, s, target) {
+                return true;
+            }
+        }
+    }
+    // Rays: the first piece met is the only sliding candidate.
+    for (df, dr) in [
+        (-1, -1),
+        (0, -1),
+        (1, -1),
+        (-1, 0),
+        (1, 0),
+        (-1, 1),
+        (0, 1),
+        (1, 1),
+    ] {
+        let (mut f, mut r) = (tf + df, tr + dr);
+        while on_board(f, r) {
+            let s = sq(f, r);
+            let c = pos.board[s];
+            if c != 0 {
+                if cell_owner(c) == by && piece_attacks(pos, s, target) {
+                    return true;
+                }
+                break;
+            }
+            f += df;
+            r += dr;
+        }
+    }
+    false
 }
 
 pub fn in_check(pos: &Position, owner: u8) -> bool {

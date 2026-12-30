@@ -21,3 +21,5 @@ ordering changed; result agrees.
 | split | 2026-12-30 | file split only, behaviour unchanged | 19-exact-depth12 | false | false | 50,255,097 | 46.697 median pre-split; post-split single run recorded in commit | ~1.08M | n/m |
 | zobrist | 2026-12-30 | file/rank tables + 128-bit mirror Zobrist TT key, incremental | 19-exact-depth9 | false | false | 391,866 | 0.531 | 738,298 | n/m |
 | zobrist | 2026-12-30 | same (baseline same session: depth9 0.673, depth12 50.067) | 19-exact-depth12 | false | false | 50,255,097 | 31.559 (1 run) | 1,592,422 | n/m |
+| attacked | 2026-12-30 | outward is_attacked (rays + neighbour/knight) | 19-exact-depth9 | false | false | 391,866 | 0.318 | 1,233,254 | n/m |
+| attacked | 2026-12-30 | same | 19-exact-depth12 | false | false | 50,255,097 | 19.898 (1 run) | 2,525,623 | n/m |
