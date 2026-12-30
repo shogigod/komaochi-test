@@ -1,18 +1,12 @@
 use crate::*;
 pub struct MateSolver {
     pub nodes: u64,
-    // Candidate limit for sente moves (0 = all): proof under
-    // it is an upper bound, failure proves nothing.
+    // Candidate limit (0 = all): failure proves nothing.
     pub candidate_limit: usize,
-    // Node cap for bounded experiments (0 = none). Aborted
-    // searches store no bounds and prove nothing either way.
+    // Node cap (0 = none); aborted searches prove nothing.
     pub node_limit: u64,
     pub aborted: bool,
-    // Proven/disproven/limited bounds per position, keyed by
-    // mirror-canonical 128-bit Zobrist hash.
     pub(crate) table: BoundTable,
-    // Repetition prunes in the current search; a disproof that
-    // used one is path-dependent and must not enter the table.
     pub rep_prunes: u64,
     pub dirty_dropped_ge4: u64,
     pub gote_hand_nodes: u64,
@@ -21,15 +15,10 @@ pub struct MateSolver {
     pub(crate) scored_pool: Vec<Vec<(i32, Move)>>,
     // Checkpoint file: long searches save periodically, resume.
     pub checkpoint_path: Option<std::path::PathBuf>,
-    // Nodes between checkpoint saves (0 = only on demand).
     pub checkpoint_interval: u64,
-    // Brinkmate attacker restriction (checks, king-neighbourhood
-    // attacks, major promotion/approach, near-king captures).
     pub restrict_attacker: bool,
-    // No-capture class: only sente moves leaving the defender
-    // no legal capture; hard filter before candidate extraction.
+    // No-capture class filter (see ordering).
     pub no_defender_capture: bool,
-    // Table capacity in entries (whole buckets); set first.
     pub table_capacity: usize,
     // Guide sequence ordered first per sente ply; ordering
     // only, never a restriction. root_turn aligns its index.
@@ -37,6 +26,8 @@ pub struct MateSolver {
     pub(crate) root_turn: u8,
     // Defender axis shuttle: 0 off, 1={5a,5b}, 2={5b,5c}.
     pub axis_mode: u8,
+    pub mate1_analytic: bool,
+    pub mate1_stats: (u64, u64),
     pub(crate) last_checkpoint_nodes: u64,
 }
 
@@ -61,6 +52,8 @@ impl MateSolver {
             guide_moves: Vec::new(),
             root_turn: GOTE,
             axis_mode: 1,
+            mate1_analytic: true,
+            mate1_stats: (0, 0),
             last_checkpoint_nodes: 0,
         }
     }
@@ -194,6 +187,17 @@ impl MateSolver {
         }
         path.push(key);
         self.order_children(pos, hash, kings, depth, path, &moves, &mut children);
+        if depth == 1 && pos.turn == SENTE && !self.is_limited() && self.mate1_analytic {
+            // Analytic mate-in-1: no depth-0 child nodes.
+            let result = kings[GOTE as usize]
+                .is_some_and(|k| mate_in_1(pos, k, &moves, &mut self.mate1_stats));
+            path.pop();
+            self.move_pool[2 * level] = moves;
+            self.move_pool[2 * level + 1] = scratch;
+            self.scored_pool[level] = children;
+            self.store(key, depth, result, true);
+            return (result, usize::MAX);
+        }
         let mut result = pos.turn == GOTE;
         let mut dirty = usize::MAX;
         for &(_, mv) in children.iter() {

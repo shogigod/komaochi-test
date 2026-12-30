@@ -34,11 +34,12 @@ fn main() {
                 if let Ok(v) = std::env::var("AXIS") {
                     solver.axis_mode = v.parse().unwrap_or(1);
                 }
+                if std::env::var("MATE1").is_ok_and(|v| v == "0") { solver.mate1_analytic = false; }
                 let pos = handicap("19").unwrap();
                 let result = solver.prove_within(&pos, depth);
                 eprintln!(
-                    "stats depth{depth} rep_prunes={} dirty_dropped_ge4={} gote_hand_nodes={}",
-                    solver.rep_prunes, solver.dirty_dropped_ge4, solver.gote_hand_nodes
+                    "stats depth{depth} rep_prunes={} dirty_dropped_ge4={} gote_hand_nodes={} mate1={:?}",
+                    solver.rep_prunes, solver.dirty_dropped_ge4, solver.gote_hand_nodes, solver.mate1_stats
                 );
                 (result, solver.nodes, solver.table_len())
             },
