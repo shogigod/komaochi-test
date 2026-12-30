@@ -1,4 +1,3 @@
-use crate::*;
 pub const PAWN: u8 = 1;
 pub const LANCE: u8 = 2;
 pub const KNIGHT: u8 = 3;
