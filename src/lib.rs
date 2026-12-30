@@ -224,12 +224,13 @@ fn steps(kind: u8, promoted: bool) -> &'static [(i32, i32)] {
 }
 const GOLD_STEPS: [(i32, i32); 6] = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (0, 1)];
 
-// Sliding directions per kind, sente perspective.
-fn slides(kind: u8) -> &'static [(i32, i32)] {
-    match kind {
-        LANCE => &[(0, -1)],
-        BISHOP => &[(-1, -1), (1, -1), (-1, 1), (1, 1)],
-        ROOK => &[(-1, 0), (1, 0), (0, -1), (0, 1)],
+// Sliding directions per kind, sente perspective. A promoted
+// lance moves as gold and no longer slides.
+fn slides(kind: u8, promoted: bool) -> &'static [(i32, i32)] {
+    match (kind, promoted) {
+        (LANCE, false) => &[(0, -1)],
+        (BISHOP, _) => &[(-1, -1), (1, -1), (-1, 1), (1, 1)],
+        (ROOK, _) => &[(-1, 0), (1, 0), (0, -1), (0, 1)],
         _ => &[],
     }
 }
@@ -255,64 +256,64 @@ fn is_dead(kind: u8, owner: u8, s: usize) -> bool {
     }
 }
 
-// Is a square attacked by an owner? Generated outward from the
-// target: step attackers sit on the reverse step squares, sliding
-// attackers are the first piece on each ray.
+// Is a square attacked by an owner? Direct piece-to-target test:
+// step patterns by delta, sliding patterns with a clear path.
 pub fn is_attacked(pos: &Position, target: usize, by: u8) -> bool {
     let (tf, tr) = (file_of(target), rank_of(target));
-    let dir = if by == SENTE { 1 } else { -1 };
-    // Step attackers: reverse each kind's steps.
-    for kind in PAWN..=KING {
-        for promoted in [false, true] {
-            if promoted && !promotable(kind) {
-                continue;
-            }
-            for &(df, dr) in steps(kind, promoted) {
-                let (f, r) = (tf - df, tr - dr * dir);
-                if on_board(f, r) {
-                    let c = pos.board[sq(f, r)];
-                    if c != 0
-                        && cell_owner(c) == by
-                        && cell_kind(c) == kind
-                        && cell_promoted(c) == promoted
-                    {
-                        return true;
-                    }
-                }
-            }
+    for (s, &c) in pos.board.iter().enumerate() {
+        if c == 0 || cell_owner(c) != by || s == target {
+            continue;
         }
-    }
-    // Sliding attackers: first piece on each ray.
-    for (df, dr) in [
-        (-1, -1),
-        (1, -1),
-        (-1, 1),
-        (1, 1),
-        (-1, 0),
-        (1, 0),
-        (0, -1),
-        (0, 1),
-    ] {
-        let (mut f, mut r) = (tf, tr);
-        loop {
-            f += df;
-            r += dr;
-            if !on_board(f, r) {
-                break;
-            }
-            let c = pos.board[sq(f, r)];
-            if c == 0 {
-                continue;
-            }
-            if cell_owner(c) == by {
-                let kind = cell_kind(c);
-                // Attacker slides toward the target: reverse ray.
-                let (rdf, rdr) = (-df, -dr * dir);
-                if slides(kind).contains(&(rdf, rdr)) {
-                    return true;
+        let (f, r) = (file_of(s), rank_of(s));
+        let df = tf - f;
+        // Forward distance in the attacker's direction.
+        let fwd = if by == SENTE { r - tr } else { tr - r };
+        let dr = tr - r;
+        let (kind, promoted) = (cell_kind(c), cell_promoted(c));
+        let step_hit = if promoted && matches!(kind, PAWN | LANCE | KNIGHT | SILVER) {
+            // Gold movement.
+            (fwd == 1 && df.abs() <= 1) || (fwd == 0 && df.abs() == 1) || (fwd == -1 && df == 0)
+        } else {
+            match kind {
+                PAWN => df == 0 && fwd == 1,
+                KNIGHT => df.abs() == 1 && fwd == 2,
+                SILVER => (fwd == 1 && df.abs() <= 1) || (fwd == -1 && df.abs() == 1),
+                GOLD => {
+                    (fwd == 1 && df.abs() <= 1)
+                        || (fwd == 0 && df.abs() == 1)
+                        || (fwd == -1 && df == 0)
                 }
+                KING => df.abs() <= 1 && dr.abs() <= 1,
+                BISHOP if promoted => (df == 0 && dr.abs() == 1) || (dr == 0 && df.abs() == 1),
+                ROOK if promoted => df.abs() == 1 && dr.abs() == 1,
+                _ => false,
             }
-            break;
+        };
+        if step_hit {
+            return true;
+        }
+        // Sliding hit: direction matches and path is clear.
+        let slide_dir = match (kind, promoted) {
+            (LANCE, false) => df == 0 && fwd > 0,
+            (BISHOP, _) => df.abs() == dr.abs() && df != 0,
+            (ROOK, _) => (df == 0) != (dr == 0),
+            _ => false,
+        };
+        if slide_dir {
+            let (sf, sr) = (df.signum(), dr.signum());
+            let (mut cf, mut cr) = (f + sf, r + sr);
+            let mut clear = true;
+            while (cf, cr) != (tf, tr) {
+                if pos.board[sq(cf, cr)] != 0 {
+                    clear = false;
+                    break;
+                }
+                cf += sf;
+                cr += sr;
+            }
+            if clear {
+                return true;
+            }
         }
     }
     false
@@ -358,14 +359,17 @@ fn pseudo_moves(pos: &Position) -> Vec<Move> {
             continue;
         }
         let (kind, promoted) = (cell_kind(c), cell_promoted(c));
-        let mut targets: Vec<usize> = Vec::new();
+        // Stack target buffer; a piece has at most 32 targets.
+        let mut targets = [0usize; 32];
+        let mut n_targets = 0;
         for &(df, dr) in steps(kind, promoted) {
             let (f, r) = (file_of(s) + df, rank_of(s) + dr * dir);
             if on_board(f, r) {
-                targets.push(sq(f, r));
+                targets[n_targets] = sq(f, r);
+                n_targets += 1;
             }
         }
-        for &(df, dr) in slides(kind) {
+        for &(df, dr) in slides(kind, promoted) {
             let (mut f, mut r) = (file_of(s), rank_of(s));
             loop {
                 f += df;
@@ -373,13 +377,14 @@ fn pseudo_moves(pos: &Position) -> Vec<Move> {
                 if !on_board(f, r) {
                     break;
                 }
-                targets.push(sq(f, r));
+                targets[n_targets] = sq(f, r);
+                n_targets += 1;
                 if pos.board[sq(f, r)] != 0 {
                     break;
                 }
             }
         }
-        for to in targets {
+        for &to in &targets[..n_targets] {
             let dest = pos.board[to];
             if dest != 0 && cell_owner(dest) == owner {
                 continue;
@@ -414,7 +419,13 @@ fn pseudo_moves(pos: &Position) -> Vec<Move> {
             }
         }
     }
-    // Drops.
+    // Drops. Files holding an unpromoted pawn of the mover (nifu).
+    let mut pawn_files = [false; 9];
+    for (s, &c) in pos.board.iter().enumerate() {
+        if c != 0 && cell_kind(c) == PAWN && !cell_promoted(c) && cell_owner(c) == owner {
+            pawn_files[file_of(s) as usize] = true;
+        }
+    }
     for kind in PAWN..=ROOK {
         if pos.hands[owner as usize][(kind - 1) as usize] == 0 {
             continue;
@@ -423,16 +434,8 @@ fn pseudo_moves(pos: &Position) -> Vec<Move> {
             if pos.board[to] != 0 || is_dead(kind, owner, to) {
                 continue;
             }
-            if kind == PAWN {
-                // Nifu: no second unpromoted pawn on the file.
-                let file = file_of(to);
-                let nifu = (0..9).any(|rank| {
-                    let c = pos.board[sq(file, rank)];
-                    c != 0 && cell_kind(c) == PAWN && !cell_promoted(c) && cell_owner(c) == owner
-                });
-                if nifu {
-                    continue;
-                }
+            if kind == PAWN && pawn_files[file_of(to) as usize] {
+                continue;
             }
             moves.push(Move {
                 from: None,
@@ -451,11 +454,27 @@ pub fn legal_moves(pos: &Position) -> Vec<Move> {
 }
 
 fn legal_moves_depth(pos: &Position, depth: u32) -> Vec<Move> {
+    // King safety needs a full check only when in check, moving
+    // the king, or moving a piece aligned with the king (the only
+    // pieces that can be shielding it from a sliding attacker).
+    let king = pos.king_square(pos.turn);
+    let checked = in_check(pos, pos.turn);
     pseudo_moves(pos)
         .into_iter()
         .filter(|&mv| {
+            let needs_check = checked
+                || match (mv.from, king) {
+                    (Some(from), Some(k)) => {
+                        from == k
+                            || file_of(from) == file_of(k)
+                            || rank_of(from) == rank_of(k)
+                            || (file_of(from) - file_of(k)).abs()
+                                == (rank_of(from) - rank_of(k)).abs()
+                    }
+                    _ => false,
+                };
             let next = apply(pos, mv);
-            if in_check(&next, pos.turn) {
+            if needs_check && in_check(&next, pos.turn) {
                 return false;
             }
             // Uchifuzume: a pawn drop that checkmates is illegal.
@@ -478,59 +497,187 @@ fn legal_moves_depth(pos: &Position, depth: u32) -> Vec<Move> {
 // is the exact DTM. A transposition table records proven bounds.
 pub struct MateSolver {
     pub nodes: u64,
-    table: std::collections::HashMap<Position, (u32, bool)>,
+    // Proven depth (mate within) and disproven depth (no mate
+    // within), kept as separate bounds per position.
+    table: std::collections::HashMap<Position, (Option<u32>, Option<u32>), FastBuildHasher>,
+    // Repetition prunes in the current search; a disproof that
+    // used one is path-dependent and must not enter the table.
+    rep_prunes: u64,
+}
+
+// Fast non-cryptographic hasher for position keys.
+#[derive(Default)]
+pub struct FastHasher(u64);
+impl std::hash::Hasher for FastHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.write_u8(b);
+        }
+    }
+    fn write_u8(&mut self, n: u8) {
+        self.0 = (self.0 ^ n as u64).wrapping_mul(0x100000001b3);
+        self.0 ^= self.0 >> 29;
+    }
+    fn write_usize(&mut self, n: usize) {
+        self.0 = (self.0 ^ n as u64).wrapping_mul(0x100000001b3);
+    }
+}
+pub type FastBuildHasher = std::hash::BuildHasherDefault<FastHasher>;
+
+// Attacker ordering score: checks, captures, promotions, and
+// moves landing near the gote king first.
+fn attacker_score(pos: &Position, mv: Move, next: &Position) -> i32 {
+    let mut score = 0;
+    if in_check(next, GOTE) {
+        score += 1000;
+    }
+    if pos.board[mv.to] != 0 {
+        score += 200 + cell_kind(pos.board[mv.to]) as i32 * 10;
+    }
+    if mv.promote {
+        score += 150;
+    }
+    if mv.from.is_none() {
+        score += 80;
+    }
+    if let Some(k) = pos.king_square(GOTE) {
+        let dist = (file_of(mv.to) - file_of(k)).abs() + (rank_of(mv.to) - rank_of(k)).abs();
+        score += (12 - dist) * 8;
+    }
+    score
+}
+
+// Defender ordering score: captures, distance from sente pieces,
+// and king mobility first, so an escape is found early.
+fn defender_score(pos: &Position, mv: Move, next: &Position) -> i32 {
+    let mut score = 0;
+    if pos.board[mv.to] != 0 {
+        score += 500 + cell_kind(pos.board[mv.to]) as i32 * 20;
+    }
+    if let Some(k) = next.king_square(GOTE) {
+        let mut nearest = 18;
+        for (s, &c) in next.board.iter().enumerate() {
+            if c != 0 && cell_owner(c) == SENTE {
+                let dist = (file_of(s) - file_of(k)).abs() + (rank_of(s) - rank_of(k)).abs();
+                nearest = nearest.min(dist);
+            }
+        }
+        score += nearest * 20;
+        // Neighbour squares on the board (mobility room).
+        let (kf, kr) = (file_of(k), rank_of(k));
+        for df in -1..=1 {
+            for dr in -1..=1 {
+                if (df, dr) != (0, 0) && on_board(kf + df, kr + dr) {
+                    score += 5;
+                }
+            }
+        }
+    }
+    score
 }
 
 impl MateSolver {
     pub fn new() -> MateSolver {
         MateSolver {
             nodes: 0,
-            table: std::collections::HashMap::new(),
+            table: std::collections::HashMap::default(),
+            rep_prunes: 0,
         }
+    }
+
+    // Mate within `depth` plies, fresh path.
+    fn mate_within_root(&mut self, pos: &Position, depth: u32) -> bool {
+        let mut path = Vec::new();
+        self.mate_within(pos, depth, &mut path)
     }
 
     // Mate within `depth` plies from this position?
-    fn mate_within(&mut self, pos: &Position, depth: u32) -> bool {
+    fn mate_within(&mut self, pos: &Position, depth: u32, path: &mut Vec<Position>) -> bool {
         self.nodes += 1;
-        let moves = legal_moves(pos);
-        if moves.is_empty() {
-            // No legal move loses: mate iff gote to move.
-            return pos.turn == GOTE;
-        }
-        if depth == 0 {
+        let key = mirror_canonical(pos);
+        // A repeated position can be cut from any mating line, so
+        // it cannot help mate within the remaining depth.
+        if path.contains(&key) {
+            self.rep_prunes += 1;
             return false;
         }
-        if let Some(&(d, proven)) = self.table.get(&mirror_canonical(pos)) {
-            if proven && d <= depth {
+        if let Some(&(proven, disproven)) = self.table.get(&key) {
+            if proven.is_some_and(|d| d <= depth) {
                 return true;
             }
-            if !proven && d >= depth {
+            if disproven.is_some_and(|d| d >= depth) {
                 return false;
             }
         }
-        let result = if pos.turn == SENTE {
-            // Attacker: one mating move suffices; checks first.
-            let mut ordered = moves;
-            ordered.sort_by_key(|&mv| {
+        let moves = legal_moves(pos);
+        if moves.is_empty() {
+            // No legal move loses: mate iff gote to move.
+            let result = pos.turn == GOTE;
+            self.store(key, depth, result, true);
+            return result;
+        }
+        if depth == 0 {
+            self.store(key, depth, false, true);
+            return false;
+        }
+        let prunes_before = self.rep_prunes;
+        path.push(key.clone());
+        // Children with ordering scores, best first for the mover.
+        let mut children: Vec<(i32, Position)> = moves
+            .iter()
+            .map(|&mv| {
                 let next = apply(pos, mv);
-                !in_check(&next, GOTE)
-            });
-            ordered
+                let score = if pos.turn == SENTE {
+                    attacker_score(pos, mv, &next)
+                } else {
+                    defender_score(pos, mv, &next)
+                };
+                (score, next)
+            })
+            .collect();
+        children.sort_by_key(|c| -c.0);
+        let result = if pos.turn == SENTE {
+            // Attacker: one mating move suffices.
+            children
                 .iter()
-                .any(|&mv| self.mate_within(&apply(pos, mv), depth - 1))
+                .any(|(_, next)| self.mate_within(next, depth - 1, path))
         } else {
-            // Defender: every reply must still mate.
-            moves
+            // Defender: every reply must still mate; ordered so a
+            // surviving reply is tried first.
+            children
                 .iter()
-                .all(|&mv| self.mate_within(&apply(pos, mv), depth - 1))
+                .all(|(_, next)| self.mate_within(next, depth - 1, path))
         };
-        self.table.insert(mirror_canonical(pos), (depth, result));
+        path.pop();
+        let clean = self.rep_prunes == prunes_before;
+        self.store(key, depth, result, clean);
         result
     }
 
-    // Exact DTM in plies, searching up to `max_depth`.
+    // Record a bound; disproofs using repetition pruning are
+    // path-dependent and are not stored.
+    fn store(&mut self, key: Position, depth: u32, result: bool, clean: bool) {
+        if !result && !clean {
+            return;
+        }
+        let entry = self.table.entry(key).or_insert((None, None));
+        if result {
+            entry.0 = Some(entry.0.map_or(depth, |d| d.min(depth)));
+        } else {
+            entry.1 = Some(entry.1.map_or(depth, |d| d.max(depth)));
+        }
+    }
+
+    // Exact DTM in plies, searching up to `max_depth`. Mate lands
+    // on a sente move, so DTM parity is fixed by the side to move.
     pub fn solve(&mut self, pos: &Position, max_depth: u32) -> Option<u32> {
-        (0..=max_depth).find(|&depth| self.mate_within(pos, depth))
+        let start = if pos.turn == GOTE { 0 } else { 1 };
+        (start..=max_depth)
+            .step_by(2)
+            .find(|&depth| self.mate_within_root(pos, depth))
     }
 
     // One optimal line: attacker minimises, defender maximises.
@@ -544,10 +691,9 @@ impl MateSolver {
                 break;
             }
             let chosen = if current.turn == SENTE {
-                moves
-                    .iter()
-                    .copied()
-                    .find(|&mv| self.mate_within(&apply(&current, mv), remaining - 1))
+                moves.iter().copied().find(|&mv| {
+                    self.mate_within_root(&apply(&current, mv), remaining - 1)
+                })
             } else {
                 // Slowest defence: largest exact DTM successor.
                 moves.iter().copied().max_by_key(|&mv| {
