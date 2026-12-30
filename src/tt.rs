@@ -74,14 +74,11 @@ impl BoundTable {
         }
     }
 
-    // Bucket index from the canonical key, mixed so the low
-    // bits are usable as the mask.
+    // Bucket index from the canonical key.
     fn bucket_index(&self, key: (u64, u64)) -> usize {
-        let mut hash = key.0 ^ key.1.rotate_left(32);
-        hash ^= hash >> 33;
-        hash = hash.wrapping_mul(0xff51_afd7_ed55_8ccd);
-        hash ^= hash >> 33;
-        (hash as usize) & (self.buckets.len() - 1)
+        // Zobrist keys are already uniform random words, so
+        // their xor needs no finaliser mix.
+        ((key.0 ^ key.1.rotate_left(32)) as usize) & (self.buckets.len() - 1)
     }
 
     // Bounds for a key, if present.

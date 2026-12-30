@@ -58,3 +58,5 @@ Historical cand8/restrict rows above record `false`: that is
 a limited-search failure, now reported as unknown. It was
 never a disproof.
 | strategy-extract-verify | 2026-12-30 | candidate-limited (CAND=1) extraction in attacker-score order + independent every-defence verification; branching fixture, 2 king replies | proven | proven | 18 | <0.001 (median of 3) | | table 5 |
+| bucket-index | 2026-12-30 | bucket index is the raw xor of the Zobrist words, no finaliser mix (keys already uniform); alternating A/B, 3 pairs, variant wins 2 | 19-exact-depth12 | disproven | disproven | 23,285,557 (-213) | 9.695 median vs 9.851 HEAD same session | 2,401,000 | table 1,141,676 |
+| tt-upsert (rejected) | 2026-12-30 | single bucket scan on store (merge/fill/evict in one pass, growth only for new keys); same nodes, tests green except the 300-line pin (tt.rs 325) | 19-exact-depth12 | disproven | disproven | 23,285,557 | 10.166 median vs 10.049 bucket-index same session (alternating A/B, 3 pairs) | 2,290,000 | table 1,141,676 |
