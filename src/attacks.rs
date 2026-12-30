@@ -187,6 +187,13 @@ pub fn in_check(pos: &Position, owner: u8) -> bool {
     }
 }
 
+// Check test with a known king square (search hot path, where
+// king squares are threaded through the recursion instead of
+// rescanning the board at every node).
+pub fn in_check_at(pos: &Position, owner: u8, king: usize) -> bool {
+    is_attacked(pos, king, 1 - owner)
+}
+
 // Apply a move, returning the new position.
 pub fn apply(pos: &Position, mv: Move) -> Position {
     let mut next = pos.clone();

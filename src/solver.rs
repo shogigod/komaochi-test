@@ -87,7 +87,13 @@ impl MateSolver {
     // Mate within `depth` plies, fresh path.
     pub(crate) fn mate_within_root(&mut self, pos: &Position, depth: u32) -> bool {
         let mut path = Vec::new();
-        self.mate_within(pos, position_hash(pos), depth, &mut path)
+        self.mate_within(
+            pos,
+            position_hash(pos),
+            pos.king_squares(),
+            depth,
+            &mut path,
+        )
     }
 
     // Mate within `depth` plies from this position? All legal
@@ -98,6 +104,7 @@ impl MateSolver {
         &mut self,
         pos: &Position,
         hash: PosHash,
+        kings: [Option<usize>; 2],
         depth: u32,
         path: &mut Vec<(u64, u64)>,
     ) -> bool {
@@ -138,7 +145,7 @@ impl MateSolver {
         let mut moves = std::mem::take(&mut self.move_pool[2 * level]);
         let mut scratch = std::mem::take(&mut self.move_pool[2 * level + 1]);
         let mut children = std::mem::take(&mut self.scored_pool[level]);
-        legal_moves_into(pos, &mut moves, &mut scratch);
+        legal_moves_into(pos, &mut moves, &mut scratch, kings);
         if moves.is_empty() || depth == 0 {
             // No legal move loses: mate iff gote to move.
             let result = moves.is_empty() && pos.turn == GOTE;
@@ -151,7 +158,7 @@ impl MateSolver {
         let prunes_before = self.rep_prunes;
         path.push(key);
         // Children with ordering scores, best first for the mover.
-        let king = pos.king_square(GOTE);
+        let king = kings[GOTE as usize];
         let mut sente_squares = [0usize; 81];
         let mut n_sente = 0;
         if pos.turn == GOTE {
@@ -240,7 +247,17 @@ impl MateSolver {
             }
             let mv = children[i].1;
             let next = apply(pos, mv);
-            let child = self.mate_within(&next, hash_after(pos, mv, hash), depth - 1, path);
+            let mut next_kings = kings;
+            if mv.kind() == KING {
+                next_kings[pos.turn as usize] = Some(mv.to());
+            }
+            let child = self.mate_within(
+                &next,
+                hash_after(pos, mv, hash),
+                next_kings,
+                depth - 1,
+                path,
+            );
             if pos.turn == SENTE && child {
                 result = true;
                 break;

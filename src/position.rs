@@ -150,6 +150,17 @@ impl Position {
         out
     }
 
+    // Both king squares in one board scan, by owner.
+    pub fn king_squares(&self) -> [Option<usize>; 2] {
+        let mut kings = [None, None];
+        for (s, &c) in self.board.iter().enumerate() {
+            if c != 0 && cell_kind(c) == KING {
+                kings[cell_owner(c) as usize] = Some(s);
+            }
+        }
+        kings
+    }
+
     // King square of an owner, if present.
     pub fn king_square(&self, owner: u8) -> Option<usize> {
         self.board

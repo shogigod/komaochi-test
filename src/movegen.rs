@@ -80,13 +80,18 @@ pub(crate) fn pseudo_moves_into(pos: &Position, moves: &mut Vec<Move>) {
 pub fn legal_moves(pos: &Position) -> Vec<Move> {
     let mut out = Vec::new();
     let mut scratch = Vec::new();
-    legal_moves_into(pos, &mut out, &mut scratch);
+    legal_moves_into(pos, &mut out, &mut scratch, pos.king_squares());
     out
 }
 
 // Legal moves into reusable buffers (search hot path).
-pub(crate) fn legal_moves_into(pos: &Position, out: &mut Vec<Move>, scratch: &mut Vec<Move>) {
-    legal_moves_depth_into(pos, 0, out, scratch)
+pub(crate) fn legal_moves_into(
+    pos: &Position,
+    out: &mut Vec<Move>,
+    scratch: &mut Vec<Move>,
+    kings: [Option<usize>; 2],
+) {
+    legal_moves_depth_into(pos, 0, out, scratch, kings)
 }
 
 pub(crate) fn legal_moves_depth_into(
@@ -94,12 +99,13 @@ pub(crate) fn legal_moves_depth_into(
     depth: u32,
     out: &mut Vec<Move>,
     scratch: &mut Vec<Move>,
+    kings: [Option<usize>; 2],
 ) {
     // King safety needs a full check only when in check, moving
     // the king, or moving a piece aligned with the king (the only
     // pieces that can be shielding it from a sliding attacker).
-    let king = pos.king_square(pos.turn);
-    let checked = in_check(pos, pos.turn);
+    let king = kings[pos.turn as usize];
+    let checked = king.is_some_and(|k| in_check_at(pos, pos.turn, k));
     pseudo_moves_into(pos, scratch);
     out.clear();
     for i in 0..scratch.len() {
@@ -117,14 +123,25 @@ pub(crate) fn legal_moves_depth_into(
         let pawn_drop = mv.from().is_none() && mv.kind() == PAWN && depth < 2;
         if needs_check || pawn_drop {
             let next = apply(pos, mv);
-            if needs_check && in_check(&next, pos.turn) {
-                continue;
+            if needs_check {
+                // King square after the move; needs_check
+                // implies a king exists.
+                let k = if mv.kind() == KING {
+                    mv.to()
+                } else {
+                    king.unwrap()
+                };
+                if in_check_at(&next, pos.turn, k) {
+                    continue;
+                }
             }
             // Uchifuzume: a pawn drop that checkmates is illegal.
-            if pawn_drop && in_check(&next, next.turn) {
+            if pawn_drop
+                && kings[next.turn as usize].is_some_and(|k| in_check_at(&next, next.turn, k))
+            {
                 let mut reply = Vec::new();
                 let mut reply_scratch = Vec::new();
-                legal_moves_depth_into(&next, depth + 1, &mut reply, &mut reply_scratch);
+                legal_moves_depth_into(&next, depth + 1, &mut reply, &mut reply_scratch, kings);
                 if reply.is_empty() {
                     continue;
                 }

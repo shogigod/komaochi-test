@@ -26,3 +26,5 @@ ordering changed; result agrees.
 | no-sort (rejected) | 2026-12-30 | skip attacker sort in exact search | 19-exact-depth12 | false | false | 56,344,725 (+12%) | 19.434 (1 run) | 2,899,268 | n/m |
 | move-pack | 2026-12-30 | Move packed in u32 (equal-score sort order shifts nodes slightly) | 19-exact-depth9 | false | false | 389,739 | 0.312 | 1,249,014 | n/m |
 | move-pack | 2026-12-30 | same | 19-exact-depth12 | false | false | 50,173,318 | 18.179 (1 run) | 2,759,987 | n/m |
+| kings | 2026-12-30 | king squares threaded, no per-node board scans; bench prints table size | 19-exact-depth9 | false | false | 389,739 | 0.251 | 1,553,748 | table 133,918 |
+| kings | 2026-12-30 | same | 19-exact-depth12 | false | false | 50,173,318 | 16.552 (1 run) | 3,031,181 | table 6,571,239 |

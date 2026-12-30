@@ -3,7 +3,7 @@
 use komaochi_test::*;
 use std::time::Instant;
 
-fn run(name: &str, expected: bool, f: impl Fn() -> (bool, u64)) {
+fn run(name: &str, expected: bool, f: impl Fn() -> (bool, u64, usize)) {
     // Optional case filter and run count from argv, so one
     // technique can be measured without the long cases.
     let args: Vec<String> = std::env::args().collect();
@@ -13,10 +13,10 @@ fn run(name: &str, expected: bool, f: impl Fn() -> (bool, u64)) {
     let runs: u32 = args.get(2).and_then(|a| a.parse().ok()).unwrap_or(3);
     for i in 0..runs {
         let start = Instant::now();
-        let (result, nodes) = f();
+        let (result, nodes, table) = f();
         let secs = start.elapsed().as_secs_f64();
         println!(
-            "{name} run{i} expected={expected} result={result} ok={} nodes={nodes} secs={secs:.3} nps={:.0}",
+            "{name} run{i} expected={expected} result={result} ok={} nodes={nodes} table={table} secs={secs:.3} nps={:.0}",
             result == expected,
             nodes as f64 / secs
         );
@@ -30,7 +30,7 @@ fn main() {
             let mut solver = MateSolver::new();
             let pos = handicap("19").unwrap();
             let result = solver.prove_within(&pos, depth);
-            (result, solver.nodes)
+            (result, solver.nodes, solver.table_len())
         });
     }
     // Candidate strategy CAND=8 depth 16: known failure.
@@ -39,7 +39,7 @@ fn main() {
         solver.candidate_limit = 8;
         let pos = handicap("19").unwrap();
         let result = solver.prove_within(&pos, 16);
-        (result, solver.nodes)
+        (result, solver.nodes, solver.table_len())
     });
     // Restricted strategy depth 16: known failure.
     run("19-restrict-depth16", false, || {
@@ -47,7 +47,7 @@ fn main() {
         solver.restrict_attacker = true;
         let pos = handicap("19").unwrap();
         let result = solver.prove_within(&pos, 16);
-        (result, solver.nodes)
+        (result, solver.nodes, solver.table_len())
     });
     // Mate in one: gold drop mates, from the uchifuzume fixture.
     run("mate1-gold-drop", true, || {
@@ -59,6 +59,6 @@ fn main() {
         pos.hands[SENTE as usize][(GOLD - 1) as usize] = 1;
         let mut solver = MateSolver::new();
         let result = solver.prove_within(&pos, 1);
-        (result, solver.nodes)
+        (result, solver.nodes, solver.table_len())
     });
 }
