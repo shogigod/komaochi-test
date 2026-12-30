@@ -28,6 +28,6 @@ cargo test --release
 
 | handicap | DTM (plies) | nodes | time |
 |---|---:|---:|---:|
-| 19-piece | >10 (exact search), mate line not yet found | 4,433,332 up to depth 10 | 7.8 s |
+| 19-piece | >12 (exact search), mate line not yet found | 52,575,609 up to depth 12 | 102 s |
 | 10-piece | unsolved | | |
 | fu-sanbyo | unsolved | | |
