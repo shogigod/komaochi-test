@@ -168,8 +168,19 @@ pub fn is_attacked(pos: &Position, target: usize, by: u8) -> bool {
             let s = sq(f, r);
             let c = pos.board[s];
             if c != 0 {
-                if cell_owner(c) == by && piece_attacks(pos, s, target) {
-                    return true;
+                // First piece on the ray: kind alone decides
+                // (path is clear by construction); rescanning
+                // the ray via piece_attacks was pure waste.
+                if cell_owner(c) == by {
+                    let (kind, promoted) = (cell_kind(c), cell_promoted(c));
+                    let diag = df != 0 && dr != 0;
+                    let lance = df == 0
+                        && kind == LANCE
+                        && !promoted
+                        && ((by == SENTE && dr == 1) || (by == GOTE && dr == -1));
+                    if (diag && kind == BISHOP) || (!diag && kind == ROOK) || lance {
+                        return true;
+                    }
                 }
                 break;
             }

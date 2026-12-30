@@ -130,7 +130,11 @@ pub(crate) fn legal_moves_depth_into(
                 }
                 _ => false,
             };
-        let pawn_drop = mv.from().is_none() && mv.kind() == PAWN && depth < 2;
+        // depth < 1 is exact: a reply to a pawn-drop check
+        // cannot itself be a pawn drop (the checking pawn's
+        // square is occupied and adjacent, so no drop captures
+        // or interposes), hence no nested uchifuzume arises.
+        let pawn_drop = mv.from().is_none() && mv.kind() == PAWN && depth < 1;
         if needs_check || pawn_drop {
             let next = apply(pos, mv);
             if needs_check {
@@ -147,7 +151,9 @@ pub(crate) fn legal_moves_depth_into(
             }
             // Uchifuzume: a pawn drop that checkmates is illegal.
             if pawn_drop
-                && kings[next.turn as usize].is_some_and(|k| in_check_at(&next, next.turn, k))
+                && kings[next.turn as usize].is_some_and(|k| {
+                    in_check_at(&next, next.turn, k) && !has_king_escape(&next, k)
+                })
             {
                 let mut reply = Vec::new();
                 let mut reply_scratch = Vec::new();
