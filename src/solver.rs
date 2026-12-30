@@ -168,12 +168,16 @@ impl MateSolver {
         path.push(key);
         // Children with ordering scores, best first for the mover.
         let king = kings[GOTE as usize];
-        let mut sente_squares = [0usize; 81];
+        // King and sente coordinates once per node; scoring
+        // loops over moves and sente pieces would otherwise
+        // repeat the same table lookups.
+        let king_coords = king.map(|k| (file_of(k), rank_of(k)));
+        let mut sente_squares = [(0usize, 0i32, 0i32); 81];
         let mut n_sente = 0;
         if pos.turn == GOTE {
             for (sq_idx, &c) in pos.board.iter().enumerate() {
                 if c != 0 && cell_owner(c) == SENTE {
-                    sente_squares[n_sente] = sq_idx;
+                    sente_squares[n_sente] = (sq_idx, file_of(sq_idx), rank_of(sq_idx));
                     n_sente += 1;
                 }
             }
@@ -237,9 +241,8 @@ impl MateSolver {
                     if mv.from().is_none() {
                         score += 80;
                     }
-                    if let Some(k) = king {
-                        let dist = (file_of(mv.to()) - file_of(k)).abs()
-                            + (rank_of(mv.to()) - rank_of(k)).abs();
+                    if let Some((kf, kr)) = king_coords {
+                        let dist = (file_of(mv.to()) - kf).abs() + (rank_of(mv.to()) - kr).abs();
                         score += (12 - dist) * 8;
                     }
                     score

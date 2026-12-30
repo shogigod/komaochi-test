@@ -91,7 +91,7 @@ pub(crate) fn attacker_score(
 pub(crate) fn defender_score(
     pos: &Position,
     mv: Move,
-    sente_squares: &[usize],
+    sente_squares: &[(usize, i32, i32)],
     king: Option<usize>,
 ) -> i32 {
     let mut score = 0;
@@ -100,17 +100,20 @@ pub(crate) fn defender_score(
     }
     if let Some(k0) = king {
         let k = if mv.kind() == KING { mv.to() } else { k0 };
+        let (kf, kr) = (file_of(k), rank_of(k));
         let mut nearest = 18;
-        for &s in sente_squares {
+        for &(s, sf, sr) in sente_squares {
             if s == mv.to() {
                 continue;
             }
-            let dist = (file_of(s) - file_of(k)).abs() + (rank_of(s) - rank_of(k)).abs();
+            let dist = (sf - kf).abs() + (sr - kr).abs();
             nearest = nearest.min(dist);
+            if nearest == 1 {
+                break;
+            }
         }
         score += nearest * 20;
         // Neighbour squares on the board (mobility room).
-        let (kf, kr) = (file_of(k), rank_of(k));
         for df in -1..=1 {
             for dr in -1..=1 {
                 if (df, dr) != (0, 0) && on_board(kf + df, kr + dr) {

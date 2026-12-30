@@ -20,12 +20,12 @@ impl Engine {
     // Ordered candidate moves, best first for the mover.
     fn candidates(&self, pos: &Position, moves: &[Move]) -> Vec<Move> {
         let king = pos.king_square(GOTE);
-        let mut sente_squares = [0usize; 81];
+        let mut sente_squares = [(0usize, 0i32, 0i32); 81];
         let mut n_sente = 0;
         if pos.turn == GOTE {
             for (sq_idx, &c) in pos.board.iter().enumerate() {
                 if c != 0 && cell_owner(c) == SENTE {
-                    sente_squares[n_sente] = sq_idx;
+                    sente_squares[n_sente] = (sq_idx, file_of(sq_idx), rank_of(sq_idx));
                     n_sente += 1;
                 }
             }

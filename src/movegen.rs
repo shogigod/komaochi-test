@@ -115,17 +115,19 @@ pub(crate) fn legal_moves_depth_into(
     // pieces that can be shielding it from a sliding attacker).
     let king = kings[pos.turn as usize];
     let checked = king.is_some_and(|k| in_check_at(pos, pos.turn, k));
+    // King coordinates once, not per pseudo-legal move.
+    let king_coords = king.map(|k| (file_of(k), rank_of(k)));
     pseudo_moves_into(pos, scratch);
     out.clear();
     for i in 0..scratch.len() {
         let mv = scratch[i];
         let needs_check = checked
-            || match (mv.from(), king) {
-                (Some(from), Some(k)) => {
+            || match (mv.from(), king, king_coords) {
+                (Some(from), Some(k), Some((kf, kr))) => {
                     from == k
-                        || file_of(from) == file_of(k)
-                        || rank_of(from) == rank_of(k)
-                        || (file_of(from) - file_of(k)).abs() == (rank_of(from) - rank_of(k)).abs()
+                        || file_of(from) == kf
+                        || rank_of(from) == kr
+                        || (file_of(from) - kf).abs() == (rank_of(from) - kr).abs()
                 }
                 _ => false,
             };
