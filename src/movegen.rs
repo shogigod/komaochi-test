@@ -6,26 +6,27 @@ use crate::{
     sq, steps,
 };
 
-mod drop_masks;
 mod existence;
-use drop_masks::{DEAD_MASKS, FILE_MASKS};
 pub(crate) use existence::{has_any_non_king_move, has_capture_by, has_king_escape};
 pub(crate) fn pseudo_moves_into(pos: &Position, moves: &mut Vec<Move>) {
     let owner = pos.turn;
     let dir = if owner == SHITATE { 1 } else { -1 };
     moves.clear();
-    // Empty-square and nifu-file masks, collected in the
-    // board scan so drop generation is one AND per kind.
-    let mut empty_mask = 0u128;
-    let mut pawn_files_mask = 0u128;
+    // Empty squares and nifu files, collected in the board
+    // scan so drop generation iterates empties per kind
+    // instead of all 81 squares per kind.
+    let mut empties = [0usize; 81];
+    let mut n_empties = 0;
+    let mut pawn_files = [false; 9];
     let pawn_in_hand = pos.hands[owner as usize][(PAWN - 1) as usize] > 0;
     for (s, &c) in pos.board.iter().enumerate() {
         if c == 0 {
-            empty_mask |= 1u128 << s;
+            empties[n_empties] = s;
+            n_empties += 1;
             continue;
         }
         if pawn_in_hand && cell_kind(c) == PAWN && !cell_promoted(c) && cell_owner(c) == owner {
-            pawn_files_mask |= FILE_MASKS[file_of(s) as usize];
+            pawn_files[file_of(s) as usize] = true;
         }
         if cell_owner(c) != owner {
             continue;
@@ -76,19 +77,18 @@ pub(crate) fn pseudo_moves_into(pos: &Position, moves: &mut Vec<Move>) {
             }
         }
     }
-    // Drops: legal targets are empty, not dead, and for a
-    // pawn not on a nifu file, by mask intersection.
+    // Drops, over the empty squares collected above.
     for kind in PAWN..=ROOK {
         if pos.hands[owner as usize][(kind - 1) as usize] == 0 {
             continue;
         }
-        let mut targets = empty_mask & !DEAD_MASKS[owner as usize][kind as usize];
-        if kind == PAWN {
-            targets &= !pawn_files_mask;
-        }
-        while targets != 0 {
-            let to = targets.trailing_zeros() as usize;
-            targets &= targets - 1;
+        for &to in &empties[..n_empties] {
+            if is_dead(kind, owner, to) {
+                continue;
+            }
+            if kind == PAWN && pawn_files[file_of(to) as usize] {
+                continue;
+            }
             moves.push(Move::new(None, to, kind, false));
         }
     }
