@@ -102,6 +102,13 @@ pub struct ParallelConfig {
     pub axis_mode: u8,
     pub table_capacity: usize,
     pub guide_moves: Vec<Move>,
+    // Limited-search options: failure is unknown, never a
+    // disproof, in parallel exactly as in serial search.
+    pub candidate_limit: usize,
+    pub guide_admit: bool,
+    pub guide_only: bool,
+    pub restrict_attacker: bool,
+    pub no_defender_capture: bool,
     pub node_limit: u64,
     pub checkpoint_path: Option<std::path::PathBuf>,
     pub checkpoint_interval: u64,
@@ -116,6 +123,11 @@ pub fn mate_within_parallel(
         solver.axis_mode = config.axis_mode;
         solver.table_capacity = config.table_capacity;
         solver.guide_moves = config.guide_moves.clone();
+        solver.candidate_limit = config.candidate_limit;
+        solver.guide_admit = config.guide_admit;
+        solver.guide_only = config.guide_only;
+        solver.restrict_attacker = config.restrict_attacker;
+        solver.no_defender_capture = config.no_defender_capture;
         solver.node_limit = config.node_limit;
         if let Some(path) = &config.checkpoint_path {
             let mut p = path.clone().into_os_string();
@@ -153,9 +165,15 @@ pub fn mate_within_parallel(
                     if let Err(e) = solver.load_checkpoint() {
                         eprintln!("checkpoint load failed, ignoring file: {e}");
                     }
-                    // Iterative deepening fills the table with
-                    // bounds that prune the exact-depth pass.
-                    let result = solver.solve_loaded(child, depth - 1).is_some();
+                    // Exact: iterative deepening fills the table
+                    // with bounds pruning the exact-depth pass.
+                    // Limited: one direct attempt at the target
+                    // depth; solve_loaded is exact-only.
+                    let result = if solver.is_limited() {
+                        solver.mate_within_root(child, depth - 1)
+                    } else {
+                        solver.solve_loaded(child, depth - 1).is_some()
+                    };
                     if let Err(e) = solver.save_checkpoint() {
                         eprintln!("checkpoint save failed: {e}");
                     }

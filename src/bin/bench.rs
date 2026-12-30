@@ -175,6 +175,33 @@ fn main() {
         assert!(probe.refuting.is_some(), "class failure is exact");
         (probe.outcome, solver.nodes, solver.table_len())
     });
+    // 10-piece guide class at depth 28, node cap 2M:
+    // cand2+guide_admit tries up to three shitate moves and
+    // pays two-ply candidate ranking per shitate node;
+    // guide-only tries the legal guide alone. Both are
+    // limited classes: failure/abort is unknown, a proof
+    // would be DTM <= 28 and must change the expectation.
+    for (name, guide_only) in [
+        ("10-guide-cand2-depth28-cap2m", false),
+        ("10-guideonly-depth28-cap2m", true),
+    ] {
+        run(name, SearchOutcome::Unknown, || {
+            let mut solver = MateSolver::new();
+            solver.node_limit = 2_000_000;
+            solver.candidate_limit = 2;
+            solver.guide_admit = !guide_only;
+            solver.guide_only = guide_only;
+            solver.guide_moves = [
+                "2h7h", "7g7f", "7f7e", "7e7d", "7d7c+", "7c7b", "7h7c+", "8h3c+",
+            ]
+            .iter()
+            .map(|usi| Move::from_usi(usi).unwrap())
+            .collect();
+            let pos = handicap("10").unwrap();
+            let result = solver.prove_within(&pos, 28);
+            (result, solver.nodes, solver.table_len())
+        });
+    }
     // Mate in one: gold drop mates, from the uchifuzume fixture.
     run("mate1-gold-drop", SearchOutcome::Proven, || {
         let mut pos = Position::empty();

@@ -141,8 +141,7 @@ pub fn run() {
         if let Ok(nodes) = std::env::var("NODES") {
             solver.node_limit = nodes.parse().unwrap_or(0);
         }
-        // GUIDE=usi,usi,... orders the guide move first at
-        // each shitate ply; exact search still tries every move.
+        // GUIDE=usi,... orders the guide first per shitate ply.
         let guide_usi: Vec<String> = std::env::var("GUIDE")
             .map(|v| {
                 v.split(',')
@@ -155,8 +154,8 @@ pub fn run() {
             .iter()
             .map(|usi| Move::from_usi(usi).expect("GUIDE move must be USI"))
             .collect();
-        // GUIDE_ADMIT=1: guide move joins the candidate set.
         solver.guide_admit = std::env::var("GUIDE_ADMIT").is_ok();
+        solver.guide_only = std::env::var("GUIDE_ONLY").is_ok();
         if std::env::var("PAR").is_ok() {
             // Parallel root split with the same options as the
             // serial path; aborted threads report unknown,
@@ -165,15 +164,21 @@ pub fn run() {
                 axis_mode: solver.axis_mode,
                 table_capacity: solver.table_capacity,
                 guide_moves: solver.guide_moves.clone(),
+                candidate_limit: solver.candidate_limit,
+                guide_admit: solver.guide_admit,
+                guide_only: solver.guide_only,
+                restrict_attacker: solver.restrict_attacker,
+                no_defender_capture: solver.no_defender_capture,
                 node_limit: solver.node_limit,
                 checkpoint_path: solver.checkpoint_path.clone(),
                 checkpoint_interval: solver.checkpoint_interval,
             };
             let (mate, nodes) = mate_within_parallel(&pos, max_depth, &config);
+            // Limited failure is unknown, never a disproof.
             let outcome = match mate {
                 Some(true) => SearchOutcome::Proven,
-                Some(false) => SearchOutcome::Disproven,
-                None => SearchOutcome::Unknown,
+                Some(false) if !solver.is_limited() => SearchOutcome::Disproven,
+                _ => SearchOutcome::Unknown,
             };
             println!(
                 "handicap {name} mate_within {max_depth} outcome {outcome} nodes {nodes} time {:.3}s",

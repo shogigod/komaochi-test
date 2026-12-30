@@ -14,7 +14,7 @@ use komaochi_test::{
 #[test]
 fn limited_failure_stores_no_disproof() {
     let pos = handicap("19").unwrap();
-    for limited in ["candidate", "restrict", "nocap", "guide"] {
+    for limited in ["candidate", "restrict", "nocap", "guide", "guide-only"] {
         let dir =
             std::env::temp_dir().join(format!("komaochi-sound-{limited}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -25,11 +25,12 @@ fn limited_failure_stores_no_disproof() {
             "candidate" => solver.candidate_limit = 1,
             "restrict" => solver.restrict_attacker = true,
             "nocap" => solver.no_defender_capture = true,
-            // Guide admission is path-dependent: its failure
-            // must store neither disproof nor class bound.
+            // Guide admission / guide-only are path-dependent:
+            // failure stores neither disproof nor class bound.
             _ => {
                 solver.candidate_limit = 1;
-                solver.guide_admit = true;
+                solver.guide_admit = limited == "guide";
+                solver.guide_only = limited == "guide-only";
                 solver.guide_moves = vec![komaochi_test::Move::from_usi("2h7h").unwrap()];
             }
         }
@@ -49,7 +50,7 @@ fn limited_failure_stores_no_disproof() {
             "nocap" => 2,
             _ => 1 << 2,
         };
-        if limited == "guide" {
+        if limited.starts_with("guide") {
             assert!(class_bounds.is_empty(), "guide stored a class bound");
         } else {
             assert!(!class_bounds.is_empty(), "{limited} stored no bound");
@@ -60,6 +61,8 @@ fn limited_failure_stores_no_disproof() {
         solver.candidate_limit = 0;
         solver.restrict_attacker = false;
         solver.no_defender_capture = false;
+        solver.guide_admit = false;
+        solver.guide_only = false;
         solver.checkpoint_path = None;
         let before = solver.nodes;
         assert_eq!(solver.prove_within(&pos, 4), SearchOutcome::Disproven);

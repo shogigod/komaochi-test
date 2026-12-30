@@ -37,10 +37,8 @@ pub struct MateSolver {
     pub(crate) table: Table,
     // Lazy SMP winner stop flag; None in serial search.
     pub(crate) stop: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
-    // Ordering jitter seed for SMP helpers; 0 = serial order.
-    pub order_seed: u64,
-    // Per-thread node counts of the last Lazy SMP search.
-    pub smp_thread_nodes: Vec<u64>,
+    pub order_seed: u64,            // SMP jitter seed; 0 = serial order.
+    pub smp_thread_nodes: Vec<u64>, // Per-thread SMP node counts.
     pub rep_prunes: u64,
     pub dirty_dropped_ge4: u64,
     pub uwate_hand_nodes: u64,
@@ -61,6 +59,8 @@ pub struct MateSolver {
     pub guide_moves: Vec<Move>,
     // Guide joins candidate set; class bounds off (ordering).
     pub guide_admit: bool,
+    // Legal guide is the sole shitate move; failure is unknown.
+    pub guide_only: bool,
     // Guide index of the current root (extraction re-search).
     pub(crate) guide_offset: usize,
     pub(crate) root_turn: u8,
@@ -99,6 +99,7 @@ impl MateSolver {
             table_capacity: DEFAULT_TABLE_CAPACITY,
             guide_moves: Vec::new(),
             guide_admit: false,
+            guide_only: false,
             guide_offset: 0,
             root_turn: UWATE,
             axis_mode: 3,
@@ -109,8 +110,8 @@ impl MateSolver {
             last_checkpoint_nodes: 0,
         }
     }
-    // Transposition table size, for memory accounting.
     pub fn table_len(&self) -> usize {
+        // For memory accounting.
         self.table.len()
     }
     // Mate within `depth` plies, fresh path.
@@ -135,8 +136,8 @@ impl MateSolver {
         depth: u32,
         path: &mut Vec<(u64, u64)>,
     ) -> (bool, usize) {
-        // Second component: shallowest path index whose
-        // Level k may store iff dirty >= k (GHI).
+        // Second component: shallowest tainting path index;
+        // level k may store iff dirty >= k (GHI).
         if self.aborted
             || self.stop_requested()
             || (self.node_limit > 0 && self.nodes >= self.node_limit)
@@ -177,8 +178,7 @@ impl MateSolver {
             self.move_pool[2 * level] = moves;
             self.move_pool[2 * level + 1] = scratch;
             if result {
-                // Rare: compute the key here so parents at
-                // depth 1 can skip hash_after for every child.
+                // Rare: key computed here, not by depth-1 parents.
                 self.store(canonical_key(position_hash(pos)), 0, true, true);
             }
             return (result, usize::MAX);
@@ -198,6 +198,7 @@ impl MateSolver {
             if let Some((d, class)) = limited
                 && d >= depth
                 && !self.guide_admit
+                && !self.guide_only
                 && class_usable(class, self.strategy_class())
             {
                 return (false, usize::MAX);

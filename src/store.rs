@@ -6,7 +6,10 @@ impl MateSolver {
     // Attacker moves truncated or restricted: success proves,
     // failure proves nothing.
     pub fn is_limited(&self) -> bool {
-        self.candidate_limit > 0 || self.restrict_attacker || self.no_defender_capture
+        self.candidate_limit > 0
+            || self.restrict_attacker
+            || self.no_defender_capture
+            || self.guide_only
     }
     // Strategy class: bit 0 = attacker restriction, bit 1 =
     // no defender capture, bits 2+ = candidate limit. Every
@@ -67,7 +70,10 @@ impl MateSolver {
             self.table.store_bound(key, depth, true, 0, best);
         } else if !self.is_limited() {
             self.table.store_bound(key, depth, false, 0, best);
-        } else if self.strategy_class() != 0 && self.candidate_limit <= 0x3fff && !self.guide_admit
+        } else if self.strategy_class() != 0
+            && self.candidate_limit <= 0x3fff
+            && !self.guide_admit
+            && !self.guide_only
         {
             // Class-relative failure bound: memoisation inside
             // the class without ever claiming a disproof.

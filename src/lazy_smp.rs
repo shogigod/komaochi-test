@@ -216,6 +216,7 @@ impl MateSolver {
                 solver.no_defender_capture = self.no_defender_capture;
                 solver.guide_moves = self.guide_moves.clone();
                 solver.guide_admit = self.guide_admit;
+                solver.guide_only = self.guide_only;
                 solver.mate1_analytic = self.mate1_analytic;
                 solver.store_depth1 = self.store_depth1;
                 solver.table_capacity = self.table_capacity;

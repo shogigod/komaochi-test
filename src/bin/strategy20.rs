@@ -143,6 +143,7 @@ fn main() {
         // limited failure is unknown, never a refutation.
         solver.candidate_limit = env_num("CAND").unwrap_or(0);
         solver.guide_admit = std::env::var("GUIDE_ADMIT").is_ok();
+        solver.guide_only = std::env::var("GUIDE_ONLY").is_ok();
         // Checkpoint gate: a solver-tail probe is a long
         // program and refuses to start without CHECKPOINT.
         let checkpoint = require_checkpoint_or_exit(10_000_000);

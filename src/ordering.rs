@@ -51,6 +51,22 @@ impl MateSolver {
         // repeat the same table lookups.
         let king_coords = king.map(|k| (file_of(k), rank_of(k)));
         children.clear();
+        // Guide-only class: a legal guide move is the sole
+        // shitate child, with no candidate ranking at all.
+        // Ranking (two-ply evaluation over a 24-move pool)
+        // cost ~20x the exact per-node price, and trying
+        // cand+guide moves made the tree exponential in
+        // shitate branching instead of uwate branching only.
+        // An illegal or absent guide falls through to the
+        // ordinary candidate/exact ordering below.
+        if pos.turn == SHITATE
+            && self.guide_only
+            && let Some(guide) = self.guide_move(path)
+            && let Some(&mv) = moves.iter().find(|&&mv| same_move(guide, mv))
+        {
+            children.push((0, mv));
+            return;
+        }
         // Axis-anchor shortcut: when a shuttle move is legal
         // it is tried first and usually escapes, so scoring
         // every other defender move (defender_score over all
@@ -232,63 +248,4 @@ impl MateSolver {
     }
 }
 #[cfg(test)]
-mod tests {
-    use crate::{MateSolver, apply, handicap, legal_moves, position_hash};
-
-    // Guide under a candidate limit is ordering only: the
-    // candidate set is unchanged (class-bound soundness) and
-    // a guide inside the set is tried first.
-    #[test]
-    fn guide_orders_inside_candidate_set() {
-        let start = handicap("10").unwrap();
-        let reply = legal_moves(&start)
-            .into_iter()
-            .find(|mv| mv.to_usi() == "5a5b")
-            .unwrap();
-        let pos = apply(&start, reply);
-        let moves = legal_moves(&pos);
-        let path = [(0, 0), (1, 1)];
-        let order = |solver: &MateSolver| {
-            let mut children = Vec::new();
-            solver.order_children(
-                &pos,
-                position_hash(&pos),
-                pos.king_squares(),
-                32,
-                &path,
-                &moves,
-                &mut children,
-                None,
-            );
-            children.into_iter().map(|(_, mv)| mv).collect::<Vec<_>>()
-        };
-        let mut solver = MateSolver::new();
-        solver.candidate_limit = 4;
-        let plain = order(&solver);
-        assert_eq!(plain.len(), 4);
-        // Guide on the last-ranked candidate: set must not
-        // change, order must put the guide first.
-        solver.guide_moves = vec![*plain.last().unwrap()];
-        let guided = order(&solver);
-        assert_eq!(guided[0], *plain.last().unwrap());
-        let mut a: Vec<u32> = plain.iter().map(|mv| mv.packed()).collect();
-        let mut b: Vec<u32> = guided.iter().map(|mv| mv.packed()).collect();
-        a.sort_unstable();
-        b.sort_unstable();
-        assert_eq!(a, b);
-        // Guide outside the set is not admitted by default,
-        // and is admitted first (set grows by exactly the
-        // guide) only under guide_admit.
-        let outside = moves.iter().find(|mv| !plain.contains(mv)).unwrap();
-        solver.guide_moves = vec![*outside];
-        assert_eq!(order(&solver), plain);
-        solver.guide_admit = true;
-        let admitted = order(&solver);
-        assert_eq!(admitted.len(), plain.len() + 1);
-        assert_eq!(admitted[0], *outside);
-        assert_eq!(&admitted[1..], &plain[..]);
-        // An illegal guide admits nothing.
-        solver.guide_moves = vec![crate::Move::from_usi("1a1b").unwrap()];
-        assert_eq!(order(&solver), plain);
-    }
-}
+mod tests;
