@@ -17,7 +17,8 @@ truncation.
 
 | module | owns |
 |---|---|
-| `position` | board, hands, turn, square indexing, standard handicap forms, SFEN |
+| `position` | board, hands, turn, square indexing, standard handicap forms |
+| `sfen` | SFEN serialisation and strict parsing |
 | `attacks` | attack tests and king-escape detection |
 | `movegen` | legal move generation (nifu, dead pieces, uchifuzume) |
 | `ordering` | move ordering scores for both sides |
@@ -83,7 +84,9 @@ resume, zobrist incremental/mirror equivalence, attack
 fixtures, packed-move round trip, fixed-prefix probe, limited
 failure storing no disproof, contaminated checkpoint handling,
 strategy verification against every defence, class-bound reuse
-scope.
+scope, SFEN round trip and malformed-SFEN rejection, the
+published 20-ply strategy certificate verified at depth 20
+(and not at 18) from `docs/strategy-20.json`.
 
 ## Formal benchmarks
 

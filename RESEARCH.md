@@ -367,3 +367,34 @@ root bound was re-read from a copy of the checkpoint
 confirming the checkpoint carries the depth-16 root
 disproof; that is a consistency check of the retained
 checkpoint, not an independent re-proof. DTM in {18, 20}.
+
+## Status: 19-piece closed, DTM = 20
+
+Exact depth 18 is disproven (639,469,883 nodes, 1164.728 s,
+table 127,419,240; BENCHMARKS.md row `exact18`), and the
+20-ply strategy certificate proves DTM <= 20, so DTM = 20
+exactly and the 19-piece handicap is weakly solved. Every
+earlier "DTM in {16, 18, 20}" / "DTM in {18, 20}" above is
+superseded; those sections are the dated probe record, not
+the current state.
+
+The certificate is pinned twice: the independent
+`tools/verify_strategy.py` (own SFEN parser and move
+generation; PASS, 482 nodes, 21 checkmate terminals, 0
+stalemate terminals, 241 entries) and `tests/certificate.rs`
+in the `cargo test` gate, which parses the same JSON with
+the library SFEN parser (`Position::from_sfen`, strict,
+round-trip pinned in `tests/rules.rs`), resolves each USI
+move against the legal moves of its position, and verifies
+against every uwate defence at depth 20 and not at 18.
+Verification memoises on (position, depth); without it the
+482-node DAG re-expands into a tree (26 s in release).
+
+The lower half has no comparably compact certificate in
+the repository: it rests on the exact depth-18 search and
+its retained checkpoint outside the repo. A defender
+survival strategy for 18 plies would branch over every
+shitate move and is not expected to be compact; none is
+claimed. Next targets are the 10-piece handicap and
+fu-sanbyo, formal benchmark and upper-bound strategy
+first, no blind searching.

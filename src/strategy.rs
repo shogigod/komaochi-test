@@ -22,21 +22,45 @@ pub fn verify_strategy(
     depth: u32,
     choose: &dyn Fn(&Position) -> Option<Move>,
 ) -> bool {
+    // Memoised on (position, depth): defender replies
+    // converge (king shuttles), and `choose` is a function
+    // of the position alone, so a revisited node has the
+    // same verdict. Without this the 20-ply certificate
+    // re-expands its 482-node DAG into a tree.
+    let mut memo: std::collections::HashMap<(Position, u32), bool, FastBuildHasher> =
+        std::collections::HashMap::default();
+    verify_memoised(pos, depth, choose, &mut memo)
+}
+
+// One verification node, memoised by the caller.
+fn verify_memoised(
+    pos: &Position,
+    depth: u32,
+    choose: &dyn Fn(&Position) -> Option<Move>,
+    memo: &mut std::collections::HashMap<(Position, u32), bool, FastBuildHasher>,
+) -> bool {
+    if let Some(&verdict) = memo.get(&(*pos, depth)) {
+        return verdict;
+    }
     let moves = legal_moves(pos);
-    if moves.is_empty() {
-        return pos.turn == UWATE;
-    }
-    if depth == 0 {
-        return false;
-    }
-    if pos.turn == SHITATE {
-        let Some(mv) = choose(pos) else { return false };
-        moves.contains(&mv) && verify_strategy(&apply(pos, mv), depth - 1, choose)
+    let verdict = if moves.is_empty() {
+        pos.turn == UWATE
+    } else if depth == 0 {
+        false
+    } else if pos.turn == SHITATE {
+        match choose(pos) {
+            Some(mv) => {
+                moves.contains(&mv) && verify_memoised(&apply(pos, mv), depth - 1, choose, memo)
+            }
+            None => false,
+        }
     } else {
         moves
             .iter()
-            .all(|&mv| verify_strategy(&apply(pos, mv), depth - 1, choose))
-    }
+            .all(|&mv| verify_memoised(&apply(pos, mv), depth - 1, choose, memo))
+    };
+    memo.insert((*pos, depth), verdict);
+    verdict
 }
 
 // Verify an extracted strategy map against every defence.

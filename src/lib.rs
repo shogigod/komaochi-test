@@ -26,6 +26,7 @@ mod position;
 mod probe;
 mod proof;
 mod rollout;
+mod sfen;
 mod solver;
 mod store;
 mod strategy;

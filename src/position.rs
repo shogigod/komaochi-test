@@ -98,60 +98,6 @@ impl Position {
         }
     }
 
-    // SFEN-like notation, 9 ranks, for records and tests.
-    pub fn to_sfen(&self) -> String {
-        let mut out = String::new();
-        for rank in 0..9 {
-            let mut empty = 0;
-            for file in 0..9 {
-                let c = self.board[sq(file, rank)];
-                if c == 0 {
-                    empty += 1;
-                    continue;
-                }
-                if empty > 0 {
-                    out.push_str(&empty.to_string());
-                    empty = 0;
-                }
-                if cell_promoted(c) {
-                    out.push('+');
-                }
-                let letter = b" PLNSGBRK"[cell_kind(c) as usize] as char;
-                out.push(if cell_owner(c) == SHITATE {
-                    letter
-                } else {
-                    letter.to_ascii_lowercase()
-                });
-            }
-            if empty > 0 {
-                out.push_str(&empty.to_string());
-            }
-            if rank < 8 {
-                out.push('/');
-            }
-        }
-        out.push_str(if self.turn == SHITATE { " b " } else { " w " });
-        let mut hand = String::new();
-        for owner in [SHITATE, UWATE] {
-            for kind in [ROOK, BISHOP, GOLD, SILVER, KNIGHT, LANCE, PAWN] {
-                let n = self.hands[owner as usize][(kind - 1) as usize];
-                if n > 0 {
-                    if n > 1 {
-                        hand.push_str(&n.to_string());
-                    }
-                    let letter = b" PLNSGBR"[kind as usize] as char;
-                    hand.push(if owner == SHITATE {
-                        letter
-                    } else {
-                        letter.to_ascii_lowercase()
-                    });
-                }
-            }
-        }
-        out.push_str(if hand.is_empty() { "-" } else { &hand });
-        out
-    }
-
     // Both king squares in one board scan, by owner.
     pub fn king_squares(&self) -> [Option<usize>; 2] {
         let mut kings = [None, None];

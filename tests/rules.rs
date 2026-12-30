@@ -22,6 +22,41 @@ fn standard_forms() {
     assert!(handicap("invented").is_none());
 }
 
+// SFEN parses back exactly: standard forms, promoted pieces,
+// two-digit hand counts, optional move number. Malformed
+// SFEN is None, never a repaired position.
+#[test]
+fn sfen_round_trip() {
+    for name in ["19", "10", "fu-sanbyo"] {
+        let pos = handicap(name).unwrap();
+        assert_eq!(Position::from_sfen(&pos.to_sfen()), Some(pos), "{name}");
+    }
+    let promoted = "4k4/9/2+P6/9/9/9/PP1PPPPPP/1BR6/LNSGKGSNL b -";
+    assert_eq!(Position::from_sfen(promoted).unwrap().to_sfen(), promoted);
+    let hands = "4k4/9/9/9/9/9/9/9/4K4 b 18P2r 1";
+    assert_eq!(
+        Position::from_sfen(hands).unwrap().to_sfen(),
+        "4k4/9/9/9/9/9/9/9/4K4 b 18P2r"
+    );
+    for bad in [
+        // Eight ranks, short rank, dangling promotion.
+        "4k4/9/9/9/9/9/PPPPPPPPP/1B5R1 w -",
+        "4k4/9/9/9/9/9/PPPPPPPP/1B5R1/LNSGKGSNL w -",
+        "4k4/9/9/9/9/9/PPPPPPPP+/1B5R1/LNSGKGSNL w -",
+        // Promoted gold, missing king, two uwate kings.
+        "4k4/9/9/9/9/9/PPPPPPPPP/1B5R1/LNS+GKGSNL w -",
+        "9/9/9/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w -",
+        "3k1k3/9/9/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w -",
+        // King in hand, trailing hand count, bad turn.
+        "4k4/9/9/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w K",
+        "4k4/9/9/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w 3",
+        "4k4/9/9/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w 0p",
+        "4k4/9/9/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL x -",
+    ] {
+        assert!(Position::from_sfen(bad).is_none(), "{bad}");
+    }
+}
+
 // Initial legal move counts from the rules: lone king has five
 // moves; king plus nine pawns has nine pawn moves plus king moves
 // not blocked by its own pawns (king on 5a, pawns on rank 3).
