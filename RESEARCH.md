@@ -201,3 +201,36 @@ nodes currently explore in raw move order (no sort), so a
 stored best move is the cheapest ordering signal there.
 Measure on exact depth 12 and nocap depth 10 before
 adopting; do not adopt on theory.
+
+## Candidate class bounds (2026-12-30)
+
+Candidate truncation is now a strategy class too. Selection
+is a deterministic function of the position alone: it runs
+in the mirror-canonical orientation (the transposition-key
+orientation), scores are mirror-invariant, ties break by
+packed move in a total order, and the old path-repetition
+penalty is removed, so a candidate failure is a
+path-independent bound for its exact class (filters plus
+candidate limit, encoded in u16; KOMAOCHI5 checkpoints).
+Reuse is identical-class only for candidate bounds, because
+adding a filter or changing the limit re-ranks and the new
+top-k need not subset the old; a filter-only bound still
+answers any query whose move set it covers, candidate
+queries included. Limits above 16383 encode as filter bits
+alone, so no stored candidate bound can alias them, and
+store() refuses to write under that encoding. Exact search
+never reads any of it. Measured: cand8 depth 16 unknown,
+872,309 nodes, 42.801 s median of 3 (pre-bound baseline
+841,967 nodes, 34.673 s, but the candidate set changed
+with the path penalty and tie-break, so this is not a pure
+ablation); nocap+cand8 depth 16 unknown, 858,276 nodes,
+43.335 s, table 178,380. The nocap filter barely binds
+inside the candidate top-8. A nocap+cand8 depth-18 run
+(node cap 2M, checkpoint every 500k nodes on disk) was
+interrupted by a service restart; its checkpoint
+(table 214,113) is retained on the VM disk under
+~/workspace/tmp/komaochi/ and the run resumes from it.
+Ranking cost (~20k nodes/s) is now the candidate-search
+bottleneck, not node count: stage two evaluates every
+defender reply for a 24-move pool. No upper bound is
+proved yet.
