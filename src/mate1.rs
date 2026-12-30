@@ -2,9 +2,99 @@
 
 use crate::{
     KING, Move, Position, SHITATE, UWATE, apply, cell_kind, cell_owner, cell_promoted, file_of,
-    has_any_non_king_move, has_king_escape, is_attacked, on_board, piece_attacks, rank_of, slides,
-    sq, steps,
+    has_any_non_king_move, has_king_escape, is_attacked, on_board, piece_attacks, rank_of, sq,
 };
+
+// Attack geometry as 81-bit masks in u128: the prefilter
+// below runs per move per mate-in-1 call (315k calls at
+// depth 12), and a mask superset test replaces a loop over
+// escapes with step/slide table scans. Bit s is square s.
+// ATTACK_MASK[kind][promoted][from] ignores blockers, exactly
+// can_attack; a unit test pins the two equal everywhere, so
+// the survivor set is unchanged by construction.
+const ATTACK_MASK: [[[u128; 81]; 2]; 9] = build_attack_masks();
+// Squares sharing a file, rank, or diagonal with each square:
+// a discovered attack can only cover an aligned escape.
+const ALIGNED_MASK: [u128; 81] = build_aligned_masks();
+
+const fn build_attack_masks() -> [[[u128; 81]; 2]; 9] {
+    let mut table = [[[0u128; 81]; 2]; 9];
+    let mut kind = 0;
+    while kind < 9 {
+        let mut promoted = 0;
+        while promoted < 2 {
+            let mut from = 0;
+            while from < 81 {
+                let mut mask = 0u128;
+                let mut to = 0;
+                while to < 81 {
+                    let df = (to % 9) as i32 - (from % 9) as i32;
+                    let dr = (to / 9) as i32 - (from / 9) as i32;
+                    if geometry_attacks(kind as u8, promoted == 1, df, dr) {
+                        mask |= 1u128 << to;
+                    }
+                    to += 1;
+                }
+                table[kind][promoted][from] = mask;
+                from += 1;
+            }
+            promoted += 1;
+        }
+        kind += 1;
+    }
+    table
+}
+
+const fn build_aligned_masks() -> [u128; 81] {
+    let mut table = [0u128; 81];
+    let mut from = 0;
+    while from < 81 {
+        let mut mask = 0u128;
+        let mut to = 0;
+        while to < 81 {
+            let df = (to % 9) as i32 - (from % 9) as i32;
+            let dr = (to / 9) as i32 - (from / 9) as i32;
+            if df == 0 || dr == 0 || df.abs() == dr.abs() {
+                mask |= 1u128 << to;
+            }
+            to += 1;
+        }
+        table[from] = mask;
+        from += 1;
+    }
+    table
+}
+
+// Step and slide geometry by kind, shitate perspective,
+// mirroring attacks::steps and attacks::slides. Kinds:
+// 1 pawn, 2 lance, 3 knight, 4 silver, 5 gold, 6 bishop,
+// 7 rook, 8 king.
+const fn geometry_attacks(kind: u8, promoted: bool, df: i32, dr: i32) -> bool {
+    // Gold steps: promoted minor pieces and gold itself.
+    let gold = (dr == -1 && df >= -1 && df <= 1)
+        || (dr == 0 && (df == -1 || df == 1))
+        || (df == 0 && dr == 1);
+    if promoted && (kind == 1 || kind == 2 || kind == 3 || kind == 4) {
+        return gold;
+    }
+    let step = match kind {
+        1 => df == 0 && dr == -1,
+        3 => (df == -1 || df == 1) && dr == -2,
+        4 => (dr == -1 && df >= -1 && df <= 1) || (dr == 1 && (df == -1 || df == 1)),
+        5 => gold,
+        8 => df >= -1 && df <= 1 && dr >= -1 && dr <= 1 && (df != 0 || dr != 0),
+        6 if promoted => (df == 0 && (dr == -1 || dr == 1)) || (dr == 0 && (df == -1 || df == 1)),
+        7 if promoted => (df == -1 || df == 1) && (dr == -1 || dr == 1),
+        _ => false,
+    };
+    let slide = match kind {
+        2 if !promoted => df == 0 && dr < 0,
+        6 => df != 0 && df.abs() == dr.abs(),
+        7 => (df == 0) != (dr == 0),
+        _ => false,
+    };
+    step || slide
+}
 
 // Exact mate-in-1 test without recursing into depth-0
 // children (78% of depth-12 nodes were those leaves).
@@ -31,6 +121,7 @@ pub(crate) fn mate_in_1(
     let (kf, kr) = (file_of(king), rank_of(king));
     let mut escapes = [0usize; 8];
     let mut n_escapes = 0;
+    let mut escape_mask = 0u128;
     for df in -1..=1 {
         for dr in -1..=1 {
             if (df, dr) == (0, 0) || !on_board(kf + df, kr + dr) {
@@ -44,6 +135,7 @@ pub(crate) fn mate_in_1(
             if !is_attacked(pos, u, SHITATE) {
                 escapes[n_escapes] = u;
                 n_escapes += 1;
+                escape_mask |= 1u128 << u;
             }
         }
     }
@@ -52,18 +144,14 @@ pub(crate) fn mate_in_1(
         // every escape must be landable-on, attackable from
         // the landing square by this piece kind, or aligned
         // with the vacated square for a discovered attack.
+        // One mask superset test per move.
         let promoted = mv.promote() || mv.from().is_some_and(|f| cell_promoted(pos.board[f]));
-        for &u in &escapes[..n_escapes] {
-            if u == mv.to() || can_attack(mv.kind(), promoted, mv.to(), u) {
-                continue;
-            }
-            if mv.from().is_some_and(|from| {
-                file_of(from) == file_of(u)
-                    || rank_of(from) == rank_of(u)
-                    || (file_of(from) - file_of(u)).abs() == (rank_of(from) - rank_of(u)).abs()
-            }) {
-                continue;
-            }
+        let mut covered =
+            ATTACK_MASK[mv.kind() as usize][promoted as usize][mv.to()] | (1u128 << mv.to());
+        if let Some(from) = mv.from() {
+            covered |= ALIGNED_MASK[from];
+        }
+        if escape_mask & !covered != 0 {
             continue 'moves;
         }
         stats.1 += 1;
@@ -76,11 +164,10 @@ pub(crate) fn mate_in_1(
                 }
             } else if piece_attacks(&next, mv.to(), u) {
                 // Covered by the moved piece.
-            } else if mv.from().is_some_and(|from| {
-                file_of(from) == file_of(u)
-                    || rank_of(from) == rank_of(u)
-                    || (file_of(from) - file_of(u)).abs() == (rank_of(from) - rank_of(u)).abs()
-            }) && is_attacked(&next, u, SHITATE)
+            } else if mv
+                .from()
+                .is_some_and(|from| ALIGNED_MASK[from] >> u & 1 == 1)
+                && is_attacked(&next, u, SHITATE)
             {
                 // Covered by a discovered attack.
             } else {
@@ -97,8 +184,12 @@ pub(crate) fn mate_in_1(
     false
 }
 
+#[cfg(test)]
+use crate::{slides, steps};
+
 // Could a shitate piece of this kind on `from` attack `to`,
-// ignoring blockers? Over-approximation for prefiltering.
+// ignoring blockers? Reference form for the mask pin below.
+#[cfg(test)]
 fn can_attack(kind: u8, promoted: bool, from: usize, to: usize) -> bool {
     let df = file_of(to) - file_of(from);
     let dr = rank_of(to) - rank_of(from);
@@ -108,4 +199,39 @@ fn can_attack(kind: u8, promoted: bool, from: usize, to: usize) -> bool {
     slides(kind, promoted).iter().any(|&(sf, sr)| {
         df.signum() == sf && dr.signum() == sr && (sf == 0 || sr == 0 || df.abs() == dr.abs())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ALIGNED_MASK, ATTACK_MASK, can_attack};
+    use crate::{file_of, rank_of};
+
+    // Mask geometry equals the step/slide reference on every
+    // kind, promotion, and square pair; aligned mask equals
+    // file/rank/diagonal sharing. The prefilter survivor set
+    // is therefore identical to the loop form it replaced.
+    #[test]
+    fn masks_match_reference_geometry() {
+        for kind in 1..=8u8 {
+            for promoted in [false, true] {
+                for from in 0..81 {
+                    for to in 0..81 {
+                        assert_eq!(
+                            ATTACK_MASK[kind as usize][promoted as usize][from] >> to & 1 == 1,
+                            can_attack(kind, promoted, from, to),
+                            "kind {kind} promoted {promoted} {from}->{to}"
+                        );
+                    }
+                }
+            }
+        }
+        for from in 0..81 {
+            for to in 0..81 {
+                let aligned = file_of(from) == file_of(to)
+                    || rank_of(from) == rank_of(to)
+                    || (file_of(from) - file_of(to)).abs() == (rank_of(from) - rank_of(to)).abs();
+                assert_eq!(ALIGNED_MASK[from] >> to & 1 == 1, aligned);
+            }
+        }
+    }
 }

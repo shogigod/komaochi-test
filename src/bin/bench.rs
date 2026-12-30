@@ -77,6 +77,21 @@ fn main() {
             },
         );
     }
+    // Next handicaps, exact depth 12 disproofs: the formal
+    // cases every later technique must keep identical on
+    // 10-piece and fu-sanbyo, not only on 19-piece.
+    for name in ["10", "fu-sanbyo"] {
+        run(
+            &format!("{name}-exact-depth12"),
+            SearchOutcome::Disproven,
+            || {
+                let mut solver = MateSolver::new();
+                let pos = handicap(name).unwrap();
+                let result = solver.prove_within(&pos, 12);
+                (result, solver.nodes, solver.table_len())
+            },
+        );
+    }
     // Capacity-bound exact depth 12: table replacement under
     // pressure, where clear-all loses every bound at once.
     run("19-exact-depth12-cap256k", SearchOutcome::Disproven, || {
