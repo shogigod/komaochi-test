@@ -47,7 +47,6 @@ signature alone has 81!/(60!*2!^4*9!) ~ 10^32.1 board
 arrangements (a lower-bound estimate ignoring hands, promotion,
 and legality), so retrograde over the whole signature is
 certainly impossible. There the fallback is the exact DTM of
-the initial position plus a complete strategy proof. Partial
-signatures (king plus a few attacking pieces) are still aimed
-at strong solving via retrograde tablebases, which also guide
-strategy search.
+the initial position plus a complete strategy proof. Partial-signature strong
+solving is not a goal either; effort goes to the exact DTM of
+the initial position and a complete strategy proof.
