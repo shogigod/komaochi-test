@@ -3,8 +3,23 @@ pub(crate) fn pseudo_moves_into(pos: &Position, moves: &mut Vec<Move>) {
     let owner = pos.turn;
     let dir = if owner == SENTE { 1 } else { -1 };
     moves.clear();
+    // Empty squares and nifu files, collected in the board
+    // scan so drop generation iterates empties per kind
+    // instead of all 81 squares per kind.
+    let mut empties = [0usize; 81];
+    let mut n_empties = 0;
+    let mut pawn_files = [false; 9];
+    let pawn_in_hand = pos.hands[owner as usize][(PAWN - 1) as usize] > 0;
     for (s, &c) in pos.board.iter().enumerate() {
-        if c == 0 || cell_owner(c) != owner {
+        if c == 0 {
+            empties[n_empties] = s;
+            n_empties += 1;
+            continue;
+        }
+        if pawn_in_hand && cell_kind(c) == PAWN && !cell_promoted(c) && cell_owner(c) == owner {
+            pawn_files[file_of(s) as usize] = true;
+        }
+        if cell_owner(c) != owner {
             continue;
         }
         let (kind, promoted) = (cell_kind(c), cell_promoted(c));
@@ -53,22 +68,13 @@ pub(crate) fn pseudo_moves_into(pos: &Position, moves: &mut Vec<Move>) {
             }
         }
     }
-    // Drops. Files holding an unpromoted pawn of the mover
-    // (nifu), scanned only when a pawn drop is possible.
-    let mut pawn_files = [false; 9];
-    if pos.hands[owner as usize][(PAWN - 1) as usize] > 0 {
-        for (s, &c) in pos.board.iter().enumerate() {
-            if c != 0 && cell_kind(c) == PAWN && !cell_promoted(c) && cell_owner(c) == owner {
-                pawn_files[file_of(s) as usize] = true;
-            }
-        }
-    }
+    // Drops, over the empty squares collected above.
     for kind in PAWN..=ROOK {
         if pos.hands[owner as usize][(kind - 1) as usize] == 0 {
             continue;
         }
-        for to in 0..81 {
-            if pos.board[to] != 0 || is_dead(kind, owner, to) {
+        for &to in &empties[..n_empties] {
+            if is_dead(kind, owner, to) {
                 continue;
             }
             if kind == PAWN && pawn_files[file_of(to) as usize] {
