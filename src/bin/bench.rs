@@ -63,6 +63,21 @@ fn main() {
         let result = solver.prove_within(&pos, 16);
         (result, solver.nodes, solver.table_len())
     });
+    // Guided exact depth 18: published sequence ordered
+    // first, every move still tried, node cap 10M. Aborted
+    // at the cap is unknown; a proof here would be DTM <= 18
+    // and must change this expectation deliberately.
+    run("19-guided-depth18-cap10m", SearchOutcome::Unknown, || {
+        let mut solver = MateSolver::new();
+        solver.node_limit = 10_000_000;
+        solver.guide_moves = ["2h7h", "7g7f", "7f7e", "7e7d", "7d7c+", "7c7b", "7h7c+", "8h3c+"]
+            .iter()
+            .map(|usi| Move::from_usi(usi).unwrap())
+            .collect();
+        let pos = handicap("19").unwrap();
+        let result = solver.prove_within(&pos, 18);
+        (result, solver.nodes, solver.table_len())
+    });
     // Mate in one: gold drop mates, from the uchifuzume fixture.
     run("mate1-gold-drop", SearchOutcome::Proven, || {
         let mut pos = Position::empty();

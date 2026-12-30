@@ -296,3 +296,21 @@ blind search and is not the main line. The 20-ply
 certificate still verifies independently
 (`tools/verify_strategy.py docs/strategy-20.json`: PASS,
 481 nodes, 18 checkmate + 3 stalemate terminals).
+Guide variants in the same fixed-prefix class (7 fixed
+moves, exhaustive tail, target 18) also all fail: tokin to
+6c/8c/6b/8b instead of 7b (44,833 / 35,949 / 39,231 /
+44,298 nodes), bishop promoted 7th instead of dragon
+(48,880), pawn before rook swing (31,886, same as base),
+and the whole sequence shifted to the 6-file or 5-file
+(28,271 / 25,225; tokin-side variants 35,074 / 31,577).
+The 6-file, 5-file and tokin-6c variants fail even at
+target 20 with a 5-ply exhaustive tail (470,629 / 531,988 /
+712,669 nodes), so the published 7-file form is not an
+arbitrary representative: its geometry is load-bearing.
+Candidate width 16 at depth 18 (node cap 3M, checkpointed)
+also aborted unknown: 3,000,000 nodes, 171.700 s, table
+331,604, checkpoint retained at
+~/workspace/tmp/komaochi/cand16-d18.ckpt. Ranking cost
+(~17k nodes/s) makes width alone an expensive lever;
+guide/ranking quality, not cap extension, is the open
+problem for DTM <= 18.
