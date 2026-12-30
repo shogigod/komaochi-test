@@ -81,6 +81,7 @@ impl MateSolver {
             depth,
             &mut path,
         )
+        .0
     }
 
     // Mate within `depth` plies from this position? All legal
@@ -94,10 +95,13 @@ impl MateSolver {
         kings: [Option<usize>; 2],
         depth: u32,
         path: &mut Vec<(u64, u64)>,
-    ) -> bool {
+    ) -> (bool, usize) {
+        // Second component: shallowest path index whose
+        // repetition prune taints the result (MAX = clean).
+        // Level k may store iff dirty >= k (GHI).
         if self.aborted || (self.node_limit > 0 && self.nodes >= self.node_limit) {
             self.aborted = true;
-            return false;
+            return (false, usize::MAX);
         }
         self.nodes += 1;
         if depth >= 1 && pos.hands[GOTE as usize].iter().any(|&n| n > 0) {
@@ -116,13 +120,13 @@ impl MateSolver {
         // is path-dependent; ancestors stay clean.
         if depth == 0 {
             if pos.turn == SENTE {
-                return false;
+                return (false, usize::MAX);
             }
             // A king escape settles existence without full
             // move generation; only a king with no escape
             // needs the full list (other pieces, drops, mate).
             if kings[GOTE as usize].is_some_and(|k| has_king_escape(pos, k)) {
-                return false;
+                return (false, usize::MAX);
             }
             let level = path.len();
             while self.move_pool.len() < 2 * level + 2 {
@@ -139,21 +143,17 @@ impl MateSolver {
                 // depth 1 can skip hash_after for every child.
                 self.store(canonical_key(position_hash(pos)), 0, true, true);
             }
-            return result;
+            return (result, usize::MAX);
         }
         let key = canonical_key(hash);
-        // A repeated position can be cut from any mating line, so
-        // it cannot help mate within the remaining depth.
-        if path.contains(&key) {
-            self.rep_prunes += 1;
-            return false;
-        }
+        // Table first: stored bounds are path-independent
+        // and answer cleanly even on the current path.
         if let Some((proven, disproven, limited)) = self.table.get(key) {
             if proven.is_some_and(|d| d <= depth) {
-                return true;
+                return (true, usize::MAX);
             }
             if disproven.is_some_and(|d| d >= depth) {
-                return false;
+                return (false, usize::MAX);
             }
             // Class-relative bound: usable only as
             // class_usable allows (filter bounds inside
@@ -164,8 +164,12 @@ impl MateSolver {
                 && d >= depth
                 && class_usable(class, self.strategy_class())
             {
-                return false;
+                return (false, usize::MAX);
             }
+        }
+        if let Some(index) = path.iter().position(|&k| k == key) {
+            self.rep_prunes += 1;
+            return (false, index);
         }
         // Take this depth's reusable buffers.
         let level = path.len();
@@ -186,12 +190,12 @@ impl MateSolver {
             self.move_pool[2 * level + 1] = scratch;
             self.scored_pool[level] = children;
             self.store(key, depth, result, true);
-            return result;
+            return (result, usize::MAX);
         }
-        let prunes_before = self.rep_prunes;
         path.push(key);
         self.order_children(pos, hash, kings, depth, path, &moves, &mut children);
         let mut result = pos.turn == GOTE;
+        let mut dirty = usize::MAX;
         for &(_, mv) in children.iter() {
             if self.aborted {
                 break;
@@ -206,23 +210,28 @@ impl MateSolver {
             } else {
                 hash_after(pos, mv, hash)
             };
-            let child = self.mate_within(&next, child_hash, next_kings, depth - 1, path);
+            let (child, child_dirty) =
+                self.mate_within(&next, child_hash, next_kings, depth - 1, path);
             if pos.turn == SENTE && child {
                 result = true;
+                dirty = child_dirty;
                 break;
             }
             if pos.turn == GOTE && !child {
+                // One escape settles it: only that child's
+                // dirtiness can taint this bound.
                 result = false;
+                dirty = child_dirty;
                 break;
             }
+            dirty = dirty.min(child_dirty);
         }
         path.pop();
         self.move_pool[2 * level] = moves;
         self.move_pool[2 * level + 1] = scratch;
         self.scored_pool[level] = children;
-        let clean = self.rep_prunes == prunes_before;
-        self.store(key, depth, result, clean);
-        result
+        self.store(key, depth, result, dirty >= level);
+        (result, dirty)
     }
 }
 
