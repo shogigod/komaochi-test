@@ -6,12 +6,13 @@ impl MateSolver {
             return Ok(());
         };
         let mut buf = Vec::with_capacity(self.table.len() * 32 + 17);
-        // Version 4 adds the class-relative limited bound
-        // (depth + class byte + padding). Version 3 files
-        // load with no limited bound; version-2 files may
-        // contain disproven bounds written by limited
-        // searches, which are not disproofs (see store()).
-        buf.extend_from_slice(b"KOMAOCHI4");
+        // Version 5 widens the class-relative limited bound's
+        // class to u16 (candidate limit in bits 2+); version 4
+        // stored filter bits only in one byte. Version 3 has
+        // no limited bound; version-2 files may contain
+        // disproven bounds written by limited searches, which
+        // are not disproofs (see store()).
+        buf.extend_from_slice(b"KOMAOCHI5");
         buf.extend_from_slice(&(self.table.len() as u64).to_le_bytes());
         for (key, (proven, disproven, limited)) in self.table.iter() {
             buf.extend_from_slice(&key.0.to_le_bytes());
@@ -19,8 +20,8 @@ impl MateSolver {
             buf.extend_from_slice(&proven.map_or(-1i32, |d| d as i32).to_le_bytes());
             buf.extend_from_slice(&disproven.map_or(-1i32, |d| d as i32).to_le_bytes());
             buf.extend_from_slice(&limited.map_or(-1i32, |(d, _)| d as i32).to_le_bytes());
-            buf.push(limited.map_or(0, |(_, class)| class));
-            buf.extend_from_slice(&[0; 3]);
+            buf.extend_from_slice(&limited.map_or(0u16, |(_, class)| class).to_le_bytes());
+            buf.extend_from_slice(&[0; 2]);
         }
         let tmp = path.with_extension("tmp");
         std::fs::write(&tmp, buf)?;
@@ -48,6 +49,7 @@ impl MateSolver {
                 b"KOMAOCHI2" => 2,
                 b"KOMAOCHI3" => 3,
                 b"KOMAOCHI4" => 4,
+                b"KOMAOCHI5" => 5,
                 _ => 0,
             }
         } else {
@@ -60,7 +62,7 @@ impl MateSolver {
             ));
         }
         let count = u64::from_le_bytes(buf[9..17].try_into().unwrap()) as usize;
-        let entry = if version == 4 { 32 } else { 24 };
+        let entry = if version >= 4 { 32 } else { 24 };
         if buf.len() != 17 + count * entry {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
@@ -80,9 +82,13 @@ impl MateSolver {
             } else {
                 i32::from_le_bytes(buf[at + 20..at + 24].try_into().unwrap())
             };
-            let limited = if version == 4 {
+            let limited = if version >= 4 {
                 let d = i32::from_le_bytes(buf[at + 24..at + 28].try_into().unwrap());
-                let class = buf[at + 28];
+                let class = if version == 5 {
+                    u16::from_le_bytes(buf[at + 28..at + 30].try_into().unwrap())
+                } else {
+                    buf[at + 28] as u16
+                };
                 (d >= 0 && class != 0).then_some((d as u32, class))
             } else {
                 None

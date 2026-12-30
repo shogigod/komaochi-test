@@ -1,11 +1,13 @@
 //! Soundness regressions: limited failure is unknown, never
 //! a disproof, in the outcome, the table, or a checkpoint.
+//! Candidate failure memoises as a class-relative bound for
+//! its exact class only.
 
 use komaochi_test::*;
 
 // Parse (proven, disproven, limited, limited_class) out of
-// a version-4 checkpoint file.
-type CheckpointBounds = (Vec<u8>, Vec<(i32, i32, i32, u8)>);
+// a version-5 checkpoint file.
+type CheckpointBounds = (Vec<u8>, Vec<(i32, i32, i32, u16)>);
 fn checkpoint_bounds(path: &std::path::Path) -> CheckpointBounds {
     let buf = std::fs::read(path).unwrap();
     let count = u64::from_le_bytes(buf[9..17].try_into().unwrap()) as usize;
@@ -16,7 +18,7 @@ fn checkpoint_bounds(path: &std::path::Path) -> CheckpointBounds {
                 i32::from_le_bytes(buf[at + 16..at + 20].try_into().unwrap()),
                 i32::from_le_bytes(buf[at + 20..at + 24].try_into().unwrap()),
                 i32::from_le_bytes(buf[at + 24..at + 28].try_into().unwrap()),
-                buf[at + 28],
+                u16::from_le_bytes(buf[at + 28..at + 30].try_into().unwrap()),
             )
         })
         .collect();
@@ -44,23 +46,19 @@ fn limited_failure_stores_no_disproof() {
         // bound may reach the checkpoint.
         assert_eq!(solver.prove_within(&pos, 4), SearchOutcome::Unknown);
         let (magic, bounds) = checkpoint_bounds(&path);
-        assert_eq!(magic, b"KOMAOCHI4");
+        assert_eq!(magic, b"KOMAOCHI5");
         assert!(bounds.iter().all(|&(_, disproven, _, _)| disproven < 0));
-        // Class searches memoise class-relative bounds with
-        // their class byte; candidate truncation memoises no
-        // failure at all.
+        // Every limited search memoises class-relative bounds
+        // with its class encoding (filters in bits 0-1,
+        // candidate limit in bits 2+), never a disproof.
         let class_bounds: Vec<_> = bounds.iter().filter(|b| b.2 >= 0).collect();
         let expected_class = match limited {
             "restrict" => 1,
             "nocap" => 2,
-            _ => 0,
+            _ => 1 << 2,
         };
-        if expected_class == 0 {
-            assert!(class_bounds.is_empty(), "candidate failure stored");
-        } else {
-            assert!(!class_bounds.is_empty(), "{limited} stored no bound");
-            assert!(class_bounds.iter().all(|b| b.3 == expected_class));
-        }
+        assert!(!class_bounds.is_empty(), "{limited} stored no bound");
+        assert!(class_bounds.iter().all(|b| b.3 == expected_class));
         // Reusing the same table exactly must really search:
         // a poisoned root disproof would answer in one node.
         solver.candidate_limit = 0;
@@ -98,7 +96,7 @@ fn contaminated_v2_checkpoint_drops_disproofs() {
     // Saving upgrades the file and keeps no disproof.
     solver.save_checkpoint().unwrap();
     let (magic, bounds) = checkpoint_bounds(&path);
-    assert_eq!(magic, b"KOMAOCHI4");
+    assert_eq!(magic, b"KOMAOCHI5");
     assert_eq!(bounds, vec![(3, -1, -1, 0)]);
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -223,4 +221,54 @@ fn class_bound_reused_only_inside_class() {
     let before = solver.nodes;
     assert_eq!(solver.prove_within(&pos, 6), SearchOutcome::Disproven);
     assert!(solver.nodes - before > 10);
+}
+
+#[test]
+fn candidate_bound_reused_only_in_identical_class() {
+    // 19-piece with one sente pawn advanced, gote to move.
+    // The mirror flips every square (bishop and rook swap
+    // sides too; the initial array is not mirror-symmetric).
+    // No mate in 4.
+    let mut pos = handicap("19").unwrap();
+    pos.board[sq(2, 6)] = 0;
+    pos.board[sq(2, 5)] = cell(PAWN, SENTE, false);
+    let mut mirrored = pos;
+    for s in 0..81 {
+        mirrored.board[sq(8 - (s % 9) as i32, (s / 9) as i32)] = pos.board[s];
+    }
+    let mut solver = MateSolver::new();
+    solver.no_defender_capture = true;
+    solver.candidate_limit = 2;
+    assert_eq!(solver.prove_within(&pos, 4), SearchOutcome::Unknown);
+    // Identical class: root bound answers at once, for the
+    // mirror too (candidate selection is mirror-canonical,
+    // so the bound covers the mirror candidate set).
+    for query in [&pos, &mirrored] {
+        let before = solver.nodes;
+        assert_eq!(solver.prove_within(query, 4), SearchOutcome::Unknown);
+        assert_eq!(solver.nodes - before, 1);
+    }
+    // A different candidate limit is a different class: the
+    // stored top-2 failure says nothing about top-3.
+    solver.candidate_limit = 3;
+    let before = solver.nodes;
+    assert_eq!(solver.prove_within(&pos, 4), SearchOutcome::Unknown);
+    assert!(solver.nodes - before > 1);
+    // A limit above the encoding (16383) must not alias a
+    // stored candidate bound either.
+    solver.candidate_limit = 16384;
+    let before = solver.nodes;
+    assert_eq!(solver.prove_within(&pos, 4), SearchOutcome::Unknown);
+    assert!(solver.nodes - before > 1);
+    // Dropping the nocap filter also re-ranks candidates:
+    // no reuse, and exact search never reads the bound.
+    solver.candidate_limit = 2;
+    solver.no_defender_capture = false;
+    let before = solver.nodes;
+    assert_eq!(solver.prove_within(&pos, 4), SearchOutcome::Unknown);
+    assert!(solver.nodes - before > 1);
+    solver.candidate_limit = 0;
+    let before = solver.nodes;
+    assert_eq!(solver.prove_within(&pos, 4), SearchOutcome::Disproven);
+    assert!(solver.nodes - before > 1);
 }

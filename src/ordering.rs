@@ -186,7 +186,7 @@ impl MateSolver {
         hash: PosHash,
         kings: [Option<usize>; 2],
         depth: u32,
-        path: &[(u64, u64)],
+        _path: &[(u64, u64)],
         moves: &[Move],
         children: &mut Vec<(i32, Move)>,
     ) {
@@ -217,48 +217,7 @@ impl MateSolver {
             // the result or the node count, so skip scoring.
             children.extend(moves.iter().map(|&mv| (0, mv)));
         } else if pos.turn == SENTE && self.candidate_limit > 0 {
-            // Candidate ranking in two stages. Stage one is the
-            // cheap attacker score (check, capture, promotion,
-            // king distance); only its leading pool earns the
-            // two-ply greedy confinement score, the rollout
-            // policy that finds 18-ply mate lines: the worst
-            // king reply dominates. Scoring every legal move
-            // two plies deep cost ~70us per node and starved
-            // the proof search of nodes.
-            for &mv in moves {
-                if self.restrict_attacker && !attacker_relevant(pos, mv, king) {
-                    continue;
-                }
-                let next = apply(pos, mv);
-                if self.no_defender_capture && allows_defender_capture(&next) {
-                    continue;
-                }
-                children.push((attacker_score(pos, mv, &next, king), mv));
-            }
-            children.sort_unstable_by_key(|c| -c.0);
-            children.truncate((self.candidate_limit * 3).max(24));
-            for entry in children.iter_mut() {
-                let mv = entry.1;
-                let next = apply(pos, mv);
-                let replies = legal_moves(&next);
-                let greedy = if replies.is_empty() {
-                    1_000_000
-                } else {
-                    let worst = replies
-                        .iter()
-                        .map(|&reply| evaluate(&apply(&next, reply)))
-                        .min()
-                        .unwrap_or(0);
-                    worst + evaluate(&next) / 2 + entry.0 / 10
-                };
-                entry.0 = if path.contains(&canonical_key(hash_after(pos, mv, hash))) {
-                    greedy - 400
-                } else {
-                    greedy
-                };
-            }
-            children.sort_unstable_by_key(|c| -c.0);
-            children.truncate(self.candidate_limit);
+            self.rank_candidates(pos, hash, king, moves, children);
         } else {
             for &mv in moves {
                 let score = if pos.turn == SENTE {

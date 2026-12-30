@@ -12,6 +12,7 @@
 // Piece kinds, base form.
 
 mod attacks;
+mod candidates;
 mod checkpoint;
 mod engine;
 mod eval;

@@ -172,3 +172,32 @@ main line: a strong AB engine (YaneuraOu, used not copied)
 proposes the candidate sente tree, the independent verifier
 proves it against every legal defender reply. No upper
 bound is proved yet.
+
+## Strong-engine candidate generation (attempted 2026-12-30)
+
+YaneuraOu (material edition, MATERIAL_LEVEL=9, AVX2) was
+built from the local clone and used, not copied, over USI
+on the 19-piece SFEN. It does not search this position:
+`go depth 24` and `go mate` both return depth 1, score 0,
+bestmove 5a4a immediately. A bare-king handicap position is
+outside what its AB search treats as a game (material
+evaluation has nothing to optimise and the position is
+effectively terminal for it). So the candidate sente tree
+cannot come from YaneuraOu AB as-is; options are its df-pn
+mate solver on check-only subproblems, a NNUE edition with
+a real evaluation file, or our own confinement-guided
+candidate extraction (already wired) feeding the
+independent every-defence verifier. The verifier side is
+ready; candidate quality is the open problem.
+
+## Best/killer move in BoundTable (considered)
+
+Entry currently holds key, proven, disproven, limited
+bound and class. Adding the proving/refuting move (packed
+u32) would let ordering try it first on revisit, and a
+per-depth killer would help defender refutations. Cost:
+entry grows, checkpoint format changes again. Exact sente
+nodes currently explore in raw move order (no sort), so a
+stored best move is the cheapest ordering signal there.
+Measure on exact depth 12 and nocap depth 10 before
+adopting; do not adopt on theory.

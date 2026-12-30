@@ -216,6 +216,10 @@ impl Move {
         let from_bits = from.map_or(127, |f| f as u32);
         Move(from_bits | (to as u32) << 7 | (kind as u32) << 14 | (promote as u32) << 18)
     }
+    // Packed bits, for total-order tie-breaks.
+    pub(crate) fn packed(self) -> u32 {
+        self.0
+    }
     // Origin square, None for a drop.
     pub fn from(self) -> Option<usize> {
         match self.0 & 127 {

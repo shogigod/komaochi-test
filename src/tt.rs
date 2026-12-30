@@ -1,28 +1,25 @@
 // Fixed-length bucket transposition table, after YaneuraOu:
-// four entries per bucket, depth-preferred replacement within
-// the bucket, never a whole-table clear. Eviction loses a
-// bound, never soundness. The table grows by doubling until
-// the entry capacity is reached, then replaces in place, so
-// memory is bounded by the capacity, not by the search.
+// four entries per bucket, depth-preferred replacement, never
+// a whole-table clear. Eviction loses a bound, never
+// soundness. Grows by doubling to the entry capacity, then
+// replaces in place: memory is bounded by the capacity.
 const BUCKET_SIZE: usize = 4;
 const INITIAL_BUCKETS: usize = 1 << 12;
 pub(crate) const DEFAULT_TABLE_CAPACITY: usize = 20_000_000;
 
 // (proven, disproven, limited class bound) for one key.
-pub(crate) type Bounds = (Option<u32>, Option<u32>, Option<(u32, u8)>);
+pub(crate) type Bounds = (Option<u32>, Option<u32>, Option<(u32, u16)>);
 
 // One bound entry; -1 means no bound on that side. The
-// limited bound is class-relative: no proof within
-// `limited` plies using only sente moves of strategy class
-// `limited_class` (bitmask, see MateSolver::strategy_class).
-// It is not a disproof and exact search must never read it.
+// limited bound is class-relative (see strategy_class): not
+// a disproof, and exact search must never read it.
 #[derive(Clone, Copy)]
 struct Entry {
     key: (u64, u64),
     proven: i32,
     disproven: i32,
     limited: i32,
-    limited_class: u8,
+    limited_class: u16,
     occupied: bool,
 }
 const EMPTY: Entry = Entry {
@@ -37,12 +34,28 @@ const EMPTY: Entry = Entry {
 // Replacement strength: a large disproven depth and a small
 // proven depth are the expensive bounds to recompute.
 fn strength(entry: &Entry) -> i32 {
-    let proven_strength = if entry.proven >= 0 {
+    let proven = if entry.proven >= 0 {
         (48 - entry.proven).max(1)
     } else {
         0
     };
-    proven_strength.max(entry.disproven).max(entry.limited)
+    proven.max(entry.disproven).max(entry.limited)
+}
+
+// Can a limited bound stored for `stored` answer a query in
+// class `current`? Encoding: bits 0-1 sente filters, bits 2+
+// candidate limit. A filter-only bound covers every move
+// passing its filters, so it answers any query whose filters
+// include them (query move set is a subset). A candidate
+// bound covers only its exact candidate set (adding a filter
+// re-ranks; the new top-k need not subset the old), so it
+// answers only the identical class. Exact (0) reads neither.
+pub(crate) fn class_usable(stored: u16, current: u16) -> bool {
+    if stored >> 2 == 0 {
+        stored & 3 & !(current & 3) == 0 && stored != 0
+    } else {
+        stored == current
+    }
 }
 
 pub(crate) struct BoundTable {
@@ -67,9 +80,8 @@ impl BoundTable {
         self.len
     }
 
-    // Entry capacity, rounded down to whole buckets. Shrinking
-    // below the current size rebuilds, keeping the strongest
-    // bounds the smaller table admits.
+    // Entry capacity, rounded down to whole buckets; shrinking
+    // rebuilds, keeping the strongest bounds admitted.
     pub(crate) fn set_capacity(&mut self, capacity: usize) {
         let max_buckets = (capacity / BUCKET_SIZE)
             .checked_ilog2()
@@ -89,15 +101,12 @@ impl BoundTable {
         }
     }
 
-    // Bucket index from the canonical key.
     fn bucket_index(&self, key: (u64, u64)) -> usize {
-        // Zobrist keys are already uniform random words, so
-        // their xor needs no finaliser mix.
+        // Zobrist keys are uniform; xor needs no finaliser.
         ((key.0 ^ key.1.rotate_left(32)) as usize) & (self.buckets.len() - 1)
     }
 
     // Bounds for a key, if present.
-    // (proven, disproven, limited class bound) for a key.
     pub(crate) fn get(&self, key: (u64, u64)) -> Option<Bounds> {
         let bucket = &self.buckets[self.bucket_index(key)];
         bucket
@@ -113,9 +122,8 @@ impl BoundTable {
     }
 
     // Grow before inserting a new key past half load, until
-    // the capacity bound is reached: at three-quarter load,
-    // bucket collisions evicted bounds well inside capacity
-    // and depth-12 nodes rose 5.3% over the hash table.
+    // capacity: at three-quarter load, collisions evicted
+    // bounds inside capacity, depth-12 nodes +5.3%.
     fn grow_for_new_key(&mut self, key: (u64, u64)) {
         if self.get(key).is_some()
             || self.len < self.buckets.len() * (BUCKET_SIZE - 2)
@@ -133,9 +141,8 @@ impl BoundTable {
         }
     }
 
-    // Insert or merge one entry. A full bucket admits the new
-    // entry only over its weakest occupant; a rejected entry
-    // is simply not stored. Returns whether the key is held.
+    // Insert or merge one entry; a full bucket admits it only
+    // over its weakest occupant. Returns whether held.
     fn insert_entry(&mut self, new: Entry) -> bool {
         let index = self.bucket_index(new.key);
         let bucket = &mut self.buckets[index];
@@ -154,12 +161,12 @@ impl BoundTable {
                 entry.disproven = entry.disproven.max(new.disproven);
             }
             if new.limited >= 0 {
-                // A bound for a smaller class (fewer filters,
-                // larger move set) at no less depth dominates;
-                // incomparable classes keep the deeper bound.
-                // Dropping the other is memo loss, never unsound.
-                let dominated =
-                    entry.limited >= new.limited && entry.limited_class & !new.limited_class == 0;
+                // A bound usable wherever the new one is, at
+                // no less depth, dominates it; incomparable
+                // classes keep the deeper bound. Dropping the
+                // other is memo loss, never unsound.
+                let dominated = entry.limited >= new.limited
+                    && class_usable(entry.limited_class, new.limited_class);
                 if entry.limited < 0 || (!dominated && new.limited >= entry.limited) {
                     entry.limited = new.limited;
                     entry.limited_class = new.limited_class;
@@ -191,7 +198,7 @@ impl BoundTable {
         key: (u64, u64),
         depth: u32,
         result: bool,
-        limited_class: u8,
+        limited_class: u16,
     ) {
         self.grow_for_new_key(key);
         self.insert_entry(Entry {
@@ -218,7 +225,7 @@ impl BoundTable {
         key: (u64, u64),
         proven: Option<u32>,
         disproven: Option<u32>,
-        limited: Option<(u32, u8)>,
+        limited: Option<(u32, u16)>,
     ) -> bool {
         self.grow_for_new_key(key);
         self.insert_entry(Entry {

@@ -1,17 +1,15 @@
 use crate::*;
 pub struct MateSolver {
     pub nodes: u64,
-    // Candidate limit for sente moves (0 = all). A proof under a
-    // limit is a valid mate strategy (upper bound); a failure
-    // proves nothing. Never mix with exact disproofs.
+    // Candidate limit for sente moves (0 = all): proof under
+    // it is an upper bound, failure proves nothing.
     pub candidate_limit: usize,
     // Node cap for bounded experiments (0 = none). Aborted
     // searches store no bounds and prove nothing either way.
     pub node_limit: u64,
     pub aborted: bool,
-    // Proven depth (mate within) and disproven depth (no mate
-    // within), kept as separate bounds per position.
-    // Keyed by mirror-canonical 128-bit Zobrist hash.
+    // Proven/disproven/limited bounds per position, keyed by
+    // mirror-canonical 128-bit Zobrist hash.
     pub(crate) table: BoundTable,
     // Repetition prunes in the current search; a disproof that
     // used one is path-dependent and must not enter the table.
@@ -20,23 +18,18 @@ pub struct MateSolver {
     // legal moves and pseudo-legal scratch), plus scored moves.
     pub(crate) move_pool: Vec<Vec<Move>>,
     pub(crate) scored_pool: Vec<Vec<(i32, Move)>>,
-    // Checkpoint file for the transposition table bounds.
-    // Long searches save periodically and resume from the
-    // saved bounds; bounds are exact, so resume is sound.
+    // Checkpoint file for table bounds: long searches save
+    // periodically and resume; bounds are exact/class-relative.
     pub checkpoint_path: Option<std::path::PathBuf>,
     // Nodes between checkpoint saves (0 = only on demand).
     pub checkpoint_interval: u64,
-    // Brinkmate-style attacker restriction for strategy
-    // search: checks, attacks on the king neighbourhood,
-    // major promotion/approach, captures near the king.
-    // A proof under restriction is a complete upper bound.
+    // Brinkmate attacker restriction (checks, king-neighbourhood
+    // attacks, major promotion/approach, near-king captures).
     pub restrict_attacker: bool,
-    // No-capture strategy class: sente moves after which the
-    // defender has no legal capture are the only sente moves.
-    // Hard filter before candidate extraction (see ordering).
+    // No-capture class: only sente moves leaving the defender
+    // no legal capture; hard filter before candidate extraction.
     pub no_defender_capture: bool,
-    // Table capacity bound in entries (rounded down to
-    // whole buckets); set before searching.
+    // Table capacity in entries (whole buckets); set first.
     pub table_capacity: usize,
     pub(crate) last_checkpoint_nodes: u64,
 }
@@ -102,13 +95,10 @@ impl MateSolver {
             let _ = self.save_checkpoint();
         }
         // Depth exhausted is exact without the table: sente to
-        // move is unconditionally no mate, and gote to move is
-        // mate iff it has no legal move. A disproven-0 bound
-        // could only serve depth-0 queries, which this answers
-        // directly, so only a proven-0 (mate already) is stored
-        // for deeper queries of the same position. Neither
-        // result is path-dependent, so repetition state is not
-        // touched and ancestors stay clean.
+        // move is no mate, gote to move is mate iff no legal
+        // move. Only proven-0 is stored (disproven-0 could serve
+        // only depth-0 queries, answered here). Neither result
+        // is path-dependent; ancestors stay clean.
         if depth == 0 {
             if pos.turn == SENTE {
                 return false;
@@ -150,13 +140,14 @@ impl MateSolver {
             if disproven.is_some_and(|d| d >= depth) {
                 return false;
             }
-            // Class-relative bound: usable when the stored
-            // class is a subset of the current filters (its
-            // move set was a superset of the current one).
-            // Exact search (class 0) can never use one.
+            // Class-relative bound: usable only as
+            // class_usable allows (filter bounds inside
+            // containing filters, candidate bounds only in
+            // the identical class). Exact search (class 0)
+            // can never use one.
             if let Some((d, class)) = limited
                 && d >= depth
-                && class & !self.strategy_class() == 0
+                && class_usable(class, self.strategy_class())
             {
                 return false;
             }
@@ -253,14 +244,29 @@ impl MateSolver {
         self.candidate_limit > 0 || self.restrict_attacker || self.no_defender_capture
     }
 
-    // Strategy-class bitmask: 1 = attacker restriction,
-    // 2 = no defender capture. Class filters are
-    // position-local, so a failure inside a class is a
-    // path-independent bound for that class and every
-    // subclass (more filters). Candidate truncation is not
-    // a class: its set depends on path and ordering.
-    pub fn strategy_class(&self) -> u8 {
-        (self.restrict_attacker as u8) | ((self.no_defender_capture as u8) << 1)
+    // Strategy class: bit 0 = attacker restriction, bit 1 =
+    // no defender capture, bits 2+ = candidate limit. Every
+    // class is position-local: the filters test the move
+    // alone, and the candidate set is a deterministic
+    // function of the position (mirror-canonical selection
+    // with a total-order tie-break, no path input; see
+    // ordering). A failure inside a class is therefore a
+    // path-independent bound for that class, stored and
+    // reused under class_usable. Candidate limits above
+    // 16383 do not fit the encoding: they encode as the
+    // filter bits alone, so no stored candidate bound can
+    // match them (a top-16383 failure says nothing about a
+    // wider set), while filter bounds still apply. store()
+    // must then refuse to write under that encoding.
+    pub fn strategy_class(&self) -> u16 {
+        let cand = if self.candidate_limit <= 0x3fff {
+            self.candidate_limit
+        } else {
+            0
+        };
+        (self.restrict_attacker as u16)
+            | ((self.no_defender_capture as u16) << 1)
+            | ((cand as u16) << 2)
     }
 
     // Apply the configured entry capacity to the table.
@@ -268,11 +274,11 @@ impl MateSolver {
         self.table.set_capacity(self.table_capacity);
     }
 
-    // Record a bound; disproofs using repetition pruning are
+    // Record a bound; failures using repetition pruning are
     // path-dependent and are not stored. Failures under a
     // candidate limit or attacker restriction are unknown, not
-    // disproofs, and must never enter the table or a checkpoint:
-    // they would poison later exact searches reusing the table.
+    // disproofs: they enter the table only as class-relative
+    // bounds, which exact search never reads.
     pub(crate) fn store(&mut self, key: (u64, u64), depth: u32, result: bool, clean: bool) {
         if self.aborted || (!result && !clean) {
             return;
@@ -281,7 +287,7 @@ impl MateSolver {
             self.table.store_bound(key, depth, true, 0);
         } else if !self.is_limited() {
             self.table.store_bound(key, depth, false, 0);
-        } else if self.candidate_limit == 0 && self.strategy_class() != 0 {
+        } else if self.strategy_class() != 0 && self.candidate_limit <= 0x3fff {
             // Class-relative failure bound: memoisation inside
             // the class without ever claiming a disproof.
             // Without it a limited search stores nothing and
@@ -289,6 +295,5 @@ impl MateSolver {
             self.table
                 .store_bound(key, depth, false, self.strategy_class());
         }
-        // Candidate-limited failure stores nothing at all.
     }
 }
