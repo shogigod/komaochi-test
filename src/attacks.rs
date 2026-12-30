@@ -196,7 +196,7 @@ pub fn in_check_at(pos: &Position, owner: u8, king: usize) -> bool {
 
 // Apply a move, returning the new position.
 pub fn apply(pos: &Position, mv: Move) -> Position {
-    let mut next = pos.clone();
+    let mut next = *pos;
     let owner = pos.turn;
     if let Some(from) = mv.from() {
         next.board[from] = 0;

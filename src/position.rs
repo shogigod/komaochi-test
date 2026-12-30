@@ -71,14 +71,14 @@ pub struct Position {
 // Chunked hash: board and hands as u64 words, not byte by byte.
 impl std::hash::Hash for Position {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        for chunk in self.board.chunks_exact(8) {
-            state.write_u64(u64::from_le_bytes(chunk.try_into().unwrap()));
+        for chunk in self.board.as_chunks::<8>().0 {
+            state.write_u64(u64::from_le_bytes(*chunk));
         }
         state.write_u8(self.board[80]);
-        for owner in 0..2 {
+        for hand in &self.hands {
             let mut word = 0u64;
-            for kind in 0..7 {
-                word |= (self.hands[owner][kind] as u64) << (8 * kind);
+            for (kind, &count) in hand.iter().enumerate() {
+                word |= (count as u64) << (8 * kind);
             }
             state.write_u64(word);
         }

@@ -119,8 +119,7 @@ pub(crate) fn legal_moves_depth_into(
     let king_coords = king.map(|k| (file_of(k), rank_of(k)));
     pseudo_moves_into(pos, scratch);
     out.clear();
-    for i in 0..scratch.len() {
-        let mv = scratch[i];
+    for &mv in scratch.iter() {
         let needs_check = checked
             || match (mv.from(), king, king_coords) {
                 (Some(from), Some(k), Some((kf, kr))) => {

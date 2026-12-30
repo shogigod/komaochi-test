@@ -89,7 +89,7 @@ impl MateSolver {
     // One optimal line: attacker minimises, defender maximises.
     pub fn principal_variation(&mut self, pos: &Position, dtm: u32) -> Vec<Move> {
         let mut line = Vec::new();
-        let mut current = pos.clone();
+        let mut current = *pos;
         let mut remaining = dtm;
         while remaining > 0 {
             let moves = legal_moves(&current);
@@ -141,7 +141,7 @@ pub fn verify_dtm(pos: &Position, dtm: u32) -> bool {
 // The handicap positions are mirror-symmetric, so this halves the
 // search space without changing DTM.
 pub fn mirror_canonical(pos: &Position) -> Position {
-    let mut flipped = pos.clone();
+    let mut flipped = *pos;
     for rank in 0..9 {
         for file in 0..9 {
             flipped.board[sq(8 - file, rank)] = pos.board[sq(file, rank)];
@@ -150,7 +150,7 @@ pub fn mirror_canonical(pos: &Position) -> Position {
     if flipped.board < pos.board {
         flipped
     } else {
-        pos.clone()
+        *pos
     }
 }
 

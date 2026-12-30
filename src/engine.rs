@@ -84,16 +84,16 @@ impl Engine {
         if self.path.contains(&key) {
             return 0;
         }
-        if let Some(&(stored_depth, stored_score, flag, _)) = self.table.get(&key) {
-            if stored_depth >= depth {
-                match flag {
-                    0 => return stored_score,
-                    1 => alpha = alpha.max(stored_score),
-                    _ => beta = beta.min(stored_score),
-                }
-                if alpha >= beta {
-                    return stored_score;
-                }
+        if let Some(&(stored_depth, stored_score, flag, _)) = self.table.get(&key)
+            && stored_depth >= depth
+        {
+            match flag {
+                0 => return stored_score,
+                1 => alpha = alpha.max(stored_score),
+                _ => beta = beta.min(stored_score),
+            }
+            if alpha >= beta {
+                return stored_score;
             }
         }
         let moves = legal_moves(pos);
@@ -166,7 +166,7 @@ impl Engine {
             }
         }
         let mut pv = Vec::new();
-        let mut current = pos.clone();
+        let mut current = *pos;
         let mut remaining = reached;
         while remaining > 0 {
             let legal = legal_moves(&current);
@@ -186,7 +186,7 @@ impl Engine {
                     remaining - 1,
                     -2_000_000,
                     2_000_000,
-                    (reached - remaining + 1) as u32,
+                    reached - remaining + 1,
                 );
                 let better = if current.turn == SENTE {
                     child > chosen_score

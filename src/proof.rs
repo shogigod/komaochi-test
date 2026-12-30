@@ -55,7 +55,7 @@ impl ProofSearch {
                 let second = children.get(1).map(|c| c.2).unwrap_or(INF);
                 let child_pn_limit = pn_limit.min(second.saturating_add(1));
                 let child_dn_limit = dn_limit.saturating_sub(dn - children[0].3);
-                let next = children[0].1.clone();
+                let next = children[0].1;
                 self.search(&next, child_pn_limit, child_dn_limit);
             } else {
                 // AND node: pn = sum child pn, dn = min child dn.
@@ -68,7 +68,7 @@ impl ProofSearch {
                 let second = children.get(1).map(|c| c.3).unwrap_or(INF);
                 let child_dn_limit = dn_limit.min(second.saturating_add(1));
                 let child_pn_limit = pn_limit.saturating_sub(pn - children[0].2);
-                let next = children[0].1.clone();
+                let next = children[0].1;
                 self.search(&next, child_pn_limit, child_dn_limit);
             }
         }

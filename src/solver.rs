@@ -12,8 +12,7 @@ pub struct MateSolver {
     // Proven depth (mate within) and disproven depth (no mate
     // within), kept as separate bounds per position.
     // Keyed by mirror-canonical 128-bit Zobrist hash.
-    pub(crate) table:
-        std::collections::HashMap<(u64, u64), (Option<u32>, Option<u32>), FastBuildHasher>,
+    pub(crate) table: BoundTable,
     // Repetition prunes in the current search; a disproof that
     // used one is path-dependent and must not enter the table.
     pub(crate) rep_prunes: u64,
@@ -257,11 +256,10 @@ impl MateSolver {
             children.sort_unstable_by_key(|c| -c.0);
         }
         let mut result = pos.turn == GOTE;
-        for i in 0..children.len() {
+        for &(_, mv) in children.iter() {
             if self.aborted {
                 break;
             }
-            let mv = children[i].1;
             let next = apply(pos, mv);
             let mut next_kings = kings;
             if mv.kind() == KING {

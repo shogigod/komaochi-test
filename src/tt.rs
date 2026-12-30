@@ -24,6 +24,10 @@ impl std::hash::Hasher for FastHasher {
 }
 pub type FastBuildHasher = std::hash::BuildHasherDefault<FastHasher>;
 
+// Proven and disproven depth bounds by canonical position key.
+pub(crate) type BoundTable =
+    std::collections::HashMap<(u64, u64), (Option<u32>, Option<u32>), FastBuildHasher>;
+
 use crate::MateSolver;
 impl MateSolver {
     // Record a bound; disproofs using repetition pruning are

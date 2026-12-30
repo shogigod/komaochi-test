@@ -8,7 +8,7 @@ pub fn rollout(pos: &Position, seed: u64, max_plies: u32) -> Option<Vec<Move>> {
         state ^= state >> 27;
         state.wrapping_mul(0x2545f4914f6cdd1d)
     };
-    let mut current = pos.clone();
+    let mut current = *pos;
     let mut line = Vec::new();
     let mut visited: std::collections::HashSet<Position, FastBuildHasher> =
         std::collections::HashSet::default();
