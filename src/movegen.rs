@@ -158,3 +158,35 @@ pub(crate) fn legal_moves_depth_into(
 // Iterative deepening over plies; attacker nodes take the minimum,
 // defender nodes the maximum, so the first depth that proves mate
 // is the exact DTM. A transposition table records proven bounds.
+
+// Does the king on `king` have a legal move? Early-exit
+// existence test: depth-0 gote nodes only need to know
+// whether any legal move exists, and a king escape answers
+// that without generating every move. A king move is legal
+// iff the destination holds no own piece and no opposing
+// king, and is not attacked after the move.
+pub(crate) fn has_king_escape(pos: &Position, king: usize) -> bool {
+    let owner = pos.turn;
+    let (kf, kr) = (file_of(king), rank_of(king));
+    for df in -1..=1 {
+        for dr in -1..=1 {
+            if df == 0 && dr == 0 {
+                continue;
+            }
+            let (f, r) = (kf + df, kr + dr);
+            if !on_board(f, r) {
+                continue;
+            }
+            let to = sq(f, r);
+            let dest = pos.board[to];
+            if dest != 0 && (cell_owner(dest) == owner || cell_kind(dest) == KING) {
+                continue;
+            }
+            let next = apply(pos, Move::new(Some(king), to, KING, false));
+            if !is_attacked(&next, to, 1 - owner) {
+                return true;
+            }
+        }
+    }
+    false
+}

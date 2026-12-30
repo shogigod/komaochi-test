@@ -36,3 +36,5 @@ ordering changed; result agrees.
 | open-addr TT (rejected) | 2026-12-30 | same; load 0.5 also slower (0.139) | 19-exact-depth12 | false | false | 23,024,117 | 13.63-13.93 vs 13.50 HashMap same session | 1,690,000 | table 1,213,307 |
 | target-tables (rejected) | 2026-12-30 | precomputed step targets + rays replacing file/rank arithmetic in movegen; same nodes | 19-exact-depth9 | false | false | 386,729 | 0.137 median of 5 vs 0.129 baseline same session | 2,820,000 | table 78,806 |
 | target-tables (rejected) | 2026-12-30 | same | 19-exact-depth12 | false | false | 23,024,117 | 13.169 vs 13.162 baseline same session | 1,748,306 | table 1,213,307 |
+| king-escape | 2026-12-30 | depth-0 gote nodes (18.0M of 23.0M at depth12) answer legal-move existence by early-exit king escape instead of full movegen; store() moved solver.rs to tt.rs for the 300-line pin | 19-exact-depth9 | false | false | 386,729 | 0.133 median of 5 | 2,906,795 | table 78,806 |
+| king-escape | 2026-12-30 | same | 19-exact-depth12 | false | false | 23,024,117 | 4.794 (1 run; same-session baseline 13.162) | 4,803,119 | table 1,213,307 |

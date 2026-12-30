@@ -23,3 +23,25 @@ impl std::hash::Hasher for FastHasher {
     }
 }
 pub type FastBuildHasher = std::hash::BuildHasherDefault<FastHasher>;
+
+use crate::MateSolver;
+impl MateSolver {
+    // Record a bound; disproofs using repetition pruning are
+    // path-dependent and are not stored.
+    pub(crate) fn store(&mut self, key: (u64, u64), depth: u32, result: bool, clean: bool) {
+        if self.aborted || (!result && !clean) {
+            return;
+        }
+        // Bounded table: depth-14 search OOM-killed at 6 GB with an
+        // unbounded table. Clearing loses bounds, never soundness.
+        if self.table.len() >= 20_000_000 && !self.table.contains_key(&key) {
+            self.table.clear();
+        }
+        let entry = self.table.entry(key).or_insert((None, None));
+        if result {
+            entry.0 = Some(entry.0.map_or(depth, |d| d.min(depth)));
+        } else {
+            entry.1 = Some(entry.1.map_or(depth, |d| d.max(depth)));
+        }
+    }
+}

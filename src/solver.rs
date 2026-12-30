@@ -105,6 +105,12 @@ impl MateSolver {
             if pos.turn == SENTE {
                 return false;
             }
+            // A king escape settles existence without full
+            // move generation; only a king with no escape
+            // needs the full list (other pieces, drops, mate).
+            if kings[GOTE as usize].is_some_and(|k| has_king_escape(pos, k)) {
+                return false;
+            }
             let level = path.len();
             while self.move_pool.len() < 2 * level + 2 {
                 self.move_pool.push(Vec::new());
@@ -275,24 +281,5 @@ impl MateSolver {
         let clean = self.rep_prunes == prunes_before;
         self.store(key, depth, result, clean);
         result
-    }
-
-    // Record a bound; disproofs using repetition pruning are
-    // path-dependent and are not stored.
-    pub(crate) fn store(&mut self, key: (u64, u64), depth: u32, result: bool, clean: bool) {
-        if self.aborted || (!result && !clean) {
-            return;
-        }
-        // Bounded table: depth-14 search OOM-killed at 6 GB with an
-        // unbounded table. Clearing loses bounds, never soundness.
-        if self.table.len() >= 20_000_000 && !self.table.contains_key(&key) {
-            self.table.clear();
-        }
-        let entry = self.table.entry(key).or_insert((None, None));
-        if result {
-            entry.0 = Some(entry.0.map_or(depth, |d| d.min(depth)));
-        } else {
-            entry.1 = Some(entry.1.map_or(depth, |d| d.max(depth)));
-        }
     }
 }
