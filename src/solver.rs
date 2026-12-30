@@ -16,12 +16,10 @@ pub struct MateSolver {
     pub rep_prunes: u64,
     pub dirty_dropped_ge4: u64,
     pub gote_hand_nodes: u64,
-    // Reusable move buffers per recursion depth (two per level:
-    // legal moves and pseudo-legal scratch), plus scored moves.
+    // Reusable move buffers per recursion depth, plus scored moves.
     pub(crate) move_pool: Vec<Vec<Move>>,
     pub(crate) scored_pool: Vec<Vec<(i32, Move)>>,
-    // Checkpoint file for table bounds: long searches save
-    // periodically and resume; bounds are exact/class-relative.
+    // Checkpoint file: long searches save periodically, resume.
     pub checkpoint_path: Option<std::path::PathBuf>,
     // Nodes between checkpoint saves (0 = only on demand).
     pub checkpoint_interval: u64,
@@ -34,8 +32,9 @@ pub struct MateSolver {
     // Table capacity in entries (whole buckets); set first.
     pub table_capacity: usize,
     // Guide sequence ordered first per sente ply; ordering
-    // only, never a restriction.
+    // only, never a restriction. root_turn aligns its index.
     pub guide_moves: Vec<Move>,
+    pub(crate) root_turn: u8,
     // Defender axis shuttle: 0 off, 1={5a,5b}, 2={5b,5c}.
     pub axis_mode: u8,
     pub(crate) last_checkpoint_nodes: u64,
@@ -60,6 +59,7 @@ impl MateSolver {
             no_defender_capture: false,
             table_capacity: DEFAULT_TABLE_CAPACITY,
             guide_moves: Vec::new(),
+            root_turn: GOTE,
             axis_mode: 1,
             last_checkpoint_nodes: 0,
         }
@@ -72,6 +72,7 @@ impl MateSolver {
 
     // Mate within `depth` plies, fresh path.
     pub(crate) fn mate_within_root(&mut self, pos: &Position, depth: u32) -> bool {
+        self.root_turn = pos.turn;
         let mut path = Vec::new();
         self.mate_within(
             pos,

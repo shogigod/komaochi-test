@@ -165,10 +165,18 @@ impl MateSolver {
         if let Err(e) = self.load_checkpoint() {
             eprintln!("checkpoint load failed, ignoring file: {e}");
         }
-        let result = self.mate_within_root(pos, depth);
+        let outcome = self.prove_within_loaded(pos, depth);
         if let Err(e) = self.save_checkpoint() {
             eprintln!("checkpoint save failed: {e}");
         }
+        outcome
+    }
+
+    // prove_within without checkpoint load/save, for callers
+    // proving many roots against one loaded table (periodic
+    // saves inside the search still apply).
+    pub fn prove_within_loaded(&mut self, pos: &Position, depth: u32) -> SearchOutcome {
+        let result = self.mate_within_root(pos, depth);
         if result && !self.aborted {
             SearchOutcome::Proven
         } else if !result && !self.aborted && !self.is_limited() {

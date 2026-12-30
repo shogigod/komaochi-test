@@ -226,12 +226,17 @@ impl MateSolver {
                     // promotion, drop, and king distance. The full
                     // attacker score cost more than it saved.
                     let mut score = 0;
-                    // Guide move for this sente ply first
-                    // (path length = ply, root gote is ply 1).
-                    // Ordering only; see MateSolver::guide_moves.
-                    // Subtree re-searches reset the path, so the
-                    // guide may misalign there: still sound.
-                    let guide = path.len().saturating_sub(2) / 2;
+                    // Guide move for this sente ply first.
+                    // Path includes this node: sente move k sits
+                    // at path 2k (gote root) or 2k-1 (sente
+                    // root). Ordering only; subtree re-searches
+                    // reset the path, so the guide may misalign
+                    // there: still sound.
+                    let guide = if self.root_turn == SENTE {
+                        path.len().saturating_sub(1) / 2
+                    } else {
+                        path.len().saturating_sub(2) / 2
+                    };
                     if self.guide_moves.get(guide).is_some_and(|&g| {
                         g.from() == mv.from()
                             && g.to() == mv.to()

@@ -252,3 +252,42 @@ fn packed_move() {
     assert_eq!(Move::from_usi("G*5b").unwrap(), drop);
     assert!(Move::from_usi("zz").is_none());
 }
+
+// Fixed-prefix probe: proven class yields a verified strategy,
+// illegal fixed move is None, class failure is unknown with an
+// exact refuting frontier position (never a DTM disproof).
+#[test]
+fn fixed_prefix_probe() {
+    // King 5a, rook 1b, gold in hand, gote to move: mate in 2
+    // against every reply, no fixed prefix needed.
+    let mut pos = Position::empty();
+    pos.board[sq(4, 0)] = cell(KING, GOTE, false);
+    pos.board[sq(8, 1)] = cell(ROOK, SENTE, false);
+    pos.board[sq(4, 8)] = cell(KING, SENTE, false);
+    pos.hands[SENTE as usize][(GOLD - 1) as usize] = 1;
+    pos.turn = GOTE;
+    let mut solver = MateSolver::new();
+    let probe = solver.probe_fixed_prefix(&pos, &[], &[], 2).unwrap();
+    assert_eq!(probe.outcome, SearchOutcome::Proven);
+    assert!(verify_strategy_map(&pos, 2, &probe.strategy.unwrap()));
+    // A fixed move illegal against some reply: no probe.
+    // (5i5h would be legal: the sente king steps to empty 5h,
+    // and the probe would search a 15-ply tail.)
+    let start = handicap("19").unwrap();
+    assert!(
+        solver
+            .probe_fixed_prefix(&start, &["5i5g"], &[], 18)
+            .is_none()
+    );
+    // Class failure: lone gold in hand cannot mate a central
+    // king in the 1-ply tail, so unknown with a refuting root.
+    let mut bare = Position::empty();
+    bare.board[sq(4, 4)] = cell(KING, GOTE, false);
+    bare.board[sq(4, 8)] = cell(KING, SENTE, false);
+    bare.hands[SENTE as usize][(GOLD - 1) as usize] = 1;
+    bare.turn = GOTE;
+    let probe = solver.probe_fixed_prefix(&bare, &[], &[], 2).unwrap();
+    assert_eq!(probe.outcome, SearchOutcome::Unknown);
+    assert!(probe.refuting.is_some());
+    assert!(probe.strategy.is_none());
+}

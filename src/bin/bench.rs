@@ -31,7 +31,9 @@ fn main() {
             SearchOutcome::Disproven,
             || {
                 let mut solver = MateSolver::new();
-                if let Ok(v) = std::env::var("AXIS") { solver.axis_mode = v.parse().unwrap_or(1); }
+                if let Ok(v) = std::env::var("AXIS") {
+                    solver.axis_mode = v.parse().unwrap_or(1);
+                }
                 let pos = handicap("19").unwrap();
                 let result = solver.prove_within(&pos, depth);
                 eprintln!(
@@ -75,13 +77,31 @@ fn main() {
     run("19-guided-depth18-cap10m", SearchOutcome::Unknown, || {
         let mut solver = MateSolver::new();
         solver.node_limit = 10_000_000;
-        solver.guide_moves = ["2h7h", "7g7f", "7f7e", "7e7d", "7d7c+", "7c7b", "7h7c+", "8h3c+"]
-            .iter()
-            .map(|usi| Move::from_usi(usi).unwrap())
-            .collect();
+        solver.guide_moves = [
+            "2h7h", "7g7f", "7f7e", "7e7d", "7d7c+", "7c7b", "7h7c+", "8h3c+",
+        ]
+        .iter()
+        .map(|usi| Move::from_usi(usi).unwrap())
+        .collect();
         let pos = handicap("19").unwrap();
         let result = solver.prove_within(&pos, 18);
         (result, solver.nodes, solver.table_len())
+    });
+    // Fixed-prefix class at depth 18, first five published
+    // moves fixed, exact solver tail: the class fails (a
+    // frontier root is exactly not mate in the tail), which
+    // is unknown for DTM, never a disproof. Pins solver-tail
+    // frontier probing and sente-root guide alignment.
+    run("19-fixed5-depth18", SearchOutcome::Unknown, || {
+        let mut solver = MateSolver::new();
+        let pos = handicap("19").unwrap();
+        let fixed = ["2h7h", "7g7f", "7f7e", "7e7d", "7d7c+"];
+        let guide = ["7c7b", "7h7c+", "8h3c+"];
+        let probe = solver
+            .probe_fixed_prefix(&pos, &fixed, &guide, 18)
+            .expect("fixed prefix legal");
+        assert!(probe.refuting.is_some(), "class failure is exact");
+        (probe.outcome, solver.nodes, solver.table_len())
     });
     // Mate in one: gold drop mates, from the uchifuzume fixture.
     run("mate1-gold-drop", SearchOutcome::Proven, || {
