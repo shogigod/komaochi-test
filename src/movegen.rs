@@ -146,7 +146,10 @@ pub(crate) fn legal_moves_depth_into(
         // cannot itself be a pawn drop (the checking pawn's
         // square is occupied and adjacent, so no drop captures
         // or interposes), hence no nested uchifuzume arises.
-        let pawn_drop = mv.from().is_none() && mv.kind() == PAWN && depth < 1;
+        let pawn_drop = mv.from().is_none()
+            && mv.kind() == PAWN
+            && depth < 1
+            && pawn_drop_checks(pos, mv, kings);
         if needs_check || pawn_drop {
             let next = apply(pos, mv);
             if needs_check {
@@ -175,6 +178,25 @@ pub(crate) fn legal_moves_depth_into(
             }
         }
         out.push(mv);
+    }
+}
+
+// A pawn drop checks only from the one square in front of
+// the opposing king (a drop discovers nothing), so only
+// that drop can be uchifuzume and earn the apply + reply
+// test. Every other pawn drop is legal on this axis
+// without touching the board: fu-sanbyo defender nodes
+// generate dozens of pawn drops, and each used to pay an
+// apply and a check test. Purpose-specific generation in
+// the YaneuraOu sense (legal_pawn_drop is consulted only
+// for a checking drop there too).
+pub(crate) fn pawn_drop_checks(pos: &Position, mv: Move, kings: [Option<usize>; 2]) -> bool {
+    match kings[(1 - pos.turn) as usize] {
+        Some(k) => {
+            file_of(mv.to()) == file_of(k)
+                && rank_of(mv.to()) == rank_of(k) + if pos.turn == SHITATE { 1 } else { -1 }
+        }
+        None => false,
     }
 }
 

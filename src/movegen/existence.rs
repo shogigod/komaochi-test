@@ -1,6 +1,6 @@
 //! Early-exit move existence tests.
 
-use super::{legal_moves_depth_into, pseudo_moves_into};
+use super::{legal_moves_depth_into, pawn_drop_checks, pseudo_moves_into};
 use crate::{
     KING, Move, PAWN, Position, apply, cell_kind, cell_owner, file_of, in_check_at,
     is_attacked_override, on_board, rank_of, sq,
@@ -53,7 +53,7 @@ pub(crate) fn is_legal_move(pos: &Position, mv: Move, kings: [Option<usize>; 2])
             }
             _ => false,
         };
-    let pawn_drop = mv.from().is_none() && mv.kind() == PAWN;
+    let pawn_drop = mv.from().is_none() && mv.kind() == PAWN && pawn_drop_checks(pos, mv, kings);
     if !needs_check && !pawn_drop {
         return true;
     }

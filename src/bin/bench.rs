@@ -55,6 +55,42 @@ fn run(name: &str, expected: SearchOutcome, f: impl Fn() -> (SearchOutcome, u64,
     );
 }
 
+// Ablation toggles from the environment, shared by every
+// search case so a technique adopted on one handicap is
+// re-measured on the others by the same switch: AXIS=n,
+// MATE1=0, NOSTORE1, BEST=0. THREADS is read separately
+// because it changes the entry point, not a solver field.
+fn apply_ablation(solver: &mut MateSolver) {
+    if let Ok(v) = std::env::var("AXIS") {
+        solver.axis_mode = v.parse().unwrap_or(3);
+    }
+    if std::env::var("MATE1").is_ok_and(|v| v == "0") {
+        solver.mate1_analytic = false;
+    }
+    if std::env::var("NOSTORE1").is_ok() {
+        solver.store_depth1 = false;
+    }
+    if std::env::var("BEST").is_ok_and(|v| v == "0") {
+        solver.use_best = false;
+    }
+    if std::env::var("HAND_STATS").is_ok() {
+        solver.hand_stats = true;
+    }
+}
+
+// Serial or Lazy SMP by THREADS, same case either way.
+fn prove(solver: &mut MateSolver, pos: &Position, depth: u32) -> SearchOutcome {
+    let threads: usize = std::env::var("THREADS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0);
+    if threads >= 1 {
+        solver.prove_within_smp(pos, depth, threads)
+    } else {
+        solver.prove_within(pos, depth)
+    }
+}
+
 fn main() {
     // 19-piece exact disproof at depth 9, 12, and 14.
     // THREADS>=1 runs the same case by Lazy SMP over a
@@ -65,28 +101,9 @@ fn main() {
             SearchOutcome::Disproven,
             || {
                 let mut solver = MateSolver::new();
-                if let Ok(v) = std::env::var("AXIS") {
-                    solver.axis_mode = v.parse().unwrap_or(1);
-                }
-                if std::env::var("MATE1").is_ok_and(|v| v == "0") {
-                    solver.mate1_analytic = false;
-                }
-                if std::env::var("NOSTORE1").is_ok() {
-                    solver.store_depth1 = false;
-                }
-                if std::env::var("HAND_STATS").is_ok() {
-                    solver.hand_stats = true;
-                }
+                apply_ablation(&mut solver);
                 let pos = handicap("19").unwrap();
-                let threads: usize = std::env::var("THREADS")
-                    .ok()
-                    .and_then(|v| v.parse().ok())
-                    .unwrap_or(0);
-                let result = if threads >= 1 {
-                    solver.prove_within_smp(&pos, depth, threads)
-                } else {
-                    solver.prove_within(&pos, depth)
-                };
+                let result = prove(&mut solver, &pos, depth);
                 eprintln!(
                     "stats depth{depth} rep_prunes={} dirty_dropped_ge4={} uwate_hand_nodes={} hand_variant_nodes={} hand_stats_nodes={} mate1={:?} smp_thread_nodes={:?}",
                     solver.rep_prunes,
@@ -110,8 +127,9 @@ fn main() {
             SearchOutcome::Disproven,
             || {
                 let mut solver = MateSolver::new();
+                apply_ablation(&mut solver);
                 let pos = handicap(name).unwrap();
-                let result = solver.prove_within(&pos, 12);
+                let result = prove(&mut solver, &pos, 12);
                 (result, solver.nodes, solver.table_len())
             },
         );
@@ -129,9 +147,10 @@ fn main() {
     // which is unknown, never a disproof.
     run("19-cand8-depth16", SearchOutcome::Unknown, || {
         let mut solver = MateSolver::new();
+        apply_ablation(&mut solver);
         solver.candidate_limit = 8;
         let pos = handicap("19").unwrap();
-        let result = solver.prove_within(&pos, 16);
+        let result = prove(&mut solver, &pos, 16);
         (result, solver.nodes, solver.table_len())
     });
     // Restricted strategy depth 16: known failure (unknown).
@@ -187,6 +206,7 @@ fn main() {
     ] {
         run(name, SearchOutcome::Unknown, || {
             let mut solver = MateSolver::new();
+            apply_ablation(&mut solver);
             solver.node_limit = 2_000_000;
             solver.candidate_limit = 2;
             solver.guide_admit = !guide_only;
@@ -198,7 +218,7 @@ fn main() {
             .map(|usi| Move::from_usi(usi).unwrap())
             .collect();
             let pos = handicap("10").unwrap();
-            let result = solver.prove_within(&pos, 28);
+            let result = prove(&mut solver, &pos, 28);
             (result, solver.nodes, solver.table_len())
         });
     }
