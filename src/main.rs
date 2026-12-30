@@ -88,6 +88,13 @@ fn main() {
         if let Ok(cand) = std::env::var("CAND") {
             solver.candidate_limit = cand.parse().unwrap_or(0);
         }
+        if let Ok(path) = std::env::var("CHECKPOINT") {
+            solver.checkpoint_path = Some(path.into());
+            solver.checkpoint_interval = std::env::var("CHECKPOINT_NODES")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(50_000_000);
+        }
         if let Ok(nodes) = std::env::var("NODES") {
             solver.node_limit = nodes.parse().unwrap_or(0);
         }

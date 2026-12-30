@@ -557,6 +557,13 @@ pub struct MateSolver {
     // legal moves and pseudo-legal scratch), plus scored moves.
     move_pool: Vec<Vec<Move>>,
     scored_pool: Vec<Vec<(i32, Move)>>,
+    // Checkpoint file for the transposition table bounds.
+    // Long searches save periodically and resume from the
+    // saved bounds; bounds are exact, so resume is sound.
+    pub checkpoint_path: Option<std::path::PathBuf>,
+    // Nodes between checkpoint saves (0 = only on demand).
+    pub checkpoint_interval: u64,
+    last_checkpoint_nodes: u64,
 }
 
 // Fast non-cryptographic hasher for position keys.
@@ -660,6 +667,9 @@ impl MateSolver {
             rep_prunes: 0,
             move_pool: Vec::new(),
             scored_pool: Vec::new(),
+            checkpoint_path: None,
+            checkpoint_interval: 0,
+            last_checkpoint_nodes: 0,
         }
     }
 
@@ -681,6 +691,12 @@ impl MateSolver {
             return false;
         }
         self.nodes += 1;
+        if self.checkpoint_interval > 0
+            && self.nodes - self.last_checkpoint_nodes >= self.checkpoint_interval
+        {
+            self.last_checkpoint_nodes = self.nodes;
+            let _ = self.save_checkpoint();
+        }
         let key = mirror_canonical(pos);
         // A repeated position can be cut from any mating line, so
         // it cannot help mate within the remaining depth.
@@ -843,13 +859,83 @@ impl MateSolver {
         }
     }
 
+    // Save table bounds atomically: write temp, then rename.
+    pub fn save_checkpoint(&self) -> std::io::Result<()> {
+        let Some(path) = &self.checkpoint_path else {
+            return Ok(());
+        };
+        let mut buf = Vec::with_capacity(self.table.len() * 104 + 16);
+        buf.extend_from_slice(b"KOMAOCHI1");
+        buf.extend_from_slice(&(self.table.len() as u64).to_le_bytes());
+        for (pos, &(proven, disproven)) in &self.table {
+            buf.extend_from_slice(&pos.board);
+            for owner in 0..2 {
+                buf.extend_from_slice(&pos.hands[owner]);
+            }
+            buf.push(pos.turn);
+            buf.extend_from_slice(&proven.map_or(-1i32, |d| d as i32).to_le_bytes());
+            buf.extend_from_slice(&disproven.map_or(-1i32, |d| d as i32).to_le_bytes());
+        }
+        let tmp = path.with_extension("tmp");
+        std::fs::write(&tmp, buf)?;
+        std::fs::rename(&tmp, path)
+    }
+
+    // Load saved bounds, merging with any existing table.
+    // Returns entries loaded; a missing file loads zero.
+    pub fn load_checkpoint(&mut self) -> std::io::Result<usize> {
+        let Some(path) = self.checkpoint_path.clone() else {
+            return Ok(0);
+        };
+        let buf = match std::fs::read(&path) {
+            Ok(buf) => buf,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+            Err(e) => return Err(e),
+        };
+        if buf.len() < 17 || &buf[..9] != b"KOMAOCHI1" {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "bad checkpoint magic",
+            ));
+        }
+        let count = u64::from_le_bytes(buf[9..17].try_into().unwrap()) as usize;
+        let entry = 81 + 14 + 1 + 4 + 4;
+        if buf.len() != 17 + count * entry {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "bad checkpoint length",
+            ));
+        }
+        for i in 0..count {
+            let at = 17 + i * entry;
+            let mut pos = Position::empty();
+            pos.board.copy_from_slice(&buf[at..at + 81]);
+            pos.hands[0].copy_from_slice(&buf[at + 81..at + 88]);
+            pos.hands[1].copy_from_slice(&buf[at + 88..at + 95]);
+            pos.turn = buf[at + 95];
+            let proven = i32::from_le_bytes(buf[at + 96..at + 100].try_into().unwrap());
+            let disproven = i32::from_le_bytes(buf[at + 100..at + 104].try_into().unwrap());
+            let slot = self.table.entry(pos).or_insert((None, None));
+            if proven >= 0 {
+                slot.0 = Some(slot.0.map_or(proven as u32, |d| d.min(proven as u32)));
+            }
+            if disproven >= 0 {
+                slot.1 = Some(slot.1.map_or(disproven as u32, |d| d.max(disproven as u32)));
+            }
+        }
+        Ok(count)
+    }
+
     // Mate within exactly this depth bound, no iterative
     // deepening. Candidate-limited proofs are upper bounds and
     // must be sought directly at the target depth: deepening
     // through smaller depths first wastes the whole budget on
     // failures that prove nothing.
     pub fn prove_within(&mut self, pos: &Position, depth: u32) -> bool {
-        self.mate_within_root(pos, depth)
+        let _ = self.load_checkpoint();
+        let result = self.mate_within_root(pos, depth);
+        let _ = self.save_checkpoint();
+        result
     }
 
     // Exact DTM in plies, searching up to `max_depth`. Mate lands

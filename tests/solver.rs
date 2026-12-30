@@ -111,3 +111,29 @@ fn file_is(s: usize, file: usize) -> bool {
 fn rank_is(s: usize, rank: usize) -> bool {
     s / 9 == rank
 }
+
+#[test]
+fn checkpoint_resume() {
+    // Bounds saved by one solver resume in another: a mate
+    // proven before the checkpoint is known after loading,
+    // with no re-search of the proven subtree.
+    let dir = std::env::temp_dir().join(format!("komaochi-ckpt-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("table.ckpt");
+    let _ = std::fs::remove_file(&path);
+    let pos = handicap("19").unwrap();
+    let mut first = MateSolver::new();
+    first.checkpoint_path = Some(path.clone());
+    first.checkpoint_interval = 1_000;
+    assert!(!first.prove_within(&pos, 6));
+    assert!(path.exists());
+    let mut second = MateSolver::new();
+    second.checkpoint_path = Some(path.clone());
+    let loaded = second.load_checkpoint().unwrap();
+    assert!(loaded > 0);
+    assert_eq!(second.table_len(), loaded);
+    // Resumed solver agrees and needs far fewer nodes.
+    assert!(!second.prove_within(&pos, 6));
+    assert!(second.nodes < first.nodes / 2);
+    std::fs::remove_dir_all(&dir).unwrap();
+}
