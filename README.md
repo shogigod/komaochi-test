@@ -38,3 +38,16 @@ cargo test --release
 | 19-piece | >14 (exact search); shortest rollout mate line 18 plies (not a proof) | 1,828,256,838 up to depth 14 | 1721 s |
 | 10-piece | unsolved | | |
 | fu-sanbyo | unsolved | | |
+## Strong versus weak solving
+
+The project goal is strong solving. Weak solving is only a
+fallback where strong solving is certainly impossible, never a
+redefinition of the goal. For the 19-piece handicap the material
+signature alone has 81!/(60!*2!^4*9!) ~ 10^32.1 board
+arrangements (a lower-bound estimate ignoring hands, promotion,
+and legality), so retrograde over the whole signature is
+certainly impossible. There the fallback is the exact DTM of
+the initial position plus a complete strategy proof. Partial
+signatures (king plus a few attacking pieces) are still aimed
+at strong solving via retrograde tablebases, which also guide
+strategy search.

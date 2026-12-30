@@ -765,7 +765,7 @@ impl MateSolver {
                 children.push((attacker_score(pos, mv, &next, king), mv));
             }
             children.sort_unstable_by_key(|c| -c.0);
-            children.truncate((self.candidate_limit * 16).max(64));
+            children.truncate((self.candidate_limit * 3).max(24));
             for entry in children.iter_mut() {
                 let mv = entry.1;
                 let next = apply(pos, mv);
