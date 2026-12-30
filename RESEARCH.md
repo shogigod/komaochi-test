@@ -55,8 +55,8 @@ defence passes. The CLI reports the entry count and
 verification result with every proof; the bench case
 `strategy-extract-verify` pins the branching fixture
 (2 king replies, gold-drop mate against each, 18 nodes).
-Upper bound proved (2026-12-30): DTM <= 20 by the 公開された20手手順
-fixed-move strategy (shitate 2h7h 7g7f 7f7e 7e7d 7d7c+ 7c7b
+Upper bound proved (2026-12-30): DTM <= 20 by the published
+20-ply fixed-move strategy (shitate 2h7h 7g7f 7f7e 7e7d 7d7c+ 7c7b
 7h7c+ 8h3c+ on even plies 2..16, exhaustive mate search for
 plies 18..20 against every uwate reply). Certificate:
 `docs/strategy-20.json` (241 strategy entries), generated
@@ -64,15 +64,14 @@ by `src/bin/strategy20.rs`, verified PASS by the independent
 `tools/verify_strategy.py` (own SFEN parser and move generation,
 482 nodes, 21 checkmate terminals, 0 stalemate terminals:
 a pure checkmate certificate, independent of the
-stalemate rule). Rule convention throughout: 合法手が無くなった側の負け
-(the side with no legal move loses; stalemate_is_win in
+stalemate rule). Rule convention throughout: the side with no legal
+move loses (stalemate_is_win in
 the certificate JSON), the standard shogi-AI convention. Combined with DTM > 18:
 DTM = 20 exactly. The 19-piece handicap is weakly solved
 with exact DTM.
 
-UWATEが先に指すのが標準ルール (uwate moves first in handicap
-shogi, the standard rule); code and docs use UWATE/SHITATE
-throughout.
+Uwate moves first in handicap shogi (the standard
+rule); code and docs use UWATE/SHITATE throughout.
 
 ## Methods surveyed
 

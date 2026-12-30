@@ -1,6 +1,6 @@
 //! Position hashing and mirror canonical keys.
 
-use crate::{Move, Position, UWATE, cell, cell_kind, cell_promoted, file_of};
+use crate::{Move, Position, UWATE, cell, cell_kind, cell_promoted, file_of, sq};
 
 // Incremental Zobrist hash pair: two independent 64-bit hashes
 // for the position and two for its left-right mirror, so the
@@ -185,4 +185,21 @@ pub fn board_hash(pos: &Position) -> (u64, u64) {
         }
     }
     normal.min(mirror)
+}
+
+// Mirror-canonical position: left-right flip, smaller board wins.
+// The handicap positions are mirror-symmetric, so this halves the
+// search space without changing DTM.
+pub fn mirror_canonical(pos: &Position) -> Position {
+    let mut flipped = *pos;
+    for rank in 0..9 {
+        for file in 0..9 {
+            flipped.board[sq(8 - file, rank)] = pos.board[sq(file, rank)];
+        }
+    }
+    if flipped.board < pos.board {
+        flipped
+    } else {
+        *pos
+    }
 }

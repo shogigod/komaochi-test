@@ -1,35 +1,9 @@
-//! Search outcomes, bound checkpoints, DTM verification.
+//! Bound checkpoints and DTM solving entry points.
 
 use crate::{
-    Bounds, MateSolver, Move, Position, SHITATE, UWATE, allows_defender_capture, apply,
-    legal_moves, sq,
+    Bounds, MateSolver, Move, Position, SHITATE, SearchOutcome, UWATE, allows_defender_capture,
+    apply, legal_moves,
 };
-
-// Outcome of a bounded mate search. Only an unrestricted,
-// unaborted failure is a disproof; a candidate-limited or
-// attacker-restricted failure, and any aborted search, is
-// unknown. A restricted success is still a complete strategy
-// proof (upper bound), because the defender kept every move.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SearchOutcome {
-    Proven,
-    Disproven,
-    Unknown,
-}
-impl SearchOutcome {
-    pub fn is_proven(self) -> bool {
-        self == SearchOutcome::Proven
-    }
-}
-impl std::fmt::Display for SearchOutcome {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            SearchOutcome::Proven => "proven",
-            SearchOutcome::Disproven => "disproven",
-            SearchOutcome::Unknown => "unknown",
-        })
-    }
-}
 
 impl MateSolver {
     // Save table bounds atomically: write temp, then rename.
@@ -282,24 +256,3 @@ pub fn verify_dtm(pos: &Position, dtm: u32) -> bool {
     let mut solver = MateSolver::new();
     solver.solve(pos, dtm) == Some(dtm)
 }
-
-// Mirror-canonical position: left-right flip, smaller board wins.
-// The handicap positions are mirror-symmetric, so this halves the
-// search space without changing DTM.
-pub fn mirror_canonical(pos: &Position) -> Position {
-    let mut flipped = *pos;
-    for rank in 0..9 {
-        for file in 0..9 {
-            flipped.board[sq(8 - file, rank)] = pos.board[sq(file, rank)];
-        }
-    }
-    if flipped.board < pos.board {
-        flipped
-    } else {
-        *pos
-    }
-}
-
-// Proof-number search for mate existence (df-pn), after the 3x3
-// solver's lesson: forward search only where retrograde cannot go,
-// with exact DTM recovered afterwards by bounded search.

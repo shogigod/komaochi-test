@@ -38,7 +38,7 @@ pub(crate) use attacks::{
 };
 pub(crate) use bestmove::{decode_best, encode_best};
 pub(crate) use candidates::attacker_relevant;
-pub use checkpoint::{SearchOutcome, mirror_canonical, verify_dtm};
+pub use checkpoint::verify_dtm;
 pub use engine::Engine;
 pub use eval::evaluate;
 pub(crate) use eval::{
@@ -58,9 +58,10 @@ pub(crate) use position::{file_of, on_board, rank_of};
 pub use probe::FixedPrefixProbe;
 pub use proof::ProofSearch;
 pub use rollout::{ParallelConfig, mate_within_parallel, rollout};
-pub use solver::MateSolver;
+pub use solver::{MateSolver, SearchOutcome};
 pub use strategy::{Strategy, verify_strategy, verify_strategy_map};
 pub(crate) use tt::{BoundTable, Bounds, DEFAULT_TABLE_CAPACITY, class_usable};
 pub use zobrist::{
-    FastBuildHasher, FastHasher, PosHash, board_hash, canonical_key, hash_after, position_hash,
+    FastBuildHasher, FastHasher, PosHash, board_hash, canonical_key, hash_after, mirror_canonical,
+    position_hash,
 };
