@@ -4,14 +4,14 @@
 
 Standard handicap positions only, easiest first: 19-piece handicap
 (uwate king alone), 10-piece handicap (uwate king and nine pawns),
-fu-sanbyo (19-piece plus three pawns in hand). UWATEが先に指すのが標準ルール
-(uwate moves first, the standard handicap rule).
+fu-sanbyo (19-piece plus three pawns in hand). Uwate moves
+first, the standard handicap rule.
 Solving means a proof that shitate mates, with exact distance to
 mate in plies against optimal defence. This is not tsume-shogi:
 the search covers all legal moves, and the shortest forced mate
 may include non-checking preparatory moves. Rule convention:
-合法手が無くなった側の負け (the side with no legal move loses,
-stalemate included), the standard shogi-AI convention; the
+the side with no legal move loses (stalemate included),
+the standard shogi-AI convention; the
 20-ply certificate is pure checkmate and does not depend on it.
 
 The transposition table is fixed-length buckets (four
@@ -60,7 +60,7 @@ cargo test --release
 
 | handicap | DTM (plies) | nodes | time |
 |---|---:|---:|---:|
-| 19-piece | 16 <= DTM <= 20; >14 exact search, <=20 by 公開された20手手順 strategy certificate (`docs/strategy-20.json`, independently verified by `tools/verify_strategy.py`) | 1,828,256,838 up to depth 14 | 1721 s |
+| 19-piece | 16 <= DTM <= 20; >14 exact search, <=20 by the published 20-ply strategy certificate (`docs/strategy-20.json`, independently verified by `tools/verify_strategy.py`) | 113,026,884 for the depth-14 exact disproof | 54.383 s |
 | 10-piece | unsolved | | |
 | fu-sanbyo | unsolved | | |
 ## Strong versus weak solving
