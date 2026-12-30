@@ -6,7 +6,7 @@ function initial() {
   const b = Array(81).fill(null);
   const back = ["L","N","S","G","K","G","S","N","L"];
   back.forEach((k,i)=>{ b[72+i]={k,g:false}; });
-  b[64+1]={k:"B",g:false}; b[64+7]={k:"R",g:false};
+  b[63+1]={k:"B",g:false}; b[63+7]={k:"R",g:false};
   for (let i=0;i<9;i++) b[54+i]={k:"P",g:false};
   b[4]={k:"K",g:true};
   return {board:b, hands:[{},{}]};
