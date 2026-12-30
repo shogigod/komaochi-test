@@ -9,7 +9,7 @@
 //! 3x3 solver: exact DTM, fixed-point verification of the proof,
 //! and a results log recording counts, DTM, and wall-clock.
 
-// Piece kinds, base form.
+#![forbid(unsafe_code)]
 
 mod attacks;
 mod bestmove;

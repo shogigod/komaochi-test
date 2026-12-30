@@ -1,4 +1,3 @@
-use crate::*;
 // Fixed-length bucket transposition table, after YaneuraOu:
 // four entries per bucket, depth-preferred replacement, never
 // a whole-table clear. Eviction loses a bound, never
