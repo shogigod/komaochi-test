@@ -241,8 +241,8 @@ interrupted by a service restart; its checkpoint
 ~/workspace/tmp/komaochi/ and the run resumes from it.
 Ranking cost (~20k nodes/s) is now the candidate-search
 bottleneck, not node count: stage two evaluates every
-defender reply for a 24-move pool. No upper bound is
-proved yet.
+defender reply for a 24-move pool. (Upper bound since
+proved by the fixed-move strategy: DTM <= 20, above.)
 
 Depth 16 in the nocap class was attempted checkpointed
 with a 3B node cap and stopped by judgement: a runtime
@@ -268,5 +268,6 @@ changing any score: evaluation splits into a material base
 reused across king replies (exact capture delta) plus a
 king-confinement part whose close-range scan is the
 radius-4 diamond; cand8 depth 16 nodes identical,
-26.334 s to 23.713 s median of 3 same session. No upper
-bound is proved yet.
+26.334 s to 23.713 s median of 3 same session. The upper
+bound DTM <= 20 stands by the fixed-move strategy above;
+remaining is exact DTM in {16, 18, 20}.
