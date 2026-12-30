@@ -85,6 +85,9 @@ fn main() {
         }
         let start = Instant::now();
         let mut solver = MateSolver::new();
+        if let Ok(cand) = std::env::var("CAND") {
+            solver.candidate_limit = cand.parse().unwrap_or(0);
+        }
         let dtm = solver.solve(&pos, max_depth);
         let elapsed = start.elapsed().as_secs_f64();
         match dtm {

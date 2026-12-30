@@ -539,6 +539,10 @@ fn legal_moves_depth_into(
 // is the exact DTM. A transposition table records proven bounds.
 pub struct MateSolver {
     pub nodes: u64,
+    // Candidate limit for sente moves (0 = all). A proof under a
+    // limit is a valid mate strategy (upper bound); a failure
+    // proves nothing. Never mix with exact disproofs.
+    pub candidate_limit: usize,
     // Proven depth (mate within) and disproven depth (no mate
     // within), kept as separate bounds per position.
     table: std::collections::HashMap<Position, (Option<u32>, Option<u32>), FastBuildHasher>,
@@ -645,6 +649,7 @@ impl MateSolver {
     pub fn new() -> MateSolver {
         MateSolver {
             nodes: 0,
+            candidate_limit: 0,
             table: std::collections::HashMap::default(),
             rep_prunes: 0,
             move_pool: Vec::new(),
@@ -720,13 +725,21 @@ impl MateSolver {
         for &mv in &moves {
             let score = if pos.turn == SENTE {
                 let next = apply(pos, mv);
-                attacker_score(pos, mv, &next, king)
+                let base = attacker_score(pos, mv, &next, king);
+                if self.candidate_limit > 0 {
+                    base * 4 + evaluate(&next)
+                } else {
+                    base
+                }
             } else {
                 defender_score(pos, mv, &sente_squares[..n_sente], king)
             };
             children.push((score, mv));
         }
         children.sort_by_key(|c| -c.0);
+        if pos.turn == SENTE && self.candidate_limit > 0 {
+            children.truncate(self.candidate_limit);
+        }
         let mut result = pos.turn == GOTE;
         for i in 0..children.len() {
             let next = apply(pos, children[i].1);
