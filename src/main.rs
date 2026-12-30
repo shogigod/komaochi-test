@@ -1,7 +1,8 @@
 //! CLI: solve one standard handicap, or all of them in order.
 
 use komaochi_test::{
-    Engine, MateSolver, ProofSearch, handicap, mate_within_parallel, rollout, verify_dtm,
+    Engine, MateSolver, ProofSearch, apply, handicap, legal_moves, mate_within_parallel, rollout,
+    verify_dtm,
 };
 use std::time::Instant;
 
@@ -13,10 +14,18 @@ fn main() {
     };
     let max_depth: u32 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(31);
     for name in names {
-        let Some(pos) = handicap(name) else {
+        let Some(mut pos) = handicap(name) else {
             eprintln!("unknown handicap: {name}");
             std::process::exit(2);
         };
+        if let Ok(root) = std::env::var("ROOT_MOVE") {
+            // Split search by the defender's first move.
+            let mv = legal_moves(&pos)
+                .into_iter()
+                .find(|m| m.to_usi() == root)
+                .expect("ROOT_MOVE must be legal");
+            pos = apply(&pos, mv);
+        }
         if std::env::var("ROLLOUT").is_ok() {
             let seeds: u64 = std::env::var("SEEDS")
                 .ok()
