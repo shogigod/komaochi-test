@@ -56,6 +56,44 @@ pub(crate) fn attacker_relevant(pos: &Position, mv: Move, king: Option<usize>) -
 // bound, a failure inside it proves nothing outside it.
 pub fn allows_defender_capture(next: &Position) -> bool {
     debug_assert_eq!(next.turn, GOTE);
+    // Fast path, allocation-free: defender is a bare king.
+    // A capture exists iff a sente piece sits next to the king
+    // on a square sente does not defend (king may not move
+    // into check). Drops never capture, and the defender hand
+    // is empty inside the class, so no other capture exists.
+    let mut king = None;
+    let mut bare = true;
+    for (sq_idx, &c) in next.board.iter().enumerate() {
+        if c != 0 && cell_owner(c) == GOTE {
+            if cell_kind(c) == KING {
+                king = Some(sq_idx);
+            } else {
+                bare = false;
+                break;
+            }
+        }
+    }
+    if bare {
+        let Some(k) = king else { return false };
+        let (kf, kr) = (file_of(k), rank_of(k));
+        for df in -1..=1 {
+            for dr in -1..=1 {
+                if df == 0 && dr == 0 {
+                    continue;
+                }
+                let (f, r) = (kf + df, kr + dr);
+                if !on_board(f, r) {
+                    continue;
+                }
+                let target = sq(f, r);
+                let c = next.board[target];
+                if c != 0 && cell_owner(c) == SENTE && !is_attacked(next, target, SENTE) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
     legal_moves(next).iter().any(|mv| next.board[mv.to()] != 0)
 }
 

@@ -158,5 +158,17 @@ read by exact search. Measured: nocap depth 10 unknown,
 2,259,407 nodes, 5.442 s median of 3 (predecessor without
 class bounds: 21.0M nodes, table 0); nocap depth 12
 unknown, 22,871,838 nodes, 56.737 s, table 1,122,052.
-No upper bound is proved yet; depth 14 in this class is
-the next measured step, with checkpointing.
+The capture filter was then made allocation-free for a bare
+king (8-neighbour scan, no legal_moves Vec per sente move):
+depth 10 identical nodes, 5.442 s to 1.439 s median.
+Depth 14 unknown: first run died at ~540 s when its
+checkpoint filled the 512M /tmp tmpfs (exit 101); resumed
+from the KOMAOCHI4 checkpoint on disk it finished unknown,
+47,437,598 resumed nodes, 42.340 s, table 9,075,594.
+Checkpoints must live on disk, never tmpfs. Explosion is
+~10.1x per two plies, so depth 16 is ~2.3B nodes: run it
+checkpointed with a node cap, and in parallel pursue the
+main line: a strong AB engine (YaneuraOu, used not copied)
+proposes the candidate sente tree, the independent verifier
+proves it against every legal defender reply. No upper
+bound is proved yet.
