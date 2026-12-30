@@ -50,7 +50,7 @@ pub use checkpoint::verify_dtm;
 pub use checkpoint_env::{
     CheckpointEnv, MAX_CHECKPOINT_INTERVAL, parse_checkpoint_env, require_checkpoint_or_exit,
 };
-pub use cooperative::{CoopEnumeration, enumerate_sideways_guide};
+pub use cooperative::{CoopEnumeration, enumerate_sideways_guide, enumerate_sideways_guide_finish};
 pub use engine::Engine;
 pub use eval::evaluate;
 pub(crate) use eval::{

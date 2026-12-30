@@ -86,3 +86,28 @@ fn sideways_guide_enumeration_target_6() {
     assert_eq!(e.stalemate_paths, 0);
     assert_eq!(e.total_paths(), 8_760_659);
 }
+
+// Finishing template TcTb after the promotion: the 3-file
+// guide, which mates in zero branches at 33R+ alone, mates
+// in 120,524 paths once 3c3b follows; distributions sum to
+// the totals and every terminal path is accounted for.
+#[test]
+fn sideways_guide_finish_target_3_step_to_b() {
+    let e = komaochi_test::enumerate_sideways_guide_finish(3, &["TcTb"]);
+    eprintln!("sideways target 3 finish TcTb: {e:?}");
+    assert_eq!(e.mate_by_ply.values().sum::<u128>(), e.mate_paths);
+    assert_eq!(e.mate_by_first.values().sum::<u128>(), e.mate_paths);
+    assert_eq!(e.total_by_first.values().sum::<u128>(), e.total_paths());
+    assert!(e.mate_by_ply.keys().all(|&ply| ply <= 32));
+    assert_eq!(e.mate_paths, 120_524);
+    assert_eq!(e.mate_by_ply.get(&14), Some(&117_348));
+    assert_eq!(e.mate_by_ply.get(&16), Some(&3_176));
+    assert_eq!(e.mate_by_first.get("5a4a"), Some(&34_135));
+    assert_eq!(e.mate_by_first.get("5a4b"), Some(&34_159));
+    assert_eq!(e.mate_by_first.len(), 14);
+    assert_eq!(e.undefined_paths, 56_414_986);
+    assert_eq!(e.illegal_paths, 3_289_823);
+    assert_eq!(e.capture_unavailable_paths, 16);
+    assert_eq!(e.stalemate_paths, 0);
+    assert_eq!(e.total_paths(), 59_825_349);
+}

@@ -6,10 +6,13 @@
 //! rank 6 to a chosen file and promotes on rank 3 of that
 //! file (for example 56R, 53R+). That sideways pattern is a
 //! solver-side generalisation of representative cooperative
-//! lines, not a claim about an exact procedure. After the
-//! promotion the guide is undefined: a branch that has not
-//! mated by then stops and is counted as undefined, never
-//! extended by invented moves. Identical positions at the
+//! lines, not a claim about an exact procedure. Optional
+//! finishing templates (USI with `T` for the target file,
+//! for example `TcTb`) extend the guide past the promotion
+//! by fixed moves only. After the last guide move the guide
+//! is undefined: a branch that has not mated by then stops
+//! and is counted as undefined, never extended by invented
+//! moves. Identical positions at the
 //! same stage with the same first move are merged and their
 //! path counts added, so the enumeration is complete over
 //! paths while expanding each distinct state once. Counts
@@ -58,18 +61,23 @@ impl CoopEnumeration {
 }
 
 // Guide decision at any stage, including the sideways rook
-// stages 5 (7fTf) and 6 (TfTc+) and undefined stage 7.
+// stages 5 (7fTf) and 6 (TfTc+), finishing templates from
+// stage 7, and undefined past the last template.
 fn guide_decision(
     pos: &Position,
     stage: usize,
     reached_rank6: bool,
     target_file: u8,
+    finish: &[&str],
 ) -> GuideDecision {
     let usi = match stage {
         0..=4 => return quoted_guide_move(pos, stage, reached_rank6),
         5 => format!("7f{target_file}f"),
         6 => format!("{target_file}f{target_file}c+"),
-        _ => return GuideDecision::Undefined,
+        _ => match finish.get(stage - 7) {
+            Some(template) => template.replace('T', &target_file.to_string()),
+            None => return GuideDecision::Undefined,
+        },
     };
     match legal_moves(pos).into_iter().find(|mv| mv.to_usi() == usi) {
         Some(mv) => GuideDecision::Play(mv),
@@ -86,7 +94,14 @@ type State = (Position, u8, bool, String);
 // end of the guide, all within 32 plies by construction
 // (the guide has at most seven shitate moves).
 pub fn enumerate_sideways_guide(target_file: u8) -> CoopEnumeration {
+    enumerate_sideways_guide_finish(target_file, &[])
+}
+
+// Same enumeration with fixed finishing templates after the
+// promotion (`T` = target file), still within 32 plies.
+pub fn enumerate_sideways_guide_finish(target_file: u8, finish: &[&str]) -> CoopEnumeration {
     assert!((1..=9).contains(&target_file) && target_file != 7);
+    assert!(finish.len() <= 9, "guide must end within 32 plies");
     let mut out = CoopEnumeration {
         target_file,
         ..CoopEnumeration::default()
@@ -130,6 +145,7 @@ pub fn enumerate_sideways_guide(target_file: u8) -> CoopEnumeration {
                     paths,
                     ply + 1,
                     target_file,
+                    finish,
                     &mut out,
                     &mut next,
                 );
@@ -152,11 +168,12 @@ fn play_guide(
     paths: u128,
     ply: usize,
     target_file: u8,
+    finish: &[&str],
     out: &mut CoopEnumeration,
     next: &mut HashMap<State, u128>,
 ) {
     loop {
-        match guide_decision(pos, stage, reached, target_file) {
+        match guide_decision(pos, stage, reached, target_file, finish) {
             GuideDecision::SkipCapture => stage += 1,
             GuideDecision::Play(mv) => {
                 let after = apply(pos, mv);
@@ -170,7 +187,7 @@ fn play_guide(
                         out.stalemate_paths += paths;
                     }
                     *out.total_by_first.entry(first).or_default() += paths;
-                } else if stage + 1 >= 7 {
+                } else if stage + 1 >= 7 + finish.len() {
                     // Guide exhausted without mate: undefined.
                     out.undefined_paths += paths;
                     *out.total_by_first.entry(first).or_default() += paths;

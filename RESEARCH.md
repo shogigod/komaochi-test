@@ -518,3 +518,38 @@ finishing guide after promotion is still missing, and
 the undefined mass (about two thirds of paths) is where
 it must act. Illegal paths are mostly the promotion or
 sideways move blocked or the guide pawn/rook captured.
+
+## Cooperative enumeration, finishing templates (2026-12-31)
+
+`enumerate_sideways_guide_finish` extends the sideways
+guide past the promotion by fixed finishing templates
+(USI with `T` for the target file); after the last
+template the guide is again undefined. Complete path
+enumeration against every uwate reply, as before.
+Probed targets 3, 5, 6 with `TcTb`, `TcTb,TbTa`, and
+`Tc5c,5c5b` (target 1 `TcTb`/`TcTb,TbTa`/`TcTb,Tb5b`/
+`Tc5c,5c5b`/`Tc5c` all mate in zero paths):
+
+| Target | Finish | Mate paths | Mate plies | Undefined | Illegal | Total paths |
+| ---: | --- | ---: | --- | ---: | ---: | ---: |
+| 3 | TcTb | 120,524 | 14: 117,348; 16: 3,176 | 56,414,986 | 3,289,823 | 59,825,349 |
+| 3 | TcTb,TbTa | 120,524 | 14: 117,348; 16: 3,176 | 351,068,156 | 12,089,866 | 363,278,562 |
+| 3 | Tc5c,5c5b | 0 | | 148,757,596 | 44,875,876 | 193,633,488 |
+| 5 | TcTb | 0 | | 36,199,803 | 5,281,087 | 41,480,906 |
+| 5 | TcTb,TbTa | 3,736 | 16: 1,212; 18: 2,524 | 150,269,257 | 21,332,146 | 171,605,155 |
+| 6 | TcTb | 14 | 12: 14 | 44,527,704 | 4,862,161 | 49,389,895 |
+| 6 | TcTb,TbTa | 14 | 12: 14 | 213,061,911 | 19,585,847 | 232,647,788 |
+
+Capture-unavailable is 16 and stalemate 0 in every row.
+The 3-file guide is transformed by one finishing step:
+33R+ alone mates in zero branches, 3c3b after it mates in
+120,524 paths (0.20% of paths), first-move distribution
+led by 5a4b: 34,159 and 5a4a: 34,135, with all 14 uwate
+first moves represented. Adding 3b3a adds no mate path.
+The 5-file guide needs both steps (53R+, 5c5b, 5b5a) for
+its 3,736 mates; the 6-file mates remain the 14 promotion
+mates, so its finishing steps add nothing. Undefined is
+still about 94% of paths even in the best row, so a
+conditional finishing guide (king-file dependent) is the
+next lever, not another fixed step. Exact counts for the
+3-file `TcTb` row are pinned in `tests/cooperative.rs`.
