@@ -8,26 +8,41 @@ const BUCKET_SIZE: usize = 4;
 const INITIAL_BUCKETS: usize = 1 << 12;
 pub(crate) const DEFAULT_TABLE_CAPACITY: usize = 20_000_000;
 
-// One bound entry; -1 means no bound on that side.
+// (proven, disproven, limited class bound) for one key.
+pub(crate) type Bounds = (Option<u32>, Option<u32>, Option<(u32, u8)>);
+
+// One bound entry; -1 means no bound on that side. The
+// limited bound is class-relative: no proof within
+// `limited` plies using only sente moves of strategy class
+// `limited_class` (bitmask, see MateSolver::strategy_class).
+// It is not a disproof and exact search must never read it.
 #[derive(Clone, Copy)]
 struct Entry {
     key: (u64, u64),
     proven: i32,
     disproven: i32,
+    limited: i32,
+    limited_class: u8,
     occupied: bool,
 }
 const EMPTY: Entry = Entry {
     key: (0, 0),
     proven: -1,
     disproven: -1,
+    limited: -1,
+    limited_class: 0,
     occupied: false,
 };
 
 // Replacement strength: a large disproven depth and a small
 // proven depth are the expensive bounds to recompute.
-fn strength(proven: i32, disproven: i32) -> i32 {
-    let proven_strength = if proven >= 0 { (48 - proven).max(1) } else { 0 };
-    proven_strength.max(disproven)
+fn strength(entry: &Entry) -> i32 {
+    let proven_strength = if entry.proven >= 0 {
+        (48 - entry.proven).max(1)
+    } else {
+        0
+    };
+    proven_strength.max(entry.disproven).max(entry.limited)
 }
 
 pub(crate) struct BoundTable {
@@ -82,7 +97,8 @@ impl BoundTable {
     }
 
     // Bounds for a key, if present.
-    pub(crate) fn get(&self, key: (u64, u64)) -> Option<(Option<u32>, Option<u32>)> {
+    // (proven, disproven, limited class bound) for a key.
+    pub(crate) fn get(&self, key: (u64, u64)) -> Option<Bounds> {
         let bucket = &self.buckets[self.bucket_index(key)];
         bucket
             .iter()
@@ -91,6 +107,7 @@ impl BoundTable {
                 (
                     (entry.proven >= 0).then_some(entry.proven as u32),
                     (entry.disproven >= 0).then_some(entry.disproven as u32),
+                    (entry.limited >= 0).then_some((entry.limited as u32, entry.limited_class)),
                 )
             })
     }
@@ -136,6 +153,18 @@ impl BoundTable {
             if new.disproven >= 0 {
                 entry.disproven = entry.disproven.max(new.disproven);
             }
+            if new.limited >= 0 {
+                // A bound for a smaller class (fewer filters,
+                // larger move set) at no less depth dominates;
+                // incomparable classes keep the deeper bound.
+                // Dropping the other is memo loss, never unsound.
+                let dominated =
+                    entry.limited >= new.limited && entry.limited_class & !new.limited_class == 0;
+                if entry.limited < 0 || (!dominated && new.limited >= entry.limited) {
+                    entry.limited = new.limited;
+                    entry.limited_class = new.limited_class;
+                }
+            }
             return true;
         }
         if let Some(slot) = bucket.iter_mut().find(|entry| !entry.occupied) {
@@ -145,9 +174,9 @@ impl BoundTable {
         }
         let weakest = bucket
             .iter_mut()
-            .min_by_key(|entry| strength(entry.proven, entry.disproven))
+            .min_by_key(|entry| strength(entry))
             .unwrap();
-        if strength(new.proven, new.disproven) >= strength(weakest.proven, weakest.disproven) {
+        if strength(&new) >= strength(weakest) {
             *weakest = new;
             true
         } else {
@@ -155,13 +184,30 @@ impl BoundTable {
         }
     }
 
-    // Store one search bound.
-    pub(crate) fn store_bound(&mut self, key: (u64, u64), depth: u32, result: bool) {
+    // Store one search bound. `limited_class` nonzero with a
+    // failure stores a class-relative bound, not a disproof.
+    pub(crate) fn store_bound(
+        &mut self,
+        key: (u64, u64),
+        depth: u32,
+        result: bool,
+        limited_class: u8,
+    ) {
         self.grow_for_new_key(key);
         self.insert_entry(Entry {
             key,
             proven: if result { depth as i32 } else { -1 },
-            disproven: if result { -1 } else { depth as i32 },
+            disproven: if !result && limited_class == 0 {
+                depth as i32
+            } else {
+                -1
+            },
+            limited: if !result && limited_class != 0 {
+                depth as i32
+            } else {
+                -1
+            },
+            limited_class: if result { 0 } else { limited_class },
             occupied: true,
         });
     }
@@ -172,20 +218,21 @@ impl BoundTable {
         key: (u64, u64),
         proven: Option<u32>,
         disproven: Option<u32>,
+        limited: Option<(u32, u8)>,
     ) -> bool {
         self.grow_for_new_key(key);
         self.insert_entry(Entry {
             key,
             proven: proven.map_or(-1, |d| d as i32),
             disproven: disproven.map_or(-1, |d| d as i32),
+            limited: limited.map_or(-1, |(d, _)| d as i32),
+            limited_class: limited.map_or(0, |(_, class)| class),
             occupied: true,
         })
     }
 
     // Every held entry, for checkpoint saving.
-    pub(crate) fn iter(
-        &self,
-    ) -> impl Iterator<Item = ((u64, u64), (Option<u32>, Option<u32>))> + '_ {
+    pub(crate) fn iter(&self) -> impl Iterator<Item = ((u64, u64), Bounds)> + '_ {
         self.buckets
             .iter()
             .flatten()
@@ -196,61 +243,10 @@ impl BoundTable {
                     (
                         (e.proven >= 0).then_some(e.proven as u32),
                         (e.disproven >= 0).then_some(e.disproven as u32),
+                        (e.limited >= 0).then_some((e.limited as u32, e.limited_class)),
                     ),
                 )
             })
-    }
-}
-
-// Outcome of a bounded mate search. Only an unrestricted,
-// unaborted failure is a disproof; a candidate-limited or
-// attacker-restricted failure, and any aborted search, is
-// unknown. A restricted success is still a complete strategy
-// proof (upper bound), because the defender kept every move.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SearchOutcome {
-    Proven,
-    Disproven,
-    Unknown,
-}
-impl SearchOutcome {
-    pub fn is_proven(self) -> bool {
-        self == SearchOutcome::Proven
-    }
-}
-impl std::fmt::Display for SearchOutcome {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            SearchOutcome::Proven => "proven",
-            SearchOutcome::Disproven => "disproven",
-            SearchOutcome::Unknown => "unknown",
-        })
-    }
-}
-
-use crate::MateSolver;
-impl MateSolver {
-    // Attacker moves truncated or restricted: success proves,
-    // failure proves nothing.
-    pub fn is_limited(&self) -> bool {
-        self.candidate_limit > 0 || self.restrict_attacker || self.no_defender_capture
-    }
-
-    // Apply the configured entry capacity to the table.
-    pub(crate) fn sync_table_capacity(&mut self) {
-        self.table.set_capacity(self.table_capacity);
-    }
-
-    // Record a bound; disproofs using repetition pruning are
-    // path-dependent and are not stored. Failures under a
-    // candidate limit or attacker restriction are unknown, not
-    // disproofs, and must never enter the table or a checkpoint:
-    // they would poison later exact searches reusing the table.
-    pub(crate) fn store(&mut self, key: (u64, u64), depth: u32, result: bool, clean: bool) {
-        if self.aborted || (!result && (!clean || self.is_limited())) {
-            return;
-        }
-        self.table.store_bound(key, depth, result);
     }
 }
 
@@ -268,16 +264,29 @@ mod tests {
         for i in 0..10_000u64 {
             // Increasing disproven depth: later bounds are
             // stronger and must displace weaker occupants.
-            table.store_bound((i.wrapping_mul(0x9e37_79b9_7f4a_7c15), i), i as u32, false);
+            table.store_bound(
+                (i.wrapping_mul(0x9e37_79b9_7f4a_7c15), i),
+                i as u32,
+                false,
+                0,
+            );
             assert!(table.len() <= 64);
         }
         assert_eq!(table.len(), 64);
         let last = (9_999u64.wrapping_mul(0x9e37_79b9_7f4a_7c15), 9_999);
-        assert_eq!(table.get(last), Some((None, Some(9_999))));
+        assert_eq!(table.get(last), Some((None, Some(9_999), None)));
         // Merging tightens both sides in place.
-        table.store_bound(last, 3, true);
-        table.store_bound(last, 20_000, false);
-        assert_eq!(table.get(last), Some((Some(3), Some(20_000))));
+        table.store_bound(last, 3, true, 0);
+        table.store_bound(last, 20_000, false, 0);
+        assert_eq!(table.get(last), Some((Some(3), Some(20_000), None)));
+        // Limited bound merges beside exact bounds; a smaller
+        // class at no less depth dominates a larger class.
+        table.store_bound(last, 10, false, 3);
+        assert_eq!(table.get(last).unwrap().2, Some((10, 3)));
+        table.store_bound(last, 9, false, 2);
+        assert_eq!(table.get(last).unwrap().2, Some((10, 3)));
+        table.store_bound(last, 12, false, 2);
+        assert_eq!(table.get(last).unwrap().2, Some((12, 2)));
         assert_eq!(table.len(), 64);
     }
 }

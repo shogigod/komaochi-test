@@ -3,16 +3,20 @@
 
 use komaochi_test::*;
 
-// Parse (proven, disproven) pairs out of a checkpoint file.
-fn checkpoint_bounds(path: &std::path::Path) -> (Vec<u8>, Vec<(i32, i32)>) {
+// Parse (proven, disproven, limited, limited_class) out of
+// a version-4 checkpoint file.
+type CheckpointBounds = (Vec<u8>, Vec<(i32, i32, i32, u8)>);
+fn checkpoint_bounds(path: &std::path::Path) -> CheckpointBounds {
     let buf = std::fs::read(path).unwrap();
     let count = u64::from_le_bytes(buf[9..17].try_into().unwrap()) as usize;
     let bounds = (0..count)
         .map(|i| {
-            let at = 17 + i * 24;
+            let at = 17 + i * 32;
             (
                 i32::from_le_bytes(buf[at + 16..at + 20].try_into().unwrap()),
                 i32::from_le_bytes(buf[at + 20..at + 24].try_into().unwrap()),
+                i32::from_le_bytes(buf[at + 24..at + 28].try_into().unwrap()),
+                buf[at + 28],
             )
         })
         .collect();
@@ -40,8 +44,23 @@ fn limited_failure_stores_no_disproof() {
         // bound may reach the checkpoint.
         assert_eq!(solver.prove_within(&pos, 4), SearchOutcome::Unknown);
         let (magic, bounds) = checkpoint_bounds(&path);
-        assert_eq!(magic, b"KOMAOCHI3");
-        assert!(bounds.iter().all(|&(_, disproven)| disproven < 0));
+        assert_eq!(magic, b"KOMAOCHI4");
+        assert!(bounds.iter().all(|&(_, disproven, _, _)| disproven < 0));
+        // Class searches memoise class-relative bounds with
+        // their class byte; candidate truncation memoises no
+        // failure at all.
+        let class_bounds: Vec<_> = bounds.iter().filter(|b| b.2 >= 0).collect();
+        let expected_class = match limited {
+            "restrict" => 1,
+            "nocap" => 2,
+            _ => 0,
+        };
+        if expected_class == 0 {
+            assert!(class_bounds.is_empty(), "candidate failure stored");
+        } else {
+            assert!(!class_bounds.is_empty(), "{limited} stored no bound");
+            assert!(class_bounds.iter().all(|b| b.3 == expected_class));
+        }
         // Reusing the same table exactly must really search:
         // a poisoned root disproof would answer in one node.
         solver.candidate_limit = 0;
@@ -79,8 +98,8 @@ fn contaminated_v2_checkpoint_drops_disproofs() {
     // Saving upgrades the file and keeps no disproof.
     solver.save_checkpoint().unwrap();
     let (magic, bounds) = checkpoint_bounds(&path);
-    assert_eq!(magic, b"KOMAOCHI3");
-    assert_eq!(bounds, vec![(3, -1)]);
+    assert_eq!(magic, b"KOMAOCHI4");
+    assert_eq!(bounds, vec![(3, -1, -1, 0)]);
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -180,4 +199,28 @@ fn defender_capture_predicate_is_legal_capture() {
     // No sente piece within reach: no capture.
     pos.board[sq(4, 1)] = 0;
     assert!(!allows_defender_capture(&pos));
+}
+
+#[test]
+fn class_bound_reused_only_inside_class() {
+    let pos = handicap("19").unwrap();
+    let mut solver = MateSolver::new();
+    solver.no_defender_capture = true;
+    assert_eq!(solver.prove_within(&pos, 6), SearchOutcome::Unknown);
+    // Same class, same depth: the root bound answers at once.
+    let before = solver.nodes;
+    assert_eq!(solver.prove_within(&pos, 6), SearchOutcome::Unknown);
+    assert_eq!(solver.nodes - before, 1);
+    // Subclass (restrict + nocap) may reuse the nocap bound.
+    solver.restrict_attacker = true;
+    let before = solver.nodes;
+    assert_eq!(solver.prove_within(&pos, 6), SearchOutcome::Unknown);
+    assert_eq!(solver.nodes - before, 1);
+    // Exact search must not read it: it really searches and
+    // only then disproves.
+    solver.restrict_attacker = false;
+    solver.no_defender_capture = false;
+    let before = solver.nodes;
+    assert_eq!(solver.prove_within(&pos, 6), SearchOutcome::Disproven);
+    assert!(solver.nodes - before > 10);
 }

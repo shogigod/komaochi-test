@@ -16,9 +16,13 @@ entries, depth-preferred replacement, capacity-bounded by
 Long searches checkpoint the transposition-table bounds:
 `CHECKPOINT=path CHECKPOINT_NODES=50000000` saves periodically
 and resumes from saved bounds on restart. Checkpoint format
-KOMAOCHI3; version-2 files may contain limited-search
+KOMAOCHI4; version-2 files may contain limited-search
 failures mis-stored as disproofs, so only their proven
-bounds load.
+bounds load. Version-4 entries also carry a class-relative
+limited bound: no proof within N plies using only sente
+moves of a recorded strategy class. That bound is not a
+disproof, exact search never reads it, and it is reused
+only inside a class that contains the recorded class.
 
 Design follows the 3x3 solver: exact DTM, fixed-point verification
 of the claimed DTM, results recorded with node counts and
@@ -27,8 +31,9 @@ fit a 9x9 full army, so the proof is forward: heuristic search
 finds a mate line, bounded AND-OR search with mirror-canonical
 transposition proves exactness. Search outcomes are
 proven, disproven, or unknown: a candidate-limited or
-attacker-restricted failure is unknown, never a disproof,
-and stores no bound. A proof is accepted only with its
+attacker-restricted failure is unknown, never a disproof.
+It may store a class-relative limited bound (above), never
+an exact disproof bound. A proof is accepted only with its
 complete strategy: extraction expands every defender reply,
 and the strategy is verified independently before it is
 reported (`strategy_entries`, `strategy_verified` in the

@@ -141,6 +141,7 @@ impl MateSolver {
     // with the hard strategy-class filters (attacker
     // restriction, no defender capture) applied before any
     // candidate truncation.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn order_children(
         &self,
         pos: &Position,

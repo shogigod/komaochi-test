@@ -5,17 +5,22 @@ impl MateSolver {
         let Some(path) = &self.checkpoint_path else {
             return Ok(());
         };
-        let mut buf = Vec::with_capacity(self.table.len() * 24 + 17);
-        // Version 3: version-2 files may contain disproven
-        // bounds written by candidate-limited or restricted
+        let mut buf = Vec::with_capacity(self.table.len() * 32 + 17);
+        // Version 4 adds the class-relative limited bound
+        // (depth + class byte + padding). Version 3 files
+        // load with no limited bound; version-2 files may
+        // contain disproven bounds written by limited
         // searches, which are not disproofs (see store()).
-        buf.extend_from_slice(b"KOMAOCHI3");
+        buf.extend_from_slice(b"KOMAOCHI4");
         buf.extend_from_slice(&(self.table.len() as u64).to_le_bytes());
-        for (key, (proven, disproven)) in self.table.iter() {
+        for (key, (proven, disproven, limited)) in self.table.iter() {
             buf.extend_from_slice(&key.0.to_le_bytes());
             buf.extend_from_slice(&key.1.to_le_bytes());
             buf.extend_from_slice(&proven.map_or(-1i32, |d| d as i32).to_le_bytes());
             buf.extend_from_slice(&disproven.map_or(-1i32, |d| d as i32).to_le_bytes());
+            buf.extend_from_slice(&limited.map_or(-1i32, |(d, _)| d as i32).to_le_bytes());
+            buf.push(limited.map_or(0, |(_, class)| class));
+            buf.extend_from_slice(&[0; 3]);
         }
         let tmp = path.with_extension("tmp");
         std::fs::write(&tmp, buf)?;
@@ -38,14 +43,24 @@ impl MateSolver {
             Err(e) => return Err(e),
         };
         let contaminated = buf.len() >= 17 && &buf[..9] == b"KOMAOCHI2";
-        if buf.len() < 17 || (!contaminated && &buf[..9] != b"KOMAOCHI3") {
+        let version = if buf.len() >= 17 {
+            match &buf[..9] {
+                b"KOMAOCHI2" => 2,
+                b"KOMAOCHI3" => 3,
+                b"KOMAOCHI4" => 4,
+                _ => 0,
+            }
+        } else {
+            0
+        };
+        if version == 0 {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
                 "bad checkpoint magic",
             ));
         }
         let count = u64::from_le_bytes(buf[9..17].try_into().unwrap()) as usize;
-        let entry = 16 + 4 + 4;
+        let entry = if version == 4 { 32 } else { 24 };
         if buf.len() != 17 + count * entry {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
@@ -65,7 +80,14 @@ impl MateSolver {
             } else {
                 i32::from_le_bytes(buf[at + 20..at + 24].try_into().unwrap())
             };
-            if proven < 0 && disproven < 0 {
+            let limited = if version == 4 {
+                let d = i32::from_le_bytes(buf[at + 24..at + 28].try_into().unwrap());
+                let class = buf[at + 28];
+                (d >= 0 && class != 0).then_some((d as u32, class))
+            } else {
+                None
+            };
+            if proven < 0 && disproven < 0 && limited.is_none() {
                 continue;
             }
             // A full bucket may reject a weak bound under
@@ -74,6 +96,7 @@ impl MateSolver {
                 key,
                 (proven >= 0).then_some(proven as u32),
                 (disproven >= 0).then_some(disproven as u32),
+                limited,
             ) {
                 loaded += 1;
             }

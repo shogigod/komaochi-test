@@ -37,8 +37,8 @@ Soundness correction (2026-12-30): candidate-limited and
 attacker-restricted failures were stored in the table and
 checkpoints as disproven bounds. They are not disproofs.
 Outcomes are now proven / disproven / unknown in type and
-CLI; limited failures store nothing; checkpoint format is
-KOMAOCHI3, and version-2 files load proven bounds only,
+CLI; limited failures store no exact bound; checkpoint
+format is KOMAOCHI4, and version-2 files load proven bounds only,
 dropping possibly contaminated disproofs. Older checkpoint
 files must not be used as exact evidence. A candidate
 strategy proves an upper bound only through complete
@@ -142,3 +142,21 @@ graph with unmarked in-progress nodes, pn/dn initialised
 restriction, non-checking-move cost, or defender-pass
 threat test. It is reference code only until a bounded,
 df-pn+ brinkmate formulation replaces it.
+
+## No-defender-capture strategy class (Hy/Ember, 2026-12-30)
+
+Upper-bound proof starts from the strategy class where every
+sente move leaves the defender king no capturing reply, so
+the defender hand stays empty and AND branching is king
+moves only. The filter is hard, applied before candidate
+extraction (`NOCAP=1`); sente restriction is sound for an
+upper bound, and failure inside the class says nothing
+about DTM. Class-relative limited bounds are stored in the
+table and KOMAOCHI4 checkpoints, reused only when the
+stored class is a subset of the current class, and never
+read by exact search. Measured: nocap depth 10 unknown,
+2,259,407 nodes, 5.442 s median of 3 (predecessor without
+class bounds: 21.0M nodes, table 0); nocap depth 12
+unknown, 22,871,838 nodes, 56.737 s, table 1,122,052.
+No upper bound is proved yet; depth 14 in this class is
+the next measured step, with checkpointing.

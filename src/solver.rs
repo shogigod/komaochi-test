@@ -143,11 +143,21 @@ impl MateSolver {
             self.rep_prunes += 1;
             return false;
         }
-        if let Some((proven, disproven)) = self.table.get(key) {
+        if let Some((proven, disproven, limited)) = self.table.get(key) {
             if proven.is_some_and(|d| d <= depth) {
                 return true;
             }
             if disproven.is_some_and(|d| d >= depth) {
+                return false;
+            }
+            // Class-relative bound: usable when the stored
+            // class is a subset of the current filters (its
+            // move set was a superset of the current one).
+            // Exact search (class 0) can never use one.
+            if let Some((d, class)) = limited
+                && d >= depth
+                && class & !self.strategy_class() == 0
+            {
                 return false;
             }
         }
@@ -207,5 +217,78 @@ impl MateSolver {
         let clean = self.rep_prunes == prunes_before;
         self.store(key, depth, result, clean);
         result
+    }
+}
+
+// Outcome of a bounded mate search. Only an unrestricted,
+// unaborted failure is a disproof; a candidate-limited or
+// attacker-restricted failure, and any aborted search, is
+// unknown. A restricted success is still a complete strategy
+// proof (upper bound), because the defender kept every move.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SearchOutcome {
+    Proven,
+    Disproven,
+    Unknown,
+}
+impl SearchOutcome {
+    pub fn is_proven(self) -> bool {
+        self == SearchOutcome::Proven
+    }
+}
+impl std::fmt::Display for SearchOutcome {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            SearchOutcome::Proven => "proven",
+            SearchOutcome::Disproven => "disproven",
+            SearchOutcome::Unknown => "unknown",
+        })
+    }
+}
+
+impl MateSolver {
+    // Attacker moves truncated or restricted: success proves,
+    // failure proves nothing.
+    pub fn is_limited(&self) -> bool {
+        self.candidate_limit > 0 || self.restrict_attacker || self.no_defender_capture
+    }
+
+    // Strategy-class bitmask: 1 = attacker restriction,
+    // 2 = no defender capture. Class filters are
+    // position-local, so a failure inside a class is a
+    // path-independent bound for that class and every
+    // subclass (more filters). Candidate truncation is not
+    // a class: its set depends on path and ordering.
+    pub fn strategy_class(&self) -> u8 {
+        (self.restrict_attacker as u8) | ((self.no_defender_capture as u8) << 1)
+    }
+
+    // Apply the configured entry capacity to the table.
+    pub(crate) fn sync_table_capacity(&mut self) {
+        self.table.set_capacity(self.table_capacity);
+    }
+
+    // Record a bound; disproofs using repetition pruning are
+    // path-dependent and are not stored. Failures under a
+    // candidate limit or attacker restriction are unknown, not
+    // disproofs, and must never enter the table or a checkpoint:
+    // they would poison later exact searches reusing the table.
+    pub(crate) fn store(&mut self, key: (u64, u64), depth: u32, result: bool, clean: bool) {
+        if self.aborted || (!result && !clean) {
+            return;
+        }
+        if result {
+            self.table.store_bound(key, depth, true, 0);
+        } else if !self.is_limited() {
+            self.table.store_bound(key, depth, false, 0);
+        } else if self.candidate_limit == 0 && self.strategy_class() != 0 {
+            // Class-relative failure bound: memoisation inside
+            // the class without ever claiming a disproof.
+            // Without it a limited search stores nothing and
+            // re-searches every transposition from scratch.
+            self.table
+                .store_bound(key, depth, false, self.strategy_class());
+        }
+        // Candidate-limited failure stores nothing at all.
     }
 }

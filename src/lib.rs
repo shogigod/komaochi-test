@@ -37,5 +37,5 @@ pub use proof::*;
 pub use rollout::*;
 pub use solver::*;
 pub use strategy::*;
-pub use tt::*;
+pub(crate) use tt::*;
 pub use zobrist::*;
