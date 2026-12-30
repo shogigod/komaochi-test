@@ -56,7 +56,7 @@ cargo test --release
 
 | handicap | DTM (plies) | nodes | time |
 |---|---:|---:|---:|
-| 19-piece | >14 (exact search); shortest rollout mate line 18 plies (not a proof) | 1,828,256,838 up to depth 14 | 1721 s |
+| 19-piece | 16 <= DTM <= 20; >14 exact search, <=20 by 公開された20手手順 strategy certificate (`docs/strategy-20.json`, independently verified by `tools/verify_strategy.py`) | 1,828,256,838 up to depth 14 | 1721 s |
 | 10-piece | unsolved | | |
 | fu-sanbyo | unsolved | | |
 ## Strong versus weak solving

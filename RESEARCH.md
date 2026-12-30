@@ -26,8 +26,7 @@ predecessor run), so DTM >= 16 if mate is forced at all
 against one defence (rollout, 1/2000 seeds: 5a5b 5g5f 5b4b
 7g7f 4b5b 8h3c+ 5b6c 7f7e 6c7b 7e7d 7b8b 3c5e 8b7b 7d7c+
 7b8a 7c8b) and 18-ply rollout lines exist, but a single
-line is not a strategy: no upper bound is proved, and DTM
-may exceed 18. Earlier text claiming "DTM is 16 or 18" was
+line is not a strategy. Earlier text claiming "DTM is 16 or 18" was
 wrong and is retracted. Candidate-limited AND-OR at CAND=8
 fails to prove 16 (841,967 nodes, 34.7 s); that failure is
 unknown, not a disproof. Widening the candidate count is
@@ -54,8 +53,18 @@ defence passes. The CLI reports the entry count and
 verification result with every proof; the bench case
 `strategy-extract-verify` pins the branching fixture
 (2 king replies, gold-drop mate against each, 18 nodes).
-No candidate strategy for the 19-piece handicap itself is
-known yet, so no upper bound is claimed.
+Upper bound proved (2026-12-30): DTM <= 20 by the 公開された20手手順
+fixed-move strategy (shitate 2h7h 7g7f 7f7e 7e7d 7d7c+ 7c7b
+7h7c+ 8h3c+ on even plies 2..16, exhaustive mate search for
+plies 18..20 against every uwate reply). Certificate:
+`docs/strategy-20.json` (299 strategy entries), generated
+by `src/bin/strategy20.rs`, verified PASS by the independent
+`tools/verify_strategy.py` (own SFEN parser and move generation,
+481 nodes, 18 checkmate terminals, 3 stalemate terminals;
+the certificate therefore depends on stalemate counting as a
+win in 3 terminal positions). Combined with DTM > 14:
+16 <= DTM <= 20. Remaining: exact disproof at depth 16, then
+18, or a shorter strategy.
 
 ## Methods surveyed
 
