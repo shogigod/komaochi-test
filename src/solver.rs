@@ -15,7 +15,12 @@ pub struct MateSolver {
     pub(crate) table: BoundTable,
     pub rep_prunes: u64,
     pub dirty_dropped_ge4: u64,
-    pub gote_hand_nodes: u64,
+    pub uwate_hand_nodes: u64,
+    // Same-board/different-hands frequency measurement (opt-in;
+    // a Pareto dominance table is considered only if frequent).
+    pub hand_stats: bool,
+    pub hand_variant_nodes: u64,
+    pub(crate) board_hands_seen: std::collections::HashMap<(u64, u64), u128>,
     // Reusable move buffers per recursion depth, plus scored moves.
     pub(crate) move_pool: Vec<Vec<Move>>,
     pub(crate) scored_pool: Vec<Vec<(i32, Move)>>,
@@ -26,13 +31,14 @@ pub struct MateSolver {
     // No-capture class filter (see ordering).
     pub no_defender_capture: bool,
     pub table_capacity: usize,
-    // Guide sequence ordered first per shitate ply; ordering
-    // only, never a restriction. root_turn aligns its index.
+    // Guide ordered first per shitate ply (root_turn aligns it);
+    // ordering only, never a restriction.
     pub guide_moves: Vec<Move>,
     pub(crate) root_turn: u8,
-    // Defender axis shuttle: 0 off, 1={5a,5b}, 2={5b,5c}.
+    // Defender axis shuttle: 0 off, 1/2 single, 3 multi-anchor.
     pub axis_mode: u8,
     pub mate1_analytic: bool,
+    pub use_best: bool,
     pub store_depth1: bool,
     pub mate1_stats: (u64, u64),
     pub(crate) last_checkpoint_nodes: u64,
@@ -47,7 +53,10 @@ impl MateSolver {
             table: BoundTable::new(),
             rep_prunes: 0,
             dirty_dropped_ge4: 0,
-            gote_hand_nodes: 0,
+            uwate_hand_nodes: 0,
+            hand_stats: false,
+            hand_variant_nodes: 0,
+            board_hands_seen: std::collections::HashMap::new(),
             move_pool: Vec::new(),
             scored_pool: Vec::new(),
             checkpoint_path: None,
@@ -56,9 +65,10 @@ impl MateSolver {
             no_defender_capture: false,
             table_capacity: DEFAULT_TABLE_CAPACITY,
             guide_moves: Vec::new(),
-            root_turn: GOTE,
+            root_turn: UWATE,
             axis_mode: 3,
             mate1_analytic: true,
+            use_best: true,
             store_depth1: true,
             mate1_stats: (0, 0),
             last_checkpoint_nodes: 0,
@@ -81,10 +91,8 @@ impl MateSolver {
         )
         .0
     }
-    // Mate within `depth` plies from this position? All legal
-    // moves are searched: this is not tsume-shogi, and the
-    // shortest forced mate may start with non-checking
-    // preparatory moves.
+    // Mate within `depth` plies? All legal moves searched:
+    // not tsume-shogi; mate may start non-checking.
     pub(crate) fn mate_within(
         &mut self,
         pos: &Position,
@@ -102,7 +110,22 @@ impl MateSolver {
         }
         self.nodes += 1;
         if depth >= 1 && pos.hands[UWATE as usize].iter().any(|&n| n > 0) {
-            self.gote_hand_nodes += 1;
+            self.uwate_hand_nodes += 1;
+        }
+        if self.hand_stats && depth >= 1 {
+            let mut code: u128 = 0;
+            for (i, hand) in pos.hands.iter().enumerate() {
+                for (j, &n) in hand.iter().enumerate() {
+                    code |= (n as u128) << (5 * (i * 7 + j));
+                }
+            }
+            match self.board_hands_seen.get(&crate::board_hash(pos)) {
+                Some(&seen) if seen != code => self.hand_variant_nodes += 1,
+                Some(_) => {}
+                None => {
+                    self.board_hands_seen.insert(crate::board_hash(pos), code);
+                }
+            }
         }
         if self.checkpoint_interval > 0
             && self.nodes - self.last_checkpoint_nodes >= self.checkpoint_interval
@@ -155,11 +178,8 @@ impl MateSolver {
             if disproven.is_some_and(|d| d >= depth) {
                 return (false, usize::MAX);
             }
-            // Class-relative bound: usable only as
-            // class_usable allows (filter bounds inside
-            // containing filters, candidate bounds only in
-            // the identical class). Exact search (class 0)
-            // can never use one.
+            // Class-relative bound: usable only as class_usable
+            // allows; exact search (class 0) can never use one.
             if let Some((d, class)) = limited
                 && d >= depth
                 && class_usable(class, self.strategy_class())
@@ -201,7 +221,11 @@ impl MateSolver {
             path,
             &moves,
             &mut children,
-            decode_best(best_code, mirrored),
+            if self.use_best {
+                decode_best(best_code, mirrored)
+            } else {
+                None
+            },
         );
         if depth == 1 && pos.turn == SHITATE && !self.is_limited() && self.mate1_analytic {
             // Analytic mate-in-1: no depth-0 child nodes.

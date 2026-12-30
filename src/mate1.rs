@@ -2,7 +2,8 @@
 
 use crate::{
     KING, Move, Position, SHITATE, UWATE, apply, cell_kind, cell_owner, cell_promoted, file_of,
-    has_king_escape, is_attacked, legal_moves, on_board, piece_attacks, rank_of, slides, sq, steps,
+    has_any_non_king_move, has_king_escape, is_attacked, on_board, piece_attacks, rank_of, slides,
+    sq, steps,
 };
 
 // Exact mate-in-1 test without recursing into depth-0
@@ -89,21 +90,12 @@ pub(crate) fn mate_in_1(
         // Cheap verify first: king escape early-exits. Full
         // reply generation only when the king is trapped but
         // other defender pieces or drops might still move.
-        if !has_king_escape(&next, king) && (bare_defender(&next) || legal_moves(&next).is_empty())
+        if !has_king_escape(&next, king) && !has_any_non_king_move(&next)
         {
             return true;
         }
     }
     false
-}
-
-// Uwate has only the king and an empty hand: no non-king reply.
-fn bare_defender(pos: &Position) -> bool {
-    pos.hands[UWATE as usize].iter().all(|&n| n == 0)
-        && pos
-            .board
-            .iter()
-            .all(|&c| c == 0 || cell_owner(c) != UWATE || cell_kind(c) == KING)
 }
 
 // Could a shitate piece of this kind on `from` attack `to`,

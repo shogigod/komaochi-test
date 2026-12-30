@@ -2,7 +2,7 @@
 
 use crate::{
     KING, MateSolver, Move, PosHash, Position, SHITATE, UWATE, apply, attacker_relevant, cell_kind,
-    cell_owner, file_of, is_attacked, legal_moves, on_board, piece_attacks, rank_of, sq,
+    cell_owner, file_of, is_attacked, on_board, piece_attacks, rank_of, sq,
 };
 // No-capture strategy class: after this shitate move the
 // defender has no legal capture at all, so the defender hand
@@ -50,7 +50,7 @@ pub fn allows_defender_capture(next: &Position) -> bool {
         }
         return false;
     }
-    legal_moves(next).iter().any(|mv| next.board[mv.to()] != 0)
+    crate::has_capture_by(next, UWATE)
 }
 // Attacker ordering score: checks, captures, promotions, and
 // moves landing near the uwate king first. Check detection is
@@ -249,9 +249,19 @@ impl MateSolver {
                         None
                     };
                     match anchor {
-                        // Anchor score dominates; skip the
-                        // defender_score scan entirely.
-                        Some(&(_, _, bonus)) => bonus,
+                        // Anchor first, but a TT best move on
+                        // the axis must not be flattened by it:
+                        // add the best bonus on top.
+                        Some(&(_, _, bonus)) => {
+                            bonus
+                                + if best
+                                    .is_some_and(|b| b.from() == mv.from() && b.to() == mv.to())
+                                {
+                                    50_000
+                                } else {
+                                    0
+                                }
+                        }
                         None => {
                             defender_score(pos, mv, &sente_squares[..n_sente], king)
                                 + if best

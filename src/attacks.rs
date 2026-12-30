@@ -65,7 +65,23 @@ pub(crate) fn is_dead(kind: u8, owner: u8, s: usize) -> bool {
 // Does the piece on `s` attack `target`? Direct piece-to-target
 // test: step patterns by delta, sliding patterns with clear path.
 pub(crate) fn piece_attacks(pos: &Position, s: usize, target: usize) -> bool {
-    let c = pos.board[s];
+    piece_attacks_override(pos, s, target, None)
+}
+
+fn piece_attacks_override(
+    pos: &Position,
+    s: usize,
+    target: usize,
+    king_move: Option<(usize, usize)>,
+) -> bool {
+    let cell_at = |x: usize| -> u8 {
+        match king_move {
+            Some((from, _)) if x == from => 0,
+            Some((_, to)) if x == to => cell(KING, 1 - cell_owner(pos.board[s]), false),
+            _ => pos.board[x],
+        }
+    };
+    let c = cell_at(s);
     let by = cell_owner(c);
     let (tf, tr) = (file_of(target), rank_of(target));
     {
@@ -112,7 +128,7 @@ pub(crate) fn piece_attacks(pos: &Position, s: usize, target: usize) -> bool {
             let (mut cf, mut cr) = (f + sf, r + sr);
             let mut clear = true;
             while (cf, cr) != (tf, tr) {
-                if pos.board[sq(cf, cr)] != 0 {
+                if cell_at(sq(cf, cr)) != 0 {
                     clear = false;
                     break;
                 }
@@ -132,6 +148,25 @@ pub(crate) fn piece_attacks(pos: &Position, s: usize, target: usize) -> bool {
 // sliding attacker is the first piece on its ray. Equivalent
 // to scanning every attacker piece, at a fraction of the cost.
 pub fn is_attacked(pos: &Position, target: usize, by: u8) -> bool {
+    is_attacked_override(pos, target, by, None)
+}
+
+// Attack test with one square vacated and one occupied by the
+// moving king, without copying the board (has_king_escape
+// called apply() up to eight times per node).
+pub(crate) fn is_attacked_override(
+    pos: &Position,
+    target: usize,
+    by: u8,
+    king_move: Option<(usize, usize)>,
+) -> bool {
+    let cell_at = |s: usize| -> u8 {
+        match king_move {
+            Some((from, _)) if s == from => 0,
+            Some((_, to)) if s == to => cell(KING, 1 - by, false),
+            _ => pos.board[s],
+        }
+    };
     let (tf, tr) = (file_of(target), rank_of(target));
     // Neighbour and knight squares: step attackers.
     for (df, dr) in [
@@ -151,8 +186,8 @@ pub fn is_attacked(pos: &Position, target: usize, by: u8) -> bool {
         let (f, r) = (tf + df, tr + dr);
         if on_board(f, r) {
             let s = sq(f, r);
-            let c = pos.board[s];
-            if c != 0 && cell_owner(c) == by && piece_attacks(pos, s, target) {
+            let c = cell_at(s);
+            if c != 0 && cell_owner(c) == by && piece_attacks_override(pos, s, target, king_move) {
                 return true;
             }
         }
@@ -171,7 +206,7 @@ pub fn is_attacked(pos: &Position, target: usize, by: u8) -> bool {
         let (mut f, mut r) = (tf + df, tr + dr);
         while on_board(f, r) {
             let s = sq(f, r);
-            let c = pos.board[s];
+            let c = cell_at(s);
             if c != 0 {
                 // First piece on the ray: kind alone decides
                 // (path is clear by construction); rescanning

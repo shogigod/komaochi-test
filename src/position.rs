@@ -185,18 +185,18 @@ pub fn handicap(name: &str) -> Option<Position> {
     }
     pos.board[sq(7, 7)] = cell(ROOK, SHITATE, false);
     pos.board[sq(1, 7)] = cell(BISHOP, SHITATE, false);
-    // Uwate king always on 5一.
+    // Uwate king always on 5a.
     pos.board[sq(4, 0)] = cell(KING, UWATE, false);
     match name {
-        // 19枚落ち: uwate king alone.
+        // 19-piece: uwate king alone.
         "19" => {}
-        // 10枚落ち: uwate king and nine pawns on rank 3.
+        // 10-piece: uwate king and nine pawns on rank 3.
         "10" => {
             for file in 0..9 {
                 pos.board[sq(file, 2)] = cell(PAWN, UWATE, false);
             }
         }
-        // 歩三兵: 19-piece handicap plus three pawns in hand.
+        // Fu-sanbyo: 19-piece handicap plus three pawns in hand.
         "fu-sanbyo" => {
             pos.hands[UWATE as usize][(PAWN - 1) as usize] = 3;
         }

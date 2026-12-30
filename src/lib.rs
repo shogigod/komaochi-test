@@ -33,7 +33,9 @@ mod tt;
 mod zobrist;
 
 pub use attacks::{apply, in_check, in_check_at, is_attacked};
-pub(crate) use attacks::{in_zone, is_dead, piece_attacks, promotable, slides, steps};
+pub(crate) use attacks::{
+    in_zone, is_attacked_override, is_dead, piece_attacks, promotable, slides, steps,
+};
 pub(crate) use bestmove::{decode_best, encode_best};
 pub(crate) use candidates::attacker_relevant;
 pub use checkpoint::{SearchOutcome, mirror_canonical, verify_dtm};
@@ -44,7 +46,7 @@ pub(crate) use eval::{
 };
 pub(crate) use mate1::mate_in_1;
 pub use movegen::legal_moves;
-pub(crate) use movegen::{has_king_escape, legal_moves_into};
+pub(crate) use movegen::{has_any_non_king_move, has_capture_by, has_king_escape, legal_moves_into};
 pub use movetype::Move;
 pub use ordering::allows_defender_capture;
 pub(crate) use ordering::{attacker_score, defender_score};
@@ -55,8 +57,10 @@ pub use position::{
 pub(crate) use position::{file_of, on_board, rank_of};
 pub use probe::FixedPrefixProbe;
 pub use proof::ProofSearch;
-pub use rollout::{mate_within_parallel, rollout};
+pub use rollout::{ParallelConfig, mate_within_parallel, rollout};
 pub use solver::MateSolver;
 pub use strategy::{Strategy, verify_strategy, verify_strategy_map};
 pub(crate) use tt::{BoundTable, Bounds, DEFAULT_TABLE_CAPACITY, class_usable};
-pub use zobrist::{FastBuildHasher, FastHasher, PosHash, canonical_key, hash_after, position_hash};
+pub use zobrist::{
+    FastBuildHasher, FastHasher, PosHash, board_hash, canonical_key, hash_after, position_hash,
+};

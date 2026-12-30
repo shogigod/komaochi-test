@@ -275,6 +275,7 @@ fn emit(cert: &Cert, target: u32, fixed: &[String]) {
     println!("  \"handicap\": \"19\",");
     println!("  \"claim\": \"DTM <= {target}\",");
     println!("  \"stalemate_is_win\": true,");
+    println!("  \"initial_sfen\": \"4k4/9/9/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w -\",");
     println!("  \"fixed_shitate_moves\": {:?},", fixed);
     println!("  \"checkmate_terminals\": {},", cert.checkmate_terminals);
     println!("  \"stalemate_terminals\": {},", cert.stalemate_terminals);

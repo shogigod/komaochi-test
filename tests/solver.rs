@@ -122,7 +122,7 @@ fn zobrist_incremental_and_mirror() {
 // rook ray, uwate knight direction, promoted bishop step+slide.
 #[test]
 fn is_attacked_fixtures() {
-    // Shitate rook on 5五 attacks its file and rank until blocked.
+    // Shitate rook on 5e attacks its file and rank until blocked.
     let mut pos = Position::empty();
     pos.board[sq(4, 4)] = cell(ROOK, SHITATE, false);
     pos.board[sq(4, 1)] = cell(PAWN, UWATE, false);

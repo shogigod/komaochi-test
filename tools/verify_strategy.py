@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Independent verifier for a DTM<=N strategy certificate
-# (e.g. the 公開された20手手順); N is read from the claim.
+# N and the initial SFEN are read from the certificate.
 # Shares no code with src/: own SFEN parser, move generation, apply.
 # Usage: verify_strategy.py docs/strategy-20.json
 import json
@@ -240,7 +240,7 @@ def usi_of(mv):
 def main():
     cert = json.load(open(sys.argv[1]))
     strategy = cert["strategy"]
-    board, turn, hands = parse_sfen(INITIAL)
+    board, turn, hands = parse_sfen(cert.get("initial_sfen", INITIAL))
     stats = {"nodes": 0, "checkmate": 0, "stalemate": 0}
     memo = {}
 

@@ -2,7 +2,8 @@
 //! mode dispatch, result printing. Logic lives in the solver.
 
 use crate::{
-    Engine, MateSolver, Move, SearchOutcome, apply, handicap, legal_moves, mate_within_parallel,
+    Engine, MateSolver, Move, ParallelConfig, SearchOutcome, apply, handicap, legal_moves,
+    mate_within_parallel,
     rollout, verify_dtm,
 };
 use std::time::Instant;
@@ -81,20 +82,6 @@ pub fn run() {
             eprintln!("PROVE disabled: plain df-pn unfit for bare king; see RESEARCH.md");
             std::process::exit(2);
         }
-        if std::env::var("PAR").is_ok() {
-            let start = Instant::now();
-            let (mate, nodes) = mate_within_parallel(&pos, max_depth);
-            let outcome = if mate {
-                SearchOutcome::Proven
-            } else {
-                SearchOutcome::Disproven
-            };
-            println!(
-                "handicap {name} mate_within {max_depth} outcome {outcome} nodes {nodes} time {:.3}s",
-                start.elapsed().as_secs_f64()
-            );
-            continue;
-        }
         let start = Instant::now();
         let mut solver = MateSolver::new();
         if std::env::var("RESTRICT").is_ok() {
@@ -121,6 +108,12 @@ pub fn run() {
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(50_000_000);
         }
+        if std::env::var("BEST").is_ok_and(|v| v == "0") {
+            solver.use_best = false;
+        }
+        if std::env::var("HAND_STATS").is_ok() {
+            solver.hand_stats = true;
+        }
         if let Ok(nodes) = std::env::var("NODES") {
             solver.node_limit = nodes.parse().unwrap_or(0);
         }
@@ -138,6 +131,30 @@ pub fn run() {
             .iter()
             .map(|usi| Move::from_usi(usi).expect("GUIDE move must be USI"))
             .collect();
+        if std::env::var("PAR").is_ok() {
+            // Parallel root split with the same options as the
+            // serial path; aborted threads report unknown,
+            // never disproven.
+            let config = ParallelConfig {
+                axis_mode: solver.axis_mode,
+                table_capacity: solver.table_capacity,
+                guide_moves: solver.guide_moves.clone(),
+                node_limit: solver.node_limit,
+                checkpoint_path: solver.checkpoint_path.clone(),
+                checkpoint_interval: solver.checkpoint_interval,
+            };
+            let (mate, nodes) = mate_within_parallel(&pos, max_depth, &config);
+            let outcome = match mate {
+                Some(true) => SearchOutcome::Proven,
+                Some(false) => SearchOutcome::Disproven,
+                None => SearchOutcome::Unknown,
+            };
+            println!(
+                "handicap {name} mate_within {max_depth} outcome {outcome} nodes {nodes} time {:.3}s",
+                start.elapsed().as_secs_f64()
+            );
+            continue;
+        }
         // ONLY=1 seeks a proof directly at the target depth,
         // the only sane mode under a candidate limit or
         // restriction; limited searches never deepen, because
@@ -221,11 +238,13 @@ pub fn run() {
             // Only a disproven outcome licenses "dtm > depth";
             // unknown (limited failure or abort) says nothing.
             None => println!(
-                "handicap {name} sfen {} outcome {outcome} depth {max_depth} nodes {} table {} aborted {} time {elapsed:.3}s",
+                "handicap {name} sfen {} outcome {outcome} depth {max_depth} nodes {} table {} aborted {} uwate_hand_nodes {} hand_variant_nodes {} time {elapsed:.3}s",
                 pos.to_sfen(),
                 solver.nodes,
                 solver.table_len(),
-                solver.aborted
+                solver.aborted,
+                solver.uwate_hand_nodes,
+                solver.hand_variant_nodes
             ),
         }
     }

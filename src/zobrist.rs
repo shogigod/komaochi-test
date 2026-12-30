@@ -171,3 +171,18 @@ impl std::hash::Hasher for FastHasher {
     }
 }
 pub type FastBuildHasher = std::hash::BuildHasherDefault<FastHasher>;
+
+// Board-only mirror-canonical hash (no hands, no turn), for
+// measuring same-board/different-hands frequency before any
+// hand-dominance (Pareto) table is considered.
+pub fn board_hash(pos: &Position) -> (u64, u64) {
+    let mut normal = (0, 0);
+    let mut mirror = (0, 0);
+    for (s, &c) in pos.board.iter().enumerate() {
+        if c != 0 {
+            normal = xor_pair(normal, PIECE[c as usize][s]);
+            mirror = xor_pair(mirror, PIECE[c as usize][mirror_square(s)]);
+        }
+    }
+    normal.min(mirror)
+}

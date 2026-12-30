@@ -2,6 +2,7 @@
   "handicap": "19",
   "claim": "DTM <= 20",
   "stalemate_is_win": true,
+  "initial_sfen": "4k4/9/9/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w -",
   "fixed_shitate_moves": ["2h7h", "7g7f", "7f7e", "7e7d", "7d7c+", "7c7b", "7h7c+", "8h3c+"],
   "checkmate_terminals": 21,
   "stalemate_terminals": 0,

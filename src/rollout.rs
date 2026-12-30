@@ -91,14 +91,44 @@ pub fn rollout(pos: &Position, seed: u64, max_plies: u32) -> Option<Vec<Move>> {
 }
 
 // Parallel exact-depth check: root defender moves split across
-// threads, each with its own transposition table. Returns mate
-// within `depth` and total nodes. Mirror-duplicate root moves are
-// checked once.
-pub fn mate_within_parallel(pos: &Position, depth: u32) -> (bool, u64) {
-    if pos.turn != UWATE || depth == 0 {
+// threads, each with its own transposition table (shared-TT
+// design is recorded in RESEARCH.md; separate tables lose
+// transposition merging, so this is a fallback, not the main
+// exact path). Returns Some(mate) or None when a node cap
+// aborted a thread: an aborted thread proves nothing, and
+// reporting it as disproven was a bug. Mirror-duplicate root
+// moves are checked once. Solver options are honoured.
+pub struct ParallelConfig {
+    pub axis_mode: u8,
+    pub table_capacity: usize,
+    pub guide_moves: Vec<Move>,
+    pub node_limit: u64,
+    pub checkpoint_path: Option<std::path::PathBuf>,
+    pub checkpoint_interval: u64,
+}
+pub fn mate_within_parallel(
+    pos: &Position,
+    depth: u32,
+    config: &ParallelConfig,
+) -> (Option<bool>, u64) {
+    let make_solver = |index: usize| {
         let mut solver = MateSolver::new();
+        solver.axis_mode = config.axis_mode;
+        solver.table_capacity = config.table_capacity;
+        solver.guide_moves = config.guide_moves.clone();
+        solver.node_limit = config.node_limit;
+        if let Some(path) = &config.checkpoint_path {
+            let mut p = path.clone().into_os_string();
+            p.push(format!(".par{index}"));
+            solver.checkpoint_path = Some(p.into());
+            solver.checkpoint_interval = config.checkpoint_interval;
+        }
+        solver
+    };
+    if pos.turn != UWATE || depth == 0 {
+        let mut solver = make_solver(0);
         let result = solver.mate_within_root(pos, depth);
-        return (result, solver.nodes);
+        return ((!solver.aborted).then_some(result), solver.nodes);
     }
     let mut seen: Vec<Position> = Vec::new();
     let mut children: Vec<Position> = Vec::new();
@@ -111,25 +141,36 @@ pub fn mate_within_parallel(pos: &Position, depth: u32) -> (bool, u64) {
         }
     }
     if children.is_empty() {
-        return (true, 1);
+        return (Some(true), 1);
     }
-    let results: Vec<(bool, u64)> = std::thread::scope(|scope| {
+    let results: Vec<(Option<bool>, u64)> = std::thread::scope(|scope| {
         let handles: Vec<_> = children
             .iter()
-            .map(|child| {
+            .enumerate()
+            .map(|(index, child)| {
                 scope.spawn(move || {
-                    let mut solver = MateSolver::new();
+                    let mut solver = make_solver(index);
+                    if let Err(e) = solver.load_checkpoint() {
+                        eprintln!("checkpoint load failed, ignoring file: {e}");
+                    }
                     // Iterative deepening fills the table with
                     // bounds that prune the exact-depth pass.
-                    let result = solver.solve(child, depth - 1).is_some();
-                    (result, solver.nodes)
+                    let result = solver.solve_loaded(child, depth - 1).is_some();
+                    if let Err(e) = solver.save_checkpoint() {
+                        eprintln!("checkpoint save failed: {e}");
+                    }
+                    ((!solver.aborted).then_some(result), solver.nodes)
                 })
             })
             .collect();
         handles.into_iter().map(|h| h.join().unwrap()).collect()
     });
-    (
-        results.iter().all(|&(result, _)| result),
-        results.iter().map(|&(_, nodes)| nodes).sum(),
-    )
+    let nodes = results.iter().map(|&(_, n)| n).sum();
+    if results.iter().any(|&(r, _)| r == Some(false)) {
+        (Some(false), nodes)
+    } else if results.iter().all(|&(r, _)| r == Some(true)) {
+        (Some(true), nodes)
+    } else {
+        (None, nodes)
+    }
 }

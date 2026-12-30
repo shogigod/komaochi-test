@@ -24,7 +24,7 @@ fn standard_forms() {
 
 // Initial legal move counts from the rules: lone king has five
 // moves; king plus nine pawns has nine pawn moves plus king moves
-// not blocked by its own pawns (king on 5一, pawns on rank 3).
+// not blocked by its own pawns (king on 5a, pawns on rank 3).
 #[test]
 fn initial_move_counts() {
     assert_eq!(legal_moves(&handicap("19").unwrap()).len(), 5);
@@ -39,7 +39,7 @@ fn initial_move_counts() {
 #[test]
 fn uchifuzume() {
     let mut pos = Position::empty();
-    // Uwate king 1一, shitate gold 2三 covers 1二/2二, knight 3三 covers 2一.
+    // Uwate king 1a, shitate gold 2c covers 1b/2b, knight 3c covers 2a.
     pos.board[sq(8, 0)] = cell(KING, UWATE, false);
     pos.board[sq(7, 2)] = cell(GOLD, SHITATE, false);
     pos.board[sq(6, 2)] = cell(KNIGHT, SHITATE, false);
