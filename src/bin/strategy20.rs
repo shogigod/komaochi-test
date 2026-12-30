@@ -24,12 +24,15 @@ struct Cert {
     stalemate_terminals: u64,
     checkmate_terminals: u64,
     king_squares_17: std::collections::BTreeSet<String>,
-    memo: std::collections::HashMap<(String, u32), bool>,
+    // (mate forced, stalemate-free) per position+plies.
+    memo: std::collections::HashMap<(String, u32), (bool, bool)>,
 }
 
 // Solve the tail: sente to move with `plies` left (even, >= 2),
-// recording the chosen move; returns true iff mate is forced.
-fn solve_tail(cert: &mut Cert, pos: &Position, plies: u32) -> bool {
+// recording the chosen move. Returns (mate forced,
+// stalemate-free): the memo must remember both, or a
+// stalemate-dependent hit reads as pure checkmate.
+fn solve_tail(cert: &mut Cert, pos: &Position, plies: u32) -> (bool, bool) {
     cert.nodes += 1;
     let key = (pos.to_sfen(), plies);
     if let Some(&hit) = cert.memo.get(&key) {
@@ -40,47 +43,54 @@ fn solve_tail(cert: &mut Cert, pos: &Position, plies: u32) -> bool {
     result
 }
 
-fn solve_tail_uncached(cert: &mut Cert, pos: &Position, plies: u32) -> bool {
+fn solve_tail_uncached(cert: &mut Cert, pos: &Position, plies: u32) -> (bool, bool) {
     // Prefer a pure checkmate subtree over stalemate-dependent wins.
     let mut fallback: Option<Move> = None;
     for mv in legal_moves(pos) {
-        let stale_before = cert.stalemate_terminals;
         let next = apply(pos, mv);
-        if mate_after(cert, &next, plies - 1) {
-            if cert.stalemate_terminals == stale_before {
-                cert.strategy.insert(pos.to_sfen(), mv.to_usi());
-                return true;
-            }
+        let (mate, pure) = mate_after(cert, &next, plies - 1);
+        if mate && pure {
+            cert.strategy.insert(pos.to_sfen(), mv.to_usi());
+            return (true, true);
+        }
+        if mate {
             fallback.get_or_insert(mv);
         }
     }
     if let Some(mv) = fallback {
         cert.strategy.insert(pos.to_sfen(), mv.to_usi());
-        return true;
+        return (true, false);
     }
-    false
+    (false, false)
 }
 
 // Uwate to move with `plies` left after a shitate move.
-fn mate_after(cert: &mut Cert, pos: &Position, plies: u32) -> bool {
+fn mate_after(cert: &mut Cert, pos: &Position, plies: u32) -> (bool, bool) {
     cert.nodes += 1;
     let replies = legal_moves(pos);
     if replies.is_empty() {
-        if in_check(pos, GOTE) {
-            cert.checkmate_terminals += 1;
-        } else {
-            cert.stalemate_terminals += 1;
-        }
-        return true;
+        // No legal move loses, in check or not
+        // (stalemate_is_win); pure only when in check.
+        return (true, in_check(pos, GOTE));
     }
     if plies == 0 {
-        return false;
+        return (false, false);
     }
     // Every uwate reply must still lose; sente replies at plies-1.
-    replies.iter().all(|&reply| {
+    let mut pure = true;
+    for &reply in &replies {
         let next = apply(pos, reply);
-        plies >= 2 && solve_tail(cert, &next, plies - 1)
-    })
+        let (mate, reply_pure) = if plies >= 2 {
+            solve_tail(cert, &next, plies - 1)
+        } else {
+            (false, false)
+        };
+        if !mate {
+            return (false, false);
+        }
+        pure &= reply_pure;
+    }
+    (true, pure)
 }
 
 // Traverse the recorded strategy, counting terminal kinds.
@@ -89,6 +99,7 @@ fn recount(
     pos: &Position,
     plies: u32,
     seen: &mut std::collections::HashSet<(String, u32)>,
+    reachable: &mut std::collections::HashSet<String>,
 ) {
     if !seen.insert((pos.to_sfen(), plies)) {
         return;
@@ -104,12 +115,13 @@ fn recount(
     }
     assert!(plies > 0, "strategy exceeds depth at {}", pos.to_sfen());
     if pos.turn == SENTE {
+        reachable.insert(pos.to_sfen());
         let usi = cert.strategy.get(&pos.to_sfen()).expect("strategy entry");
         let mv = parse_usi(pos, usi).expect("legal strategy move");
-        recount(cert, &apply(pos, mv), plies - 1, seen);
+        recount(cert, &apply(pos, mv), plies - 1, seen, reachable);
     } else {
         for mv in moves {
-            recount(cert, &apply(pos, mv), plies - 1, seen);
+            recount(cert, &apply(pos, mv), plies - 1, seen, reachable);
         }
     }
 }
@@ -184,7 +196,7 @@ fn main() {
                     (b'a' + (k / 9) as u8) as char
                 ));
             }
-            if !solve_tail(&mut cert, &after, tail) {
+            if !solve_tail(&mut cert, &after, tail).0 {
                 eprintln!("FAIL: no mate in {tail} after {}", after.to_sfen());
                 ok = false;
             }
@@ -195,7 +207,16 @@ fn main() {
     cert.checkmate_terminals = 0;
     cert.stalemate_terminals = 0;
     if ok {
-        recount(&mut cert, &start, target, &mut Default::default());
+        let mut reachable = std::collections::HashSet::new();
+        recount(
+            &mut cert,
+            &start,
+            target,
+            &mut Default::default(),
+            &mut reachable,
+        );
+        // Drop entries recorded inside rejected branches.
+        cert.strategy.retain(|sfen, _| reachable.contains(sfen));
     }
     eprintln!(
         "ok={ok} nodes={} strategy_entries={} checkmate_terminals={} stalemate_terminals={} king_squares_17={:?}",
@@ -214,6 +235,7 @@ fn emit(cert: &Cert, target: u32, fixed: &[String]) {
     println!("{{");
     println!("  \"handicap\": \"19\",");
     println!("  \"claim\": \"DTM <= {target}\",");
+    println!("  \"stalemate_is_win\": true,");
     println!("  \"fixed_shitate_moves\": {:?},", fixed);
     println!("  \"checkmate_terminals\": {},", cert.checkmate_terminals);
     println!("  \"stalemate_terminals\": {},", cert.stalemate_terminals);

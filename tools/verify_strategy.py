@@ -162,8 +162,11 @@ def pseudo_moves(board, turn, hands):
                     y <= 2 if turn == "b" else y >= 6
                 )
                 can_promote = kind in PROMOTABLE and not c.startswith("+") and zone
-                dead = (kind in "PL" and (ny == 0 if turn == "b" else ny == 8)) or (
-                    kind == "N" and (ny <= 1 if turn == "b" else ny >= 7)
+                # Dead-square rule binds unpromoted pieces only;
+                # a tokin on rank 1 still moves as gold.
+                dead = not c.startswith("+") and (
+                    (kind in "PL" and (ny == 0 if turn == "b" else ny == 8))
+                    or (kind == "N" and (ny <= 1 if turn == "b" else ny >= 7))
                 )
                 if can_promote:
                     yield (x, y), (nx, ny), kind, True
