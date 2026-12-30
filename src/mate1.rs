@@ -12,10 +12,10 @@ use crate::{
 // ATTACK_MASK[kind][promoted][from] ignores blockers, exactly
 // can_attack; a unit test pins the two equal everywhere, so
 // the survivor set is unchanged by construction.
-const ATTACK_MASK: [[[u128; 81]; 2]; 9] = build_attack_masks();
+static ATTACK_MASK: [[[u128; 81]; 2]; 9] = build_attack_masks();
 // Squares sharing a file, rank, or diagonal with each square:
 // a discovered attack can only cover an aligned escape.
-const ALIGNED_MASK: [u128; 81] = build_aligned_masks();
+static ALIGNED_MASK: [u128; 81] = build_aligned_masks();
 
 const fn build_attack_masks() -> [[[u128; 81]; 2]; 9] {
     let mut table = [[[0u128; 81]; 2]; 9];
@@ -28,14 +28,14 @@ const fn build_attack_masks() -> [[[u128; 81]; 2]; 9] {
                 let mut mask = 0u128;
                 let mut to = 0;
                 while to < 81 {
-                    let df = (to % 9) as i32 - (from % 9) as i32;
-                    let dr = (to / 9) as i32 - (from / 9) as i32;
+                    let df = to % 9 - from % 9;
+                    let dr = to / 9 - from / 9;
                     if geometry_attacks(kind as u8, promoted == 1, df, dr) {
-                        mask |= 1u128 << to;
+                        mask |= 1u128 << to as u32;
                     }
                     to += 1;
                 }
-                table[kind][promoted][from] = mask;
+                table[kind as usize][promoted as usize][from as usize] = mask;
                 from += 1;
             }
             promoted += 1;
@@ -52,14 +52,14 @@ const fn build_aligned_masks() -> [u128; 81] {
         let mut mask = 0u128;
         let mut to = 0;
         while to < 81 {
-            let df = (to % 9) as i32 - (from % 9) as i32;
-            let dr = (to / 9) as i32 - (from / 9) as i32;
+            let df: i32 = to % 9 - from % 9;
+            let dr: i32 = to / 9 - from / 9;
             if df == 0 || dr == 0 || df.abs() == dr.abs() {
-                mask |= 1u128 << to;
+                mask |= 1u128 << to as u32;
             }
             to += 1;
         }
-        table[from] = mask;
+        table[from as usize] = mask;
         from += 1;
     }
     table
@@ -214,10 +214,13 @@ mod tests {
     fn masks_match_reference_geometry() {
         for kind in 1..=8u8 {
             for promoted in [false, true] {
-                for from in 0..81 {
+                for (from, mask) in ATTACK_MASK[kind as usize][promoted as usize]
+                    .iter()
+                    .enumerate()
+                {
                     for to in 0..81 {
                         assert_eq!(
-                            ATTACK_MASK[kind as usize][promoted as usize][from] >> to & 1 == 1,
+                            mask >> to & 1 == 1,
                             can_attack(kind, promoted, from, to),
                             "kind {kind} promoted {promoted} {from}->{to}"
                         );
@@ -225,12 +228,12 @@ mod tests {
                 }
             }
         }
-        for from in 0..81 {
+        for (from, mask) in ALIGNED_MASK.iter().enumerate() {
             for to in 0..81 {
                 let aligned = file_of(from) == file_of(to)
                     || rank_of(from) == rank_of(to)
                     || (file_of(from) - file_of(to)).abs() == (rank_of(from) - rank_of(to)).abs();
-                assert_eq!(ALIGNED_MASK[from] >> to & 1 == 1, aligned);
+                assert_eq!(mask >> to & 1 == 1, aligned);
             }
         }
     }
