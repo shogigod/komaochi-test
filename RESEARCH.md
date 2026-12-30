@@ -234,3 +234,13 @@ Ranking cost (~20k nodes/s) is now the candidate-search
 bottleneck, not node count: stage two evaluates every
 defender reply for a 24-move pool. No upper bound is
 proved yet.
+
+Depth 16 in the nocap class was attempted checkpointed
+with a 3B node cap and stopped by judgement: a runtime
+restart killed the first run at 25 minutes, the resumed
+run ran 15 more, and the table sat at its 20M-entry
+capacity evicting (checkpoint stuck at ~536.6MB), so the
+search was thrashing rather than closing. Outcome unknown,
+checkpoint retained. Nocap exhaustive deepening is not the
+main line; candidate extraction plus independent
+verification is.
