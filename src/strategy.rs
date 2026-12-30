@@ -73,7 +73,7 @@ impl MateSolver {
         // re-expands and overwrites with the tighter move.
         let mut expanded: std::collections::HashMap<Position, u32, FastBuildHasher> =
             std::collections::HashMap::default();
-        if !self.collect_strategy(pos, depth, &mut strategy, &mut expanded) {
+        if !self.collect_strategy(pos, depth, 0, &mut strategy, &mut expanded) {
             return None;
         }
         // One move per position must serve every depth the
@@ -91,6 +91,7 @@ impl MateSolver {
         &mut self,
         pos: &Position,
         depth: u32,
+        guide_idx: usize,
         strategy: &mut Strategy,
         expanded: &mut std::collections::HashMap<Position, u32, FastBuildHasher>,
     ) -> bool {
@@ -106,9 +107,9 @@ impl MateSolver {
         }
         let done = if pos.turn == GOTE {
             // Every legal defender reply stays in the strategy.
-            moves
-                .iter()
-                .all(|&mv| self.collect_strategy(&apply(pos, mv), depth - 1, strategy, expanded))
+            moves.iter().all(|&mv| {
+                self.collect_strategy(&apply(pos, mv), depth - 1, guide_idx, strategy, expanded)
+            })
         } else {
             // Best-scoring sente moves first: under a candidate
             // limit or restriction a failing child is unknown
@@ -119,7 +120,20 @@ impl MateSolver {
             let king = pos.king_square(GOTE);
             let mut scored: Vec<(i32, Move)> = moves
                 .iter()
-                .map(|&mv| (attacker_score(pos, mv, &apply(pos, mv), king), mv))
+                .map(|&mv| {
+                    // Guide move first: it is the move the
+                    // proof search actually visited, so its
+                    // child bound is in the table; unvisited
+                    // moves would each need a fresh subproof.
+                    let guide = self.guide_moves.get(guide_idx).is_some_and(|&g| {
+                        g.from() == mv.from()
+                            && g.to() == mv.to()
+                            && g.promote() == mv.promote()
+                            && (g.from().is_some() || g.kind() == mv.kind())
+                    });
+                    let bonus = if guide { 100_000 } else { 0 };
+                    (bonus + attacker_score(pos, mv, &apply(pos, mv), king), mv)
+                })
                 .collect();
             scored.sort_unstable_by_key(|c| -c.0);
             let mut chosen = false;
@@ -133,7 +147,7 @@ impl MateSolver {
                 }
                 if self.mate_within_root(&next, depth - 1)
                     && !self.aborted
-                    && self.collect_strategy(&next, depth - 1, strategy, expanded)
+                    && self.collect_strategy(&next, depth - 1, guide_idx + 1, strategy, expanded)
                 {
                     strategy.insert(*pos, mv);
                     chosen = true;

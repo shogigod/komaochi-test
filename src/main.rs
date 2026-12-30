@@ -128,7 +128,8 @@ fn main() {
         // the only sane mode under a candidate limit or
         // restriction; limited searches never deepen, because
         // their failures are unknown, not disproofs.
-        let (dtm, outcome) = if std::env::var("ONLY").is_ok() || solver.is_limited() {
+        let only_mode = std::env::var("ONLY").is_ok();
+        let (dtm, outcome) = if only_mode || solver.is_limited() {
             let outcome = solver.prove_within(&pos, max_depth);
             (outcome.is_proven().then_some(max_depth), outcome)
         } else {
@@ -175,13 +176,24 @@ fn main() {
                     out += "  }\n}\n";
                     std::fs::write(&path, out).expect("write STRATEGY_JSON");
                 }
-                let pv = solver.principal_variation(&pos, dtm);
+                // ONLY mode claims DTM <= dtm, not exact DTM:
+                // the verified strategy is the acceptance
+                // evidence, and PV/verify_dtm would re-search
+                // exact subproblems (slowest defence, mate in
+                // dtm-2) that the claim does not need.
+                let pv = if only_mode {
+                    Vec::new()
+                } else {
+                    solver.principal_variation(&pos, dtm)
+                };
                 let line: Vec<String> = pv.iter().map(|mv| mv.to_usi()).collect();
                 // A limited proof is a strategy upper bound
                 // (DTM <= dtm), not an exact DTM; exact
                 // verification is a separate search.
                 let verified = if solver.is_limited() {
                     "limited-strategy-upper-bound".to_string()
+                } else if only_mode {
+                    "strategy-upper-bound".to_string()
                 } else {
                     verify_dtm(&pos, dtm).to_string()
                 };
