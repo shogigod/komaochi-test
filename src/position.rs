@@ -242,12 +242,20 @@ impl Move {
     pub fn from_usi(usi: &str) -> Option<Move> {
         let b = usi.as_bytes();
         let square = |i: usize| -> Option<usize> {
-            let file = 9 - (b.get(i)? - b'0') as i32;
-            let rank = (b.get(i + 1)? - b'a') as i32;
-            on_board(file, rank).then(|| sq(file, rank))
+            // Validate before subtracting: bytes below '0'/'a'
+            // underflowed u8 in debug and wrapped in release.
+            let digit = *b.get(i)?;
+            let letter = *b.get(i + 1)?;
+            if !(b'1'..=b'9').contains(&digit) || !(b'a'..=b'i').contains(&letter) {
+                return None;
+            }
+            Some(sq(9 - (digit - b'0') as i32, (letter - b'a') as i32))
         };
         if b.get(1) == Some(&b'*') {
             let kind = b" PLNSGBR".iter().position(|&c| c == b[0])? as u8;
+            if kind == 0 {
+                return None;
+            }
             Some(Move::new(None, square(2)?, kind, false))
         } else {
             Some(Move::new(

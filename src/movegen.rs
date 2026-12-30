@@ -151,9 +151,8 @@ pub(crate) fn legal_moves_depth_into(
             }
             // Uchifuzume: a pawn drop that checkmates is illegal.
             if pawn_drop
-                && kings[next.turn as usize].is_some_and(|k| {
-                    in_check_at(&next, next.turn, k) && !has_king_escape(&next, k)
-                })
+                && kings[next.turn as usize]
+                    .is_some_and(|k| in_check_at(&next, next.turn, k) && !has_king_escape(&next, k))
             {
                 let mut reply = Vec::new();
                 let mut reply_scratch = Vec::new();

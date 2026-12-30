@@ -20,8 +20,10 @@ not tsume-shogi: sente moves need not check, and the shortest
 forced mate may include non-checking preparatory moves. Any
 search restricted to checking moves would be unsound here.
 
-Measured state: exact DTM > 14 (1.83B nodes, 1721 s in the
-predecessor run), so DTM >= 16 if mate is forced at all
+Measured state: exact DTM > 14 (113,026,884 nodes, 54.383 s
+with dirty-depth GHI handling, TT strength fix and defender
+axis-shuttle ordering; the predecessor run took
+1,828,256,838 nodes / 1721 s), so DTM >= 16 if mate is forced at all
 (mate lands on a sente move). A 16-ply mate line exists
 against one defence (rollout, 1/2000 seeds: 5a5b 5g5f 5b4b
 7g7f 4b5b 8h3c+ 5b6c 7f7e 6c7b 7e7d 7b8b 3c5e 8b7b 7d7c+
@@ -37,7 +39,7 @@ attacker-restricted failures were stored in the table and
 checkpoints as disproven bounds. They are not disproofs.
 Outcomes are now proven / disproven / unknown in type and
 CLI; limited failures store no exact bound; checkpoint
-format is KOMAOCHI4, and version-2 files load proven bounds only,
+format is now KOMAOCHI5, and version-2 files load proven bounds only,
 dropping possibly contaminated disproofs. Older checkpoint
 files must not be used as exact evidence. A candidate
 strategy proves an upper bound only through complete
@@ -57,12 +59,14 @@ Upper bound proved (2026-12-30): DTM <= 20 by the 公開された20手手順
 fixed-move strategy (shitate 2h7h 7g7f 7f7e 7e7d 7d7c+ 7c7b
 7h7c+ 8h3c+ on even plies 2..16, exhaustive mate search for
 plies 18..20 against every uwate reply). Certificate:
-`docs/strategy-20.json` (299 strategy entries), generated
+`docs/strategy-20.json` (241 strategy entries), generated
 by `src/bin/strategy20.rs`, verified PASS by the independent
 `tools/verify_strategy.py` (own SFEN parser and move generation,
-481 nodes, 18 checkmate terminals, 3 stalemate terminals;
-the certificate therefore depends on stalemate counting as a
-win in 3 terminal positions). Combined with DTM > 14:
+482 nodes, 21 checkmate terminals, 0 stalemate terminals:
+a pure checkmate certificate, independent of the
+stalemate rule). Rule convention throughout: 合法手が無くなった側の負け
+(the side with no legal move loses; stalemate_is_win in
+the certificate JSON), the standard shogi-AI convention. Combined with DTM > 14:
 16 <= DTM <= 20. Remaining: exact disproof at depth 16, then
 18, or a shorter strategy.
 
@@ -179,8 +183,8 @@ Checkpoints must live on disk, never tmpfs. Explosion is
 checkpointed with a node cap, and in parallel pursue the
 main line: a strong AB engine (YaneuraOu, used not copied)
 proposes the candidate sente tree, the independent verifier
-proves it against every legal defender reply. No upper
-bound is proved yet.
+proves it against every legal defender reply. (Upper bound
+since proved by the fixed-move strategy: DTM <= 20, above.)
 
 ## Strong-engine candidate generation (attempted 2026-12-30)
 
@@ -206,8 +210,10 @@ bound and class. Adding the proving/refuting move (packed
 u32) would let ordering try it first on revisit, and a
 per-depth killer would help defender refutations. Cost:
 entry grows, checkpoint format changes again. Exact sente
-nodes currently explore in raw move order (no sort), so a
-stored best move is the cheapest ordering signal there.
+nodes sort by a cheap score (guide, capture, promotion,
+drop, king distance; depth-1 leaves unsorted), and the
+defender axis shuttle {5a,5b} orders refutations, so a
+stored best move must beat those signals to pay.
 Measure on exact depth 12 and nocap depth 10 before
 adopting; do not adopt on theory.
 
@@ -295,7 +301,7 @@ extending the cap without a better guide or ranking is
 blind search and is not the main line. The 20-ply
 certificate still verifies independently
 (`tools/verify_strategy.py docs/strategy-20.json`: PASS,
-481 nodes, 18 checkmate + 3 stalemate terminals).
+482 nodes, 21 checkmate + 0 stalemate terminals, 241 entries).
 Guide variants in the same fixed-prefix class (7 fixed
 moves, exhaustive tail, target 18) also all fail: tokin to
 6c/8c/6b/8b instead of 7b (44,833 / 35,949 / 39,231 /

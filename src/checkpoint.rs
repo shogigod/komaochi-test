@@ -191,20 +191,27 @@ impl MateSolver {
     // Exact only: a limited search proves an upper bound at one
     // depth (prove_within), never an exact DTM by deepening.
     pub fn solve(&mut self, pos: &Position, max_depth: u32) -> Option<u32> {
-        assert!(!self.is_limited(), "solve is exact-only; use prove_within");
         self.sync_table_capacity();
         if let Err(e) = self.load_checkpoint() {
             eprintln!("checkpoint load failed, ignoring file: {e}");
         }
-        let start = if pos.turn == GOTE { 0 } else { 1 };
-        let found = (start..=max_depth).step_by(2).find(|&depth| {
-            let result = self.mate_within_root(pos, depth);
-            eprintln!("depth {depth} mate {result} nodes {}", self.nodes);
-            result && !self.aborted
-        });
+        let found = self.solve_loaded(pos, max_depth);
         if let Err(e) = self.save_checkpoint() {
             eprintln!("checkpoint save failed: {e}");
         }
+        found
+    }
+
+    // solve without checkpoint IO: principal_variation calls
+    // this per defender reply, and reloading/saving the whole
+    // table each time was pure waste (and reset nothing).
+    pub fn solve_loaded(&mut self, pos: &Position, max_depth: u32) -> Option<u32> {
+        assert!(!self.is_limited(), "solve is exact-only; use prove_within");
+        let start = if pos.turn == GOTE { 0 } else { 1 };
+        let found = (start..=max_depth).step_by(2).find(|&depth| {
+            let result = self.mate_within_root(pos, depth);
+            result && !self.aborted
+        });
         if self.aborted { None } else { found }
     }
 
@@ -235,7 +242,7 @@ impl MateSolver {
                 // Slowest defence: largest exact DTM successor.
                 moves.iter().copied().max_by_key(|&mv| {
                     let next = apply(&current, mv);
-                    self.solve(&next, remaining - 1).unwrap_or(0)
+                    self.solve_loaded(&next, remaining - 1).unwrap_or(0)
                 })
             };
             let Some(mv) = chosen else { break };

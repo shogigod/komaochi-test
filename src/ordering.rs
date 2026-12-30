@@ -1,5 +1,4 @@
 use crate::*;
-
 // Brinkmate attacker relevance: check, attack on the king
 // 15-neighbourhood (5x3 around the king), major-piece
 // promotion or approach, capture near the king.
@@ -47,7 +46,6 @@ pub(crate) fn attacker_relevant(pos: &Position, mv: Move, king: Option<usize>) -
     }
     false
 }
-
 // No-capture strategy class: after this sente move the
 // defender has no legal capture at all, so the defender hand
 // stays empty and every defender reply is a king move (in the
@@ -260,24 +258,38 @@ impl MateSolver {
                     }
                     score
                 } else {
-                    let mut score = defender_score(pos, mv, &sente_squares[..n_sente], king);
                     // Fixed-axis shuttle first: the king
                     // returns to the same squares regardless
                     // of sente move order, so transpositions
                     // of commutative sente sequences merge.
-                    let axis = match self.axis_mode {
-                        1 => Some((sq(4, 0), sq(4, 1))),
-                        2 => Some((sq(4, 1), sq(4, 2))),
-                        _ => None,
+                    // AXIS=3 adds lower-priority anchors for
+                    // when the primary shuttle is illegal or
+                    // mated; AXIS=2 ({5b,5c} alone) lost to
+                    // defender_score on the first move.
+                    let anchors: &[(usize, usize, i32)] = match self.axis_mode {
+                        1 => &[(sq(4, 0), sq(4, 1), 100_000)],
+                        2 => &[(sq(4, 1), sq(4, 2), 100_000)],
+                        3 => &[
+                            (sq(4, 0), sq(4, 1), 100_000),
+                            (sq(4, 1), sq(4, 2), 90_000),
+                            (sq(4, 2), sq(4, 3), 80_000),
+                        ],
+                        _ => &[],
                     };
-                    if let Some((a, b)) = axis
-                        && mv.kind() == KING
-                        && ((mv.from() == Some(a) && mv.to() == b)
-                            || (mv.from() == Some(b) && mv.to() == a))
-                    {
-                        score += 100_000;
+                    let anchor = if mv.kind() == KING {
+                        anchors.iter().find(|&&(a, b, _)| {
+                            (mv.from() == Some(a) && mv.to() == b)
+                                || (mv.from() == Some(b) && mv.to() == a)
+                        })
+                    } else {
+                        None
+                    };
+                    match anchor {
+                        // Anchor score dominates; skip the
+                        // defender_score scan entirely.
+                        Some(&(_, _, bonus)) => bonus,
+                        None => defender_score(pos, mv, &sente_squares[..n_sente], king),
                     }
-                    score
                 };
                 children.push((score, mv));
             }

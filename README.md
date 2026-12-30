@@ -8,7 +8,10 @@ fu-sanbyo (19-piece plus three pawns in hand). Uwate moves first.
 Solving means a proof that shitate mates, with exact distance to
 mate in plies against optimal defence. This is not tsume-shogi:
 the search covers all legal moves, and the shortest forced mate
-may include non-checking preparatory moves.
+may include non-checking preparatory moves. Rule convention:
+合法手が無くなった側の負け (the side with no legal move loses,
+stalemate included), the standard shogi-AI convention; the
+20-ply certificate is pure checkmate and does not depend on it.
 
 The transposition table is fixed-length buckets (four
 entries, depth-preferred replacement, capacity-bounded by

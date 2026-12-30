@@ -6,10 +6,8 @@
 const BUCKET_SIZE: usize = 4;
 const INITIAL_BUCKETS: usize = 1 << 12;
 pub(crate) const DEFAULT_TABLE_CAPACITY: usize = 20_000_000;
-
 // (proven, disproven, limited class bound) for one key.
 pub(crate) type Bounds = (Option<u32>, Option<u32>, Option<(u32, u16)>);
-
 // One bound entry; -1 means no bound on that side. The
 // limited bound is class-relative (see strategy_class): not
 // a disproof, and exact search must never read it.
@@ -183,7 +181,11 @@ impl BoundTable {
             .min_by_key(|entry| strength(entry))
             .unwrap();
         if strength(&new) >= strength(weakest) {
+            // Demote the displaced entry to the always-replace
+            // slot instead of dropping it outright.
+            let demoted = *weakest;
             *weakest = new;
+            bucket[BUCKET_SIZE - 1] = demoted;
         } else {
             bucket[BUCKET_SIZE - 1] = new;
         }

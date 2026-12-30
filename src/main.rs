@@ -126,7 +126,12 @@ fn main() {
         // GUIDE=usi,usi,... orders the guide move first at
         // each sente ply; exact search still tries every move.
         let guide_usi: Vec<String> = std::env::var("GUIDE")
-            .map(|v| v.split(',').map(str::to_string).collect())
+            .map(|v| {
+                v.split(',')
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string)
+                    .collect()
+            })
             .unwrap_or_default();
         solver.guide_moves = guide_usi
             .iter()

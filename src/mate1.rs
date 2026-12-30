@@ -15,7 +15,12 @@ use crate::*;
 // covers stalemate (no legal move loses, check or not),
 // defender drops/other pieces, and squares that were
 // defended only by the vacated piece.
-pub(crate) fn mate_in_1(pos: &Position, king: usize, moves: &[Move], stats: &mut (u64, u64)) -> bool {
+pub(crate) fn mate_in_1(
+    pos: &Position,
+    king: usize,
+    moves: &[Move],
+    stats: &mut (u64, u64),
+) -> bool {
     stats.0 += 1;
     let (kf, kr) = (file_of(king), rank_of(king));
     let mut escapes = [0usize; 8];
@@ -41,8 +46,7 @@ pub(crate) fn mate_in_1(pos: &Position, king: usize, moves: &[Move], stats: &mut
         // every escape must be landable-on, attackable from
         // the landing square by this piece kind, or aligned
         // with the vacated square for a discovered attack.
-        let promoted = mv.promote()
-            || mv.from().is_some_and(|f| cell_promoted(pos.board[f]));
+        let promoted = mv.promote() || mv.from().is_some_and(|f| cell_promoted(pos.board[f]));
         for &u in &escapes[..n_escapes] {
             if u == mv.to() || can_attack(mv.kind(), promoted, mv.to(), u) {
                 continue;
@@ -50,8 +54,7 @@ pub(crate) fn mate_in_1(pos: &Position, king: usize, moves: &[Move], stats: &mut
             if mv.from().is_some_and(|from| {
                 file_of(from) == file_of(u)
                     || rank_of(from) == rank_of(u)
-                    || (file_of(from) - file_of(u)).abs()
-                        == (rank_of(from) - rank_of(u)).abs()
+                    || (file_of(from) - file_of(u)).abs() == (rank_of(from) - rank_of(u)).abs()
             }) {
                 continue;
             }
@@ -70,8 +73,7 @@ pub(crate) fn mate_in_1(pos: &Position, king: usize, moves: &[Move], stats: &mut
             } else if mv.from().is_some_and(|from| {
                 file_of(from) == file_of(u)
                     || rank_of(from) == rank_of(u)
-                    || (file_of(from) - file_of(u)).abs()
-                        == (rank_of(from) - rank_of(u)).abs()
+                    || (file_of(from) - file_of(u)).abs() == (rank_of(from) - rank_of(u)).abs()
             }) && is_attacked(&next, u, SENTE)
             {
                 // Covered by a discovered attack.
@@ -82,8 +84,7 @@ pub(crate) fn mate_in_1(pos: &Position, king: usize, moves: &[Move], stats: &mut
         // Cheap verify first: king escape early-exits. Full
         // reply generation only when the king is trapped but
         // other defender pieces or drops might still move.
-        if !has_king_escape(&next, king)
-            && (bare_defender(&next) || legal_moves(&next).is_empty())
+        if !has_king_escape(&next, king) && (bare_defender(&next) || legal_moves(&next).is_empty())
         {
             return true;
         }
@@ -108,7 +109,7 @@ fn can_attack(kind: u8, promoted: bool, from: usize, to: usize) -> bool {
     if steps(kind, promoted).contains(&(df, dr)) {
         return true;
     }
-    slides(kind, promoted)
-        .iter()
-        .any(|&(sf, sr)| df.signum() == sf && dr.signum() == sr && (sf == 0 || sr == 0 || df.abs() == dr.abs()))
+    slides(kind, promoted).iter().any(|&(sf, sr)| {
+        df.signum() == sf && dr.signum() == sr && (sf == 0 || sr == 0 || df.abs() == dr.abs())
+    })
 }

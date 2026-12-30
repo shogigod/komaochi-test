@@ -27,10 +27,10 @@ pub struct MateSolver {
     // Defender axis shuttle: 0 off, 1={5a,5b}, 2={5b,5c}.
     pub axis_mode: u8,
     pub mate1_analytic: bool,
+    pub store_depth1: bool,
     pub mate1_stats: (u64, u64),
     pub(crate) last_checkpoint_nodes: u64,
 }
-
 impl MateSolver {
     pub fn new() -> MateSolver {
         MateSolver {
@@ -53,16 +53,15 @@ impl MateSolver {
             root_turn: GOTE,
             axis_mode: 1,
             mate1_analytic: true,
+            store_depth1: true,
             mate1_stats: (0, 0),
             last_checkpoint_nodes: 0,
         }
     }
-
     // Transposition table size, for memory accounting.
     pub fn table_len(&self) -> usize {
         self.table.len()
     }
-
     // Mate within `depth` plies, fresh path.
     pub(crate) fn mate_within_root(&mut self, pos: &Position, depth: u32) -> bool {
         self.root_turn = pos.turn;
@@ -76,7 +75,6 @@ impl MateSolver {
         )
         .0
     }
-
     // Mate within `depth` plies from this position? All legal
     // moves are searched: this is not tsume-shogi, and the
     // shortest forced mate may start with non-checking
@@ -282,6 +280,9 @@ impl MateSolver {
     // disproofs: they enter the table only as class-relative
     // bounds, which exact search never reads.
     pub(crate) fn store(&mut self, key: (u64, u64), depth: u32, result: bool, clean: bool) {
+        if depth <= 1 && !self.store_depth1 {
+            return;
+        }
         if !result && !clean && depth >= 4 {
             self.dirty_dropped_ge4 += 1;
         }
