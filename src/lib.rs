@@ -543,6 +543,10 @@ pub struct MateSolver {
     // limit is a valid mate strategy (upper bound); a failure
     // proves nothing. Never mix with exact disproofs.
     pub candidate_limit: usize,
+    // Node cap for bounded experiments (0 = none). Aborted
+    // searches store no bounds and prove nothing either way.
+    pub node_limit: u64,
+    pub aborted: bool,
     // Proven depth (mate within) and disproven depth (no mate
     // within), kept as separate bounds per position.
     table: std::collections::HashMap<Position, (Option<u32>, Option<u32>), FastBuildHasher>,
@@ -650,6 +654,8 @@ impl MateSolver {
         MateSolver {
             nodes: 0,
             candidate_limit: 0,
+            node_limit: 0,
+            aborted: false,
             table: std::collections::HashMap::default(),
             rep_prunes: 0,
             move_pool: Vec::new(),
@@ -670,6 +676,10 @@ impl MateSolver {
 
     // Mate within `depth` plies from this position?
     fn mate_within(&mut self, pos: &Position, depth: u32, path: &mut Vec<Position>) -> bool {
+        if self.aborted || (self.node_limit > 0 && self.nodes >= self.node_limit) {
+            self.aborted = true;
+            return false;
+        }
         self.nodes += 1;
         let key = mirror_canonical(pos);
         // A repeated position can be cut from any mating line, so
@@ -727,7 +737,27 @@ impl MateSolver {
                 let next = apply(pos, mv);
                 let base = attacker_score(pos, mv, &next, king);
                 if self.candidate_limit > 0 {
-                    base * 4 + evaluate(&next)
+                    // Two-ply greedy confinement, the rollout
+                    // policy that finds 18-ply mate lines: the
+                    // worst king reply dominates. Ranking by
+                    // immediate evaluation alone kept the wrong
+                    // candidates and the proof search exploded.
+                    let replies = legal_moves(&next);
+                    let greedy = if replies.is_empty() {
+                        1_000_000
+                    } else {
+                        let worst = replies
+                            .iter()
+                            .map(|&reply| evaluate(&apply(&next, reply)))
+                            .min()
+                            .unwrap_or(0);
+                        worst + evaluate(&next) / 2 + base / 10
+                    };
+                    if path.contains(&mirror_canonical(&next)) {
+                        greedy - 400
+                    } else {
+                        greedy
+                    }
                 } else {
                     base
                 }
@@ -736,12 +766,15 @@ impl MateSolver {
             };
             children.push((score, mv));
         }
-        children.sort_by_key(|c| -c.0);
+        children.sort_unstable_by_key(|c| -c.0);
         if pos.turn == SENTE && self.candidate_limit > 0 {
             children.truncate(self.candidate_limit);
         }
         let mut result = pos.turn == GOTE;
         for i in 0..children.len() {
+            if self.aborted {
+                break;
+            }
             let next = apply(pos, children[i].1);
             let child = self.mate_within(&next, depth - 1, path);
             if pos.turn == SENTE && child {
@@ -765,7 +798,7 @@ impl MateSolver {
     // Record a bound; disproofs using repetition pruning are
     // path-dependent and are not stored.
     fn store(&mut self, key: Position, depth: u32, result: bool, clean: bool) {
-        if !result && !clean {
+        if self.aborted || (!result && !clean) {
             return;
         }
         // Bounded table: depth-14 search OOM-killed at 6 GB with an
@@ -779,6 +812,15 @@ impl MateSolver {
         } else {
             entry.1 = Some(entry.1.map_or(depth, |d| d.max(depth)));
         }
+    }
+
+    // Mate within exactly this depth bound, no iterative
+    // deepening. Candidate-limited proofs are upper bounds and
+    // must be sought directly at the target depth: deepening
+    // through smaller depths first wastes the whole budget on
+    // failures that prove nothing.
+    pub fn prove_within(&mut self, pos: &Position, depth: u32) -> bool {
+        self.mate_within_root(pos, depth)
     }
 
     // Exact DTM in plies, searching up to `max_depth`. Mate lands
@@ -807,6 +849,12 @@ impl MateSolver {
                     .iter()
                     .copied()
                     .find(|&mv| self.mate_within_root(&apply(&current, mv), remaining - 1))
+            } else if self.candidate_limit > 0 {
+                // Sample defence under a candidate-limited proof:
+                // any reply the strategy still mates against.
+                moves.iter().copied().find(|&mv| {
+                    self.mate_within_root(&apply(&current, mv), remaining - 1)
+                })
             } else {
                 // Slowest defence: largest exact DTM successor.
                 moves.iter().copied().max_by_key(|&mv| {
@@ -903,7 +951,7 @@ impl ProofSearch {
                 .collect();
             if pos.turn == SENTE {
                 // OR node: pn = min child pn, dn = sum child dn.
-                children.sort_by_key(|c| c.2);
+                children.sort_unstable_by_key(|c| c.2);
                 pn = children.iter().map(|c| c.2).min().unwrap_or(INF);
                 dn = children.iter().map(|c| c.3).sum::<u64>().min(INF);
                 if pn == 0 || dn == 0 || pn >= pn_limit || dn >= dn_limit {
@@ -916,7 +964,7 @@ impl ProofSearch {
                 self.search(&next, child_pn_limit, child_dn_limit);
             } else {
                 // AND node: pn = sum child pn, dn = min child dn.
-                children.sort_by_key(|c| c.3);
+                children.sort_unstable_by_key(|c| c.3);
                 pn = children.iter().map(|c| c.2).sum::<u64>().min(INF);
                 dn = children.iter().map(|c| c.3).min().unwrap_or(INF);
                 if pn == 0 || dn == 0 || pn >= pn_limit || dn >= dn_limit {
@@ -1112,7 +1160,7 @@ impl Engine {
         if scored.is_empty() {
             scored = moves.iter().map(|&mv| (0, mv)).collect();
         }
-        scored.sort_by_key(|c| -c.0);
+        scored.sort_unstable_by_key(|c| -c.0);
         scored.into_iter().map(|c| c.1).collect()
     }
 
@@ -1337,7 +1385,7 @@ pub fn rollout(pos: &Position, seed: u64, max_plies: u32) -> Option<Vec<Move>> {
                     (score, mv)
                 })
                 .collect();
-            scored.sort_by_key(|c| -c.0);
+            scored.sort_unstable_by_key(|c| -c.0);
             if next_rand() % 100 < 15 && scored.len() > 1 {
                 // Exploration among the leading candidates.
                 let pool = scored.len().min(8);

@@ -88,13 +88,32 @@ fn main() {
         if let Ok(cand) = std::env::var("CAND") {
             solver.candidate_limit = cand.parse().unwrap_or(0);
         }
-        let dtm = solver.solve(&pos, max_depth);
+        if let Ok(nodes) = std::env::var("NODES") {
+            solver.node_limit = nodes.parse().unwrap_or(0);
+        }
+        // ONLY=1 seeks a proof directly at the target depth,
+        // the only sane mode under a candidate limit.
+        let dtm = if std::env::var("ONLY").is_ok() {
+            solver.prove_within(&pos, max_depth).then_some(max_depth)
+        } else {
+            solver.solve(&pos, max_depth)
+        };
         let elapsed = start.elapsed().as_secs_f64();
         match dtm {
             Some(dtm) => {
+                // PV extraction re-searches; the node cap was
+                // for the proof attempt, not for reading it back.
+                solver.node_limit = 0;
+                solver.aborted = false;
                 let pv = solver.principal_variation(&pos, dtm);
                 let line: Vec<String> = pv.iter().map(|mv| mv.to_usi()).collect();
-                let verified = verify_dtm(&pos, dtm);
+                // A candidate-limited proof is a strategy upper
+                // bound; exact verification is a separate search.
+                let verified = if solver.candidate_limit > 0 {
+                    "candidate-strategy".to_string()
+                } else {
+                    verify_dtm(&pos, dtm).to_string()
+                };
                 println!(
                     "handicap {name} sfen {} dtm {dtm} nodes {} time {elapsed:.3}s verified {verified} pv {}",
                     pos.to_sfen(),
@@ -103,10 +122,11 @@ fn main() {
                 );
             }
             None => println!(
-                "handicap {name} sfen {} dtm >{max_depth} nodes {} table {} time {elapsed:.3}s",
+                "handicap {name} sfen {} dtm >{max_depth} nodes {} table {} aborted {} time {elapsed:.3}s",
                 pos.to_sfen(),
                 solver.nodes,
-                solver.table_len()
+                solver.table_len(),
+                solver.aborted
             ),
         }
     }

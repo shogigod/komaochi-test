@@ -79,6 +79,27 @@ fn nifu_and_dead_drops() {
     );
 }
 
+// Direct-depth proof and node-cap abort: gold drop mates in
+// one ply in the uchifuzume fixture, and a capped search on
+// the 19-piece handicap aborts without claiming a result.
+#[test]
+fn prove_within_and_node_cap() {
+    let mut pos = Position::empty();
+    pos.board[sq(8, 0)] = cell(KING, GOTE, false);
+    pos.board[sq(7, 2)] = cell(GOLD, SENTE, false);
+    pos.board[sq(6, 2)] = cell(KNIGHT, SENTE, false);
+    pos.board[sq(4, 8)] = cell(KING, SENTE, false);
+    pos.hands[SENTE as usize][(GOLD - 1) as usize] = 1;
+    let mut solver = MateSolver::new();
+    assert!(!solver.prove_within(&pos, 0));
+    assert!(solver.prove_within(&pos, 1));
+    let mut capped = MateSolver::new();
+    capped.node_limit = 10;
+    assert!(!capped.prove_within(&handicap("19").unwrap(), 18));
+    assert!(capped.aborted);
+    assert_eq!(capped.table_len(), 0);
+}
+
 fn file_is(s: usize, file: usize) -> bool {
     s % 9 == file
 }
