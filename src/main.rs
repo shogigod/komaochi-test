@@ -56,9 +56,10 @@ fn main() {
                 );
             }
             None => println!(
-                "handicap {name} sfen {} dtm >{max_depth} nodes {} time {elapsed:.3}s",
+                "handicap {name} sfen {} dtm >{max_depth} nodes {} table {} time {elapsed:.3}s",
                 pos.to_sfen(),
-                solver.nodes
+                solver.nodes,
+                solver.table_len()
             ),
         }
     }

@@ -52,12 +52,30 @@ fn on_board(file: i32, rank: i32) -> bool {
     (0..9).contains(&file) && (0..9).contains(&rank)
 }
 
-#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Position {
     pub board: [u8; 81],
     // Hand counts by kind - 1 (pawn..rook), per owner.
     pub hands: [[u8; 7]; 2],
     pub turn: u8,
+}
+
+// Chunked hash: board and hands as u64 words, not byte by byte.
+impl std::hash::Hash for Position {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        for chunk in self.board.chunks_exact(8) {
+            state.write_u64(u64::from_le_bytes(chunk.try_into().unwrap()));
+        }
+        state.write_u8(self.board[80]);
+        for owner in 0..2 {
+            let mut word = 0u64;
+            for kind in 0..7 {
+                word |= (self.hands[owner][kind] as u64) << (8 * kind);
+            }
+            state.write_u64(word);
+        }
+        state.write_u8(self.turn);
+    }
 }
 
 impl Position {
@@ -256,13 +274,15 @@ fn is_dead(kind: u8, owner: u8, s: usize) -> bool {
     }
 }
 
-// Is a square attacked by an owner? Direct piece-to-target test:
-// step patterns by delta, sliding patterns with a clear path.
-pub fn is_attacked(pos: &Position, target: usize, by: u8) -> bool {
+// Does the piece on `s` attack `target`? Direct piece-to-target
+// test: step patterns by delta, sliding patterns with clear path.
+fn piece_attacks(pos: &Position, s: usize, target: usize) -> bool {
+    let c = pos.board[s];
+    let by = cell_owner(c);
     let (tf, tr) = (file_of(target), rank_of(target));
-    for (s, &c) in pos.board.iter().enumerate() {
-        if c == 0 || cell_owner(c) != by || s == target {
-            continue;
+    {
+        if c == 0 || s == target {
+            return false;
         }
         let (f, r) = (file_of(s), rank_of(s));
         let df = tf - f;
@@ -319,6 +339,14 @@ pub fn is_attacked(pos: &Position, target: usize, by: u8) -> bool {
     false
 }
 
+// Is a square attacked by an owner?
+pub fn is_attacked(pos: &Position, target: usize, by: u8) -> bool {
+    pos.board
+        .iter()
+        .enumerate()
+        .any(|(s, &c)| c != 0 && cell_owner(c) == by && piece_attacks(pos, s, target))
+}
+
 pub fn in_check(pos: &Position, owner: u8) -> bool {
     match pos.king_square(owner) {
         Some(k) => is_attacked(pos, k, 1 - owner),
@@ -350,10 +378,10 @@ pub fn apply(pos: &Position, mv: Move) -> Position {
 
 // Pseudo-legal moves: movement, drops, nifu, dead squares, but not
 // king safety or uchifuzume.
-fn pseudo_moves(pos: &Position) -> Vec<Move> {
+fn pseudo_moves_into(pos: &Position, moves: &mut Vec<Move>) {
     let owner = pos.turn;
     let dir = if owner == SENTE { 1 } else { -1 };
-    let mut moves = Vec::new();
+    moves.clear();
     for (s, &c) in pos.board.iter().enumerate() {
         if c == 0 || cell_owner(c) != owner {
             continue;
@@ -445,50 +473,64 @@ fn pseudo_moves(pos: &Position) -> Vec<Move> {
             });
         }
     }
-    moves
 }
 
 // Full legal moves, including king safety and uchifuzume.
 pub fn legal_moves(pos: &Position) -> Vec<Move> {
-    legal_moves_depth(pos, 0)
+    let mut out = Vec::new();
+    let mut scratch = Vec::new();
+    legal_moves_into(pos, &mut out, &mut scratch);
+    out
 }
 
-fn legal_moves_depth(pos: &Position, depth: u32) -> Vec<Move> {
+// Legal moves into reusable buffers (search hot path).
+fn legal_moves_into(pos: &Position, out: &mut Vec<Move>, scratch: &mut Vec<Move>) {
+    legal_moves_depth_into(pos, 0, out, scratch)
+}
+
+fn legal_moves_depth_into(
+    pos: &Position,
+    depth: u32,
+    out: &mut Vec<Move>,
+    scratch: &mut Vec<Move>,
+) {
     // King safety needs a full check only when in check, moving
     // the king, or moving a piece aligned with the king (the only
     // pieces that can be shielding it from a sliding attacker).
     let king = pos.king_square(pos.turn);
     let checked = in_check(pos, pos.turn);
-    pseudo_moves(pos)
-        .into_iter()
-        .filter(|&mv| {
-            let needs_check = checked
-                || match (mv.from, king) {
-                    (Some(from), Some(k)) => {
-                        from == k
-                            || file_of(from) == file_of(k)
-                            || rank_of(from) == rank_of(k)
-                            || (file_of(from) - file_of(k)).abs()
-                                == (rank_of(from) - rank_of(k)).abs()
-                    }
-                    _ => false,
-                };
+    pseudo_moves_into(pos, scratch);
+    out.clear();
+    for i in 0..scratch.len() {
+        let mv = scratch[i];
+        let needs_check = checked
+            || match (mv.from, king) {
+                (Some(from), Some(k)) => {
+                    from == k
+                        || file_of(from) == file_of(k)
+                        || rank_of(from) == rank_of(k)
+                        || (file_of(from) - file_of(k)).abs() == (rank_of(from) - rank_of(k)).abs()
+                }
+                _ => false,
+            };
+        let pawn_drop = mv.from.is_none() && mv.kind == PAWN && depth < 2;
+        if needs_check || pawn_drop {
             let next = apply(pos, mv);
             if needs_check && in_check(&next, pos.turn) {
-                return false;
+                continue;
             }
             // Uchifuzume: a pawn drop that checkmates is illegal.
-            if mv.from.is_none()
-                && mv.kind == PAWN
-                && depth < 2
-                && in_check(&next, next.turn)
-                && legal_moves_depth(&next, depth + 1).is_empty()
-            {
-                return false;
+            if pawn_drop && in_check(&next, next.turn) {
+                let mut reply = Vec::new();
+                let mut reply_scratch = Vec::new();
+                legal_moves_depth_into(&next, depth + 1, &mut reply, &mut reply_scratch);
+                if reply.is_empty() {
+                    continue;
+                }
             }
-            true
-        })
-        .collect()
+        }
+        out.push(mv);
+    }
 }
 
 // Exact mate search: sente (shitate) mates gote (uwate).
@@ -503,6 +545,10 @@ pub struct MateSolver {
     // Repetition prunes in the current search; a disproof that
     // used one is path-dependent and must not enter the table.
     rep_prunes: u64,
+    // Reusable move buffers per recursion depth (two per level:
+    // legal moves and pseudo-legal scratch), plus scored moves.
+    move_pool: Vec<Vec<Move>>,
+    scored_pool: Vec<Vec<(i32, Move)>>,
 }
 
 // Fast non-cryptographic hasher for position keys.
@@ -524,15 +570,33 @@ impl std::hash::Hasher for FastHasher {
     fn write_usize(&mut self, n: usize) {
         self.0 = (self.0 ^ n as u64).wrapping_mul(0x100000001b3);
     }
+    fn write_u64(&mut self, n: u64) {
+        self.0 = (self.0 ^ n).wrapping_mul(0x100000001b3);
+        self.0 ^= self.0 >> 29;
+    }
 }
 pub type FastBuildHasher = std::hash::BuildHasherDefault<FastHasher>;
 
 // Attacker ordering score: checks, captures, promotions, and
-// moves landing near the gote king first.
-fn attacker_score(pos: &Position, mv: Move, next: &Position) -> i32 {
+// moves landing near the gote king first. Check detection is
+// moved-piece plus discovered attack through the vacated square;
+// the gote king is not in check before a legal sente move.
+fn attacker_score(pos: &Position, mv: Move, next: &Position, king: Option<usize>) -> i32 {
     let mut score = 0;
-    if in_check(next, GOTE) {
-        score += 1000;
+    if let Some(k) = king {
+        let discovered = match mv.from {
+            Some(from) => {
+                file_of(from) == file_of(k)
+                    || rank_of(from) == rank_of(k)
+                    || (file_of(from) - file_of(k)).abs() == (rank_of(from) - rank_of(k)).abs()
+            }
+            None => false,
+        };
+        if piece_attacks(next, mv.to, k) || (discovered && is_attacked(next, k, SENTE)) {
+            score += 1000;
+        }
+        let dist = (file_of(mv.to) - file_of(k)).abs() + (rank_of(mv.to) - rank_of(k)).abs();
+        score += (12 - dist) * 8;
     }
     if pos.board[mv.to] != 0 {
         score += 200 + cell_kind(pos.board[mv.to]) as i32 * 10;
@@ -543,27 +607,25 @@ fn attacker_score(pos: &Position, mv: Move, next: &Position) -> i32 {
     if mv.from.is_none() {
         score += 80;
     }
-    if let Some(k) = pos.king_square(GOTE) {
-        let dist = (file_of(mv.to) - file_of(k)).abs() + (rank_of(mv.to) - rank_of(k)).abs();
-        score += (12 - dist) * 8;
-    }
     score
 }
 
 // Defender ordering score: captures, distance from sente pieces,
 // and king mobility first, so an escape is found early.
-fn defender_score(pos: &Position, mv: Move, next: &Position) -> i32 {
+fn defender_score(pos: &Position, mv: Move, sente_squares: &[usize], king: Option<usize>) -> i32 {
     let mut score = 0;
     if pos.board[mv.to] != 0 {
         score += 500 + cell_kind(pos.board[mv.to]) as i32 * 20;
     }
-    if let Some(k) = next.king_square(GOTE) {
+    if let Some(k0) = king {
+        let k = if mv.kind == KING { mv.to } else { k0 };
         let mut nearest = 18;
-        for (s, &c) in next.board.iter().enumerate() {
-            if c != 0 && cell_owner(c) == SENTE {
-                let dist = (file_of(s) - file_of(k)).abs() + (rank_of(s) - rank_of(k)).abs();
-                nearest = nearest.min(dist);
+        for &s in sente_squares {
+            if s == mv.to {
+                continue;
             }
+            let dist = (file_of(s) - file_of(k)).abs() + (rank_of(s) - rank_of(k)).abs();
+            nearest = nearest.min(dist);
         }
         score += nearest * 20;
         // Neighbour squares on the board (mobility room).
@@ -585,7 +647,14 @@ impl MateSolver {
             nodes: 0,
             table: std::collections::HashMap::default(),
             rep_prunes: 0,
+            move_pool: Vec::new(),
+            scored_pool: Vec::new(),
         }
+    }
+
+    // Transposition table size, for memory accounting.
+    pub fn table_len(&self) -> usize {
+        self.table.len()
     }
 
     // Mate within `depth` plies, fresh path.
@@ -612,46 +681,69 @@ impl MateSolver {
                 return false;
             }
         }
-        let moves = legal_moves(pos);
-        if moves.is_empty() {
+        // Take this depth's reusable buffers.
+        let level = path.len();
+        while self.move_pool.len() < 2 * level + 2 {
+            self.move_pool.push(Vec::new());
+        }
+        while self.scored_pool.len() < level + 1 {
+            self.scored_pool.push(Vec::new());
+        }
+        let mut moves = std::mem::take(&mut self.move_pool[2 * level]);
+        let mut scratch = std::mem::take(&mut self.move_pool[2 * level + 1]);
+        let mut children = std::mem::take(&mut self.scored_pool[level]);
+        legal_moves_into(pos, &mut moves, &mut scratch);
+        if moves.is_empty() || depth == 0 {
             // No legal move loses: mate iff gote to move.
-            let result = pos.turn == GOTE;
+            let result = moves.is_empty() && pos.turn == GOTE;
+            self.move_pool[2 * level] = moves;
+            self.move_pool[2 * level + 1] = scratch;
+            self.scored_pool[level] = children;
             self.store(key, depth, result, true);
             return result;
         }
-        if depth == 0 {
-            self.store(key, depth, false, true);
-            return false;
-        }
         let prunes_before = self.rep_prunes;
-        path.push(key.clone());
+        path.push(key);
         // Children with ordering scores, best first for the mover.
-        let mut children: Vec<(i32, Position)> = moves
-            .iter()
-            .map(|&mv| {
+        let king = pos.king_square(GOTE);
+        let mut sente_squares = [0usize; 81];
+        let mut n_sente = 0;
+        if pos.turn == GOTE {
+            for (sq_idx, &c) in pos.board.iter().enumerate() {
+                if c != 0 && cell_owner(c) == SENTE {
+                    sente_squares[n_sente] = sq_idx;
+                    n_sente += 1;
+                }
+            }
+        }
+        children.clear();
+        for &mv in &moves {
+            let score = if pos.turn == SENTE {
                 let next = apply(pos, mv);
-                let score = if pos.turn == SENTE {
-                    attacker_score(pos, mv, &next)
-                } else {
-                    defender_score(pos, mv, &next)
-                };
-                (score, next)
-            })
-            .collect();
+                attacker_score(pos, mv, &next, king)
+            } else {
+                defender_score(pos, mv, &sente_squares[..n_sente], king)
+            };
+            children.push((score, mv));
+        }
         children.sort_by_key(|c| -c.0);
-        let result = if pos.turn == SENTE {
-            // Attacker: one mating move suffices.
-            children
-                .iter()
-                .any(|(_, next)| self.mate_within(next, depth - 1, path))
-        } else {
-            // Defender: every reply must still mate; ordered so a
-            // surviving reply is tried first.
-            children
-                .iter()
-                .all(|(_, next)| self.mate_within(next, depth - 1, path))
-        };
+        let mut result = pos.turn == GOTE;
+        for i in 0..children.len() {
+            let next = apply(pos, children[i].1);
+            let child = self.mate_within(&next, depth - 1, path);
+            if pos.turn == SENTE && child {
+                result = true;
+                break;
+            }
+            if pos.turn == GOTE && !child {
+                result = false;
+                break;
+            }
+        }
         path.pop();
+        self.move_pool[2 * level] = moves;
+        self.move_pool[2 * level + 1] = scratch;
+        self.scored_pool[level] = children;
         let clean = self.rep_prunes == prunes_before;
         self.store(key, depth, result, clean);
         result
@@ -691,9 +783,10 @@ impl MateSolver {
                 break;
             }
             let chosen = if current.turn == SENTE {
-                moves.iter().copied().find(|&mv| {
-                    self.mate_within_root(&apply(&current, mv), remaining - 1)
-                })
+                moves
+                    .iter()
+                    .copied()
+                    .find(|&mv| self.mate_within_root(&apply(&current, mv), remaining - 1))
             } else {
                 // Slowest defence: largest exact DTM successor.
                 moves.iter().copied().max_by_key(|&mv| {
