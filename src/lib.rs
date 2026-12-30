@@ -755,6 +755,11 @@ impl MateSolver {
         if !result && !clean {
             return;
         }
+        // Bounded table: depth-14 search OOM-killed at 6 GB with an
+        // unbounded table. Clearing loses bounds, never soundness.
+        if self.table.len() >= 8_000_000 && !self.table.contains_key(&key) {
+            self.table.clear();
+        }
         let entry = self.table.entry(key).or_insert((None, None));
         if result {
             entry.0 = Some(entry.0.map_or(depth, |d| d.min(depth)));
