@@ -29,6 +29,6 @@ cargo test --release
 
 | handicap | DTM (plies) | nodes | time |
 |---|---:|---:|---:|
-| 19-piece | >12 (exact search); shortest rollout mate line 18 plies (not a proof) | 52,575,609 up to depth 12 | 102 s |
+| 19-piece | >14 (exact search); shortest rollout mate line 18 plies (not a proof) | 1,828,256,838 up to depth 14 | 1721 s |
 | 10-piece | unsolved | | |
 | fu-sanbyo | unsolved | | |
