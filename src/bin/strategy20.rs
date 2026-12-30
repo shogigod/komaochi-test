@@ -1,6 +1,5 @@
-//! Published 20-ply upper-bound certificate for the
-//! 19-piece handicap: fixed shitate moves, exhaustive tail
-//! against every uwate reply, JSON for independent checking.
+//! Upper-bound strategy certificate (HANDICAP/TARGET/FIXED):
+//! fixed shitate moves, exhaustive tail, JSON for checking.
 
 use komaochi_test::{
     MateSolver, Move, Position, SHITATE, SearchOutcome, UWATE, apply, handicap, in_check,
@@ -135,7 +134,10 @@ fn main() {
     // Plies left after the fixed prefix and one uwate reply.
     let tail = target - (2 * fixed.len() as u32 + 1);
     assert!(tail % 2 == 1, "tail must end on a shitate move");
-    let start = handicap("19").expect("19-piece handicap");
+    // HANDICAP selects the standard form; default is the
+    // published 19-piece certificate.
+    let name = std::env::var("HANDICAP").unwrap_or_else(|_| "19".to_string());
+    let start = handicap(&name).expect("known handicap");
     let mut cert = Cert::default();
     // Solver tail: exact MateSolver per frontier root (TT,
     // guide, checkpoint, node cap); SFEN-memo tail cannot
@@ -146,12 +148,23 @@ fn main() {
             solver.table_capacity = cap;
         }
         solver.node_limit = env_num("NODES").unwrap_or(0);
+        // CAND: limited tail proof is a complete strategy;
+        // limited failure is unknown, never a refutation.
+        solver.candidate_limit = env_num("CAND").unwrap_or(0);
         if let Ok(path) = std::env::var("CHECKPOINT") {
             solver.checkpoint_path = Some(path.into());
             solver.checkpoint_interval = env_num("CHECKPOINT_NODES").unwrap_or(10_000_000);
         }
         let fixed_refs: Vec<&str> = fixed.iter().map(String::as_str).collect();
-        let guide: Vec<&str> = if fixed_refs == FIXED[..fixed.len()] {
+        // GUIDE=usi,... overrides the tail guide (ordering
+        // only); default is the rest of the published line.
+        let guide_env: Vec<String> = match std::env::var("GUIDE") {
+            Ok(seq) if !seq.is_empty() => seq.split(',').map(str::to_string).collect(),
+            _ => Vec::new(),
+        };
+        let guide: Vec<&str> = if !guide_env.is_empty() {
+            guide_env.iter().map(String::as_str).collect()
+        } else if fixed_refs == FIXED[..fixed.len()] {
             FIXED[fixed.len()..].to_vec()
         } else {
             Vec::new()
@@ -191,7 +204,7 @@ fn main() {
             cert.stalemate_terminals,
             probe.as_ref().map_or(0, |p| p.frontier)
         );
-        emit(&cert, target, &fixed);
+        emit(&cert, target, &fixed, &name, &start);
         std::process::exit(if ok { 0 } else { 1 });
     }
     // Expand every uwate reply through the fixed shitate moves.
@@ -266,16 +279,16 @@ fn main() {
         cert.stalemate_terminals,
         cert.king_squares_17
     );
-    emit(&cert, target, &fixed);
+    emit(&cert, target, &fixed, &name, &start);
     std::process::exit(if ok { 0 } else { 1 });
 }
 // Emit the certificate JSON on stdout.
-fn emit(cert: &Cert, target: u32, fixed: &[String]) {
+fn emit(cert: &Cert, target: u32, fixed: &[String], name: &str, start: &Position) {
     println!("{{");
-    println!("  \"handicap\": \"19\",");
+    println!("  \"handicap\": {name:?},");
     println!("  \"claim\": \"DTM <= {target}\",");
     println!("  \"stalemate_is_win\": true,");
-    println!("  \"initial_sfen\": \"4k4/9/9/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w -\",");
+    println!("  \"initial_sfen\": {:?},", start.to_sfen());
     println!("  \"fixed_shitate_moves\": {:?},", fixed);
     println!("  \"checkmate_terminals\": {},", cert.checkmate_terminals);
     println!("  \"stalemate_terminals\": {},", cert.stalemate_terminals);
