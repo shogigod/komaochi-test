@@ -46,10 +46,10 @@ fn main() {
                 let pos = handicap("19").unwrap();
                 let result = solver.prove_within(&pos, depth);
                 eprintln!(
-                    "stats depth{depth} rep_prunes={} dirty_dropped_ge4={} gote_hand_nodes={} mate1={:?}",
+                    "stats depth{depth} rep_prunes={} dirty_dropped_ge4={} uwate_hand_nodes={} mate1={:?}",
                     solver.rep_prunes,
                     solver.dirty_dropped_ge4,
-                    solver.gote_hand_nodes,
+                    solver.uwate_hand_nodes,
                     solver.mate1_stats
                 );
                 (result, solver.nodes, solver.table_len())
@@ -98,6 +98,22 @@ fn main() {
         let pos = handicap("19").unwrap();
         let result = solver.prove_within(&pos, 18);
         (result, solver.nodes, solver.table_len())
+    });
+    // Fixed-prefix class at depth 18, first five published
+    // moves fixed, exact solver tail: the class fails (a
+    // frontier root is exactly not mate in the tail), which
+    // is unknown for DTM, never a disproof. Pins solver-tail
+    // frontier probing and shitate-root guide alignment.
+    run("19-fixed5-depth18", SearchOutcome::Unknown, || {
+        let mut solver = MateSolver::new();
+        let pos = handicap("19").unwrap();
+        let fixed = ["2h7h", "7g7f", "7f7e", "7e7d", "7d7c+"];
+        let guide = ["7c7b", "7h7c+", "8h3c+"];
+        let probe = solver
+            .probe_fixed_prefix(&pos, &fixed, &guide, 18)
+            .expect("fixed prefix legal");
+        assert!(probe.refuting.is_some(), "class failure is exact");
+        (probe.outcome, solver.nodes, solver.table_len())
     });
     // Mate in one: gold drop mates, from the uchifuzume fixture.
     run("mate1-gold-drop", SearchOutcome::Proven, || {

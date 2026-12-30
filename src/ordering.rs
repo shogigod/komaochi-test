@@ -94,7 +94,7 @@ pub(crate) fn attacker_score(
 pub(crate) fn defender_score(
     pos: &Position,
     mv: Move,
-    sente_squares: &[(usize, i32, i32)],
+    shitate_squares: &[(usize, i32, i32)],
     king: Option<usize>,
 ) -> i32 {
     let mut score = 0;
@@ -105,7 +105,7 @@ pub(crate) fn defender_score(
         let k = if mv.kind() == KING { mv.to() } else { k0 };
         let (kf, kr) = (file_of(k), rank_of(k));
         let mut nearest = 18;
-        for &(s, sf, sr) in sente_squares {
+        for &(s, sf, sr) in shitate_squares {
             if s == mv.to() {
                 continue;
             }
@@ -150,13 +150,13 @@ impl MateSolver {
         // loops over moves and shitate pieces would otherwise
         // repeat the same table lookups.
         let king_coords = king.map(|k| (file_of(k), rank_of(k)));
-        let mut sente_squares = [(0usize, 0i32, 0i32); 81];
-        let mut n_sente = 0;
+        let mut shitate_squares = [(0usize, 0i32, 0i32); 81];
+        let mut n_shitate = 0;
         if pos.turn == UWATE {
             for (sq_idx, &c) in pos.board.iter().enumerate() {
                 if c != 0 && cell_owner(c) == SHITATE {
-                    sente_squares[n_sente] = (sq_idx, file_of(sq_idx), rank_of(sq_idx));
-                    n_sente += 1;
+                    shitate_squares[n_shitate] = (sq_idx, file_of(sq_idx), rank_of(sq_idx));
+                    n_shitate += 1;
                 }
             }
         }
@@ -180,12 +180,10 @@ impl MateSolver {
                     // promotion, drop, and king distance. The full
                     // attacker score cost more than it saved.
                     let mut score = 0;
-                    // Guide move for this shitate ply first.
-                    // Path includes this node: shitate move k sits
-                    // at path 2k (uwate root) or 2k-1 (shitate
-                    // root). Ordering only; subtree re-searches
-                    // reset the path, so the guide may misalign
-                    // there: still sound.
+                    // Guide move for this shitate ply first: shitate
+                    // move k sits at path 2k (uwate root) or 2k-1
+                    // (shitate root); subtree re-searches may
+                    // misalign it, still sound (ordering only).
                     let guide = if self.root_turn == SHITATE {
                         path.len().saturating_sub(1) / 2
                     } else {
@@ -263,7 +261,7 @@ impl MateSolver {
                                 }
                         }
                         None => {
-                            defender_score(pos, mv, &sente_squares[..n_sente], king)
+                            defender_score(pos, mv, &shitate_squares[..n_shitate], king)
                                 + if best
                                     .is_some_and(|b| b.from() == mv.from() && b.to() == mv.to())
                                 {

@@ -52,7 +52,7 @@ fn strength(entry: &Entry) -> i8 {
     entry.proven.max(entry.disproven).max(entry.limited)
 }
 // Can a limited bound stored for `stored` answer a query in
-// class `current`? Encoding: bits 0-1 sente filters, bits 2+
+// class `current`? Encoding: bits 0-1 shitate filters, bits 2+
 // candidate limit. A filter-only bound covers every move
 // passing its filters, so it answers any query whose filters
 // include them (query move set is a subset). A candidate

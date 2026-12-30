@@ -5,7 +5,7 @@ use crate::{
     cell_promoted, file_of, in_check_at, is_attacked, on_board, rank_of, sq,
 };
 pub fn evaluate(pos: &Position) -> i32 {
-    evaluate_with_gote_king(pos, pos.king_square(UWATE))
+    evaluate_with_uwate_king(pos, pos.king_square(UWATE))
 }
 
 // Piece values by kind, shitate perspective.
@@ -77,9 +77,9 @@ pub(crate) fn king_capture_base(base: i32, captured: u8, to: usize) -> i32 {
 // King-dependent part: close-range confinement, edge
 // proximity, neighbour coverage, and check. The close-range
 // scan visits only the radius-4 diamond around the king.
-pub(crate) fn king_confinement(pos: &Position, gote_king: Option<usize>) -> i32 {
+pub(crate) fn king_confinement(pos: &Position, uwate_king: Option<usize>) -> i32 {
     let mut score = 0;
-    if let Some(k) = gote_king {
+    if let Some(k) = uwate_king {
         let (kf, kr) = (file_of(k), rank_of(k));
         for df in -4i32..=4 {
             let rem = 4 - df.abs();
@@ -151,8 +151,8 @@ pub(crate) fn king_confinement(pos: &Position, gote_king: Option<usize>) -> i32 
 // board for the king per reply is pure waste there. Exactly
 // material_base plus king_confinement; the split exists so
 // ranking can reuse the base across king replies.
-pub(crate) fn evaluate_with_gote_king(pos: &Position, gote_king: Option<usize>) -> i32 {
-    material_base(pos) + king_confinement(pos, gote_king)
+pub(crate) fn evaluate_with_uwate_king(pos: &Position, uwate_king: Option<usize>) -> i32 {
+    material_base(pos) + king_confinement(pos, uwate_king)
 }
 
 #[cfg(test)]

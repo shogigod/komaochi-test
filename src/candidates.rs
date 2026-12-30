@@ -131,7 +131,7 @@ impl MateSolver {
                             };
                             child_base + king_confinement(&child, Some(reply.to()))
                         } else {
-                            evaluate_with_gote_king(&child, king)
+                            evaluate_with_uwate_king(&child, king)
                         }
                     })
                     .min()

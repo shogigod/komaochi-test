@@ -26,13 +26,13 @@ impl Engine {
     // Ordered candidate moves, best first for the mover.
     fn candidates(&self, pos: &Position, moves: &[Move]) -> Vec<Move> {
         let king = pos.king_square(UWATE);
-        let mut sente_squares = [(0usize, 0i32, 0i32); 81];
-        let mut n_sente = 0;
+        let mut shitate_squares = [(0usize, 0i32, 0i32); 81];
+        let mut n_shitate = 0;
         if pos.turn == UWATE {
             for (sq_idx, &c) in pos.board.iter().enumerate() {
                 if c != 0 && cell_owner(c) == SHITATE {
-                    sente_squares[n_sente] = (sq_idx, file_of(sq_idx), rank_of(sq_idx));
-                    n_sente += 1;
+                    shitate_squares[n_shitate] = (sq_idx, file_of(sq_idx), rank_of(sq_idx));
+                    n_shitate += 1;
                 }
             }
         }
@@ -40,7 +40,7 @@ impl Engine {
             .iter()
             .filter_map(|&mv| {
                 if pos.turn == UWATE {
-                    let score = defender_score(pos, mv, &sente_squares[..n_sente], king);
+                    let score = defender_score(pos, mv, &shitate_squares[..n_shitate], king);
                     return Some((score, mv));
                 }
                 let next = apply(pos, mv);
