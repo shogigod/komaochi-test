@@ -51,7 +51,7 @@ impl MateSolver {
             table_capacity: DEFAULT_TABLE_CAPACITY,
             guide_moves: Vec::new(),
             root_turn: GOTE,
-            axis_mode: 1,
+            axis_mode: 3,
             mate1_analytic: true,
             store_depth1: true,
             mate1_stats: (0, 0),
