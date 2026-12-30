@@ -56,7 +56,7 @@ impl MateSolver {
         // are not disproofs (see store()).
         out.write_all(b"KOMAOCHI5")?;
         out.write_all(&(count as u64).to_le_bytes())?;
-        for (key, bounds @ (proven, disproven, limited)) in self.table.iter() {
+        for (key, bounds @ (proven, disproven, limited, _)) in self.table.iter() {
             if !keep(&bounds) {
                 continue;
             }
@@ -187,7 +187,7 @@ impl MateSolver {
     }
 
     // Exact DTM in plies, searching up to `max_depth`. Mate lands
-    // on a sente move, so DTM parity is fixed by the side to move.
+    // on a shitate move, so DTM parity is fixed by the side to move.
     // Exact only: a limited search proves an upper bound at one
     // depth (prove_within), never an exact DTM by deepening.
     pub fn solve(&mut self, pos: &Position, max_depth: u32) -> Option<u32> {
@@ -207,7 +207,7 @@ impl MateSolver {
     // table each time was pure waste (and reset nothing).
     pub fn solve_loaded(&mut self, pos: &Position, max_depth: u32) -> Option<u32> {
         assert!(!self.is_limited(), "solve is exact-only; use prove_within");
-        let start = if pos.turn == GOTE { 0 } else { 1 };
+        let start = if pos.turn == UWATE { 0 } else { 1 };
         let found = (start..=max_depth).step_by(2).find(|&depth| {
             let result = self.mate_within_root(pos, depth);
             result && !self.aborted
@@ -225,7 +225,7 @@ impl MateSolver {
             if moves.is_empty() {
                 break;
             }
-            let chosen = if current.turn == SENTE {
+            let chosen = if current.turn == SHITATE {
                 moves.iter().copied().find(|&mv| {
                     let next = apply(&current, mv);
                     !(self.no_defender_capture && allows_defender_capture(&next))

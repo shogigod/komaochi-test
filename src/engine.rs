@@ -19,12 +19,12 @@ impl Engine {
 
     // Ordered candidate moves, best first for the mover.
     fn candidates(&self, pos: &Position, moves: &[Move]) -> Vec<Move> {
-        let king = pos.king_square(GOTE);
+        let king = pos.king_square(UWATE);
         let mut sente_squares = [(0usize, 0i32, 0i32); 81];
         let mut n_sente = 0;
-        if pos.turn == GOTE {
+        if pos.turn == UWATE {
             for (sq_idx, &c) in pos.board.iter().enumerate() {
-                if c != 0 && cell_owner(c) == SENTE {
+                if c != 0 && cell_owner(c) == SHITATE {
                     sente_squares[n_sente] = (sq_idx, file_of(sq_idx), rank_of(sq_idx));
                     n_sente += 1;
                 }
@@ -33,7 +33,7 @@ impl Engine {
         let mut scored: Vec<(i32, Move)> = moves
             .iter()
             .filter_map(|&mv| {
-                if pos.turn == GOTE {
+                if pos.turn == UWATE {
                     let score = defender_score(pos, mv, &sente_squares[..n_sente], king);
                     return Some((score, mv));
                 }
@@ -98,7 +98,7 @@ impl Engine {
         }
         let moves = legal_moves(pos);
         if moves.is_empty() {
-            return if pos.turn == GOTE {
+            return if pos.turn == UWATE {
                 1_000_000 - ply as i32
             } else {
                 -1_000_000 + ply as i32
@@ -111,7 +111,7 @@ impl Engine {
         let candidates = self.candidates(pos, &moves);
         self.path.push(key);
         let mut best_move = None;
-        let best = if pos.turn == SENTE {
+        let best = if pos.turn == SHITATE {
             let mut best = -2_000_000;
             for mv in candidates {
                 let score = self.search(&apply(pos, mv), depth - 1, alpha, beta, ply + 1);
@@ -175,7 +175,7 @@ impl Engine {
                 break;
             }
             let mut chosen = None;
-            let mut chosen_score = if current.turn == SENTE {
+            let mut chosen_score = if current.turn == SHITATE {
                 -2_000_000
             } else {
                 2_000_000
@@ -188,7 +188,7 @@ impl Engine {
                     2_000_000,
                     reached - remaining + 1,
                 );
-                let better = if current.turn == SENTE {
+                let better = if current.turn == SHITATE {
                     child > chosen_score
                 } else {
                     child < chosen_score
@@ -216,9 +216,9 @@ impl Default for Engine {
     }
 }
 
-// Guided rollout: sente picks the move whose worst king reply
+// Guided rollout: shitate picks the move whose worst king reply
 // evaluates best (two-ply greedy confinement), the king picks a
 // near-best escape, both with seeded exploration. Finds mate
 // lines (upper bounds) cheaply; a line is not a proof, and the
 // exact solver must still verify a strategy against every
-// defence. Returns the move line if gote is mated.
+// defence. Returns the move line if uwate is mated.

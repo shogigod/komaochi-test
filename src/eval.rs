@@ -1,12 +1,12 @@
 use crate::*;
 pub fn evaluate(pos: &Position) -> i32 {
-    evaluate_with_gote_king(pos, pos.king_square(GOTE))
+    evaluate_with_gote_king(pos, pos.king_square(UWATE))
 }
 
-// Piece values by kind, sente perspective.
+// Piece values by kind, shitate perspective.
 const PIECE_VALUES: [i32; 9] = [0, 100, 300, 300, 400, 500, 800, 1000, 0];
 
-// Advancement bonus for a sente piece on a square.
+// Advancement bonus for a shitate piece on a square.
 fn advancement(kind: u8, s: usize) -> i32 {
     if kind == KING {
         0
@@ -20,8 +20,8 @@ fn advancement(kind: u8, s: usize) -> i32 {
 }
 
 // King-independent part of the evaluation: material, hands,
-// and sente advancement. Candidate ranking scores every king
-// reply to one sente move; those replies share this part
+// and shitate advancement. Candidate ranking scores every king
+// reply to one shitate move; those replies share this part
 // except for a captured piece, so it is computed once per
 // pool entry instead of once per reply.
 pub(crate) fn material_base(pos: &Position) -> i32 {
@@ -35,17 +35,17 @@ pub(crate) fn material_base(pos: &Position) -> i32 {
         if cell_promoted(c) {
             value += 400;
         }
-        if cell_owner(c) == SENTE {
+        if cell_owner(c) == SHITATE {
             score += value + advancement(kind, s);
         } else {
             score -= value;
         }
     }
-    for owner in [SENTE, GOTE] {
+    for owner in [SHITATE, UWATE] {
         for kind in PAWN..=ROOK {
             let n = pos.hands[owner as usize][(kind - 1) as usize] as i32;
             let value = PIECE_VALUES[kind as usize] * 12 / 10;
-            score += if owner == SENTE {
+            score += if owner == SHITATE {
                 n * value
             } else {
                 -n * value
@@ -55,9 +55,9 @@ pub(crate) fn material_base(pos: &Position) -> i32 {
     score
 }
 
-// Material base after the gote king captures a sente piece:
+// Material base after the uwate king captures a shitate piece:
 // the piece leaves the board (value, promotion, advancement)
-// and enters the gote hand at hand value. A non-capturing
+// and enters the uwate hand at hand value. A non-capturing
 // king move leaves the base unchanged, so ranking needs no
 // board scan per reply.
 pub(crate) fn king_capture_base(base: i32, captured: u8, to: usize) -> i32 {
@@ -85,7 +85,7 @@ pub(crate) fn king_confinement(pos: &Position, gote_king: Option<usize>) -> i32 
                     continue;
                 }
                 let c = pos.board[sq(f, r)];
-                if c == 0 || cell_owner(c) != SENTE {
+                if c == 0 || cell_owner(c) != SHITATE {
                     continue;
                 }
                 let kind = cell_kind(c);
@@ -124,9 +124,9 @@ pub(crate) fn king_confinement(pos: &Position, gote_king: Option<usize>) -> i32 
                     score += 60;
                 } else {
                     let s = sq(f, r);
-                    if pos.board[s] != 0 && cell_owner(pos.board[s]) == SENTE {
+                    if pos.board[s] != 0 && cell_owner(pos.board[s]) == SHITATE {
                         score += 40;
-                    } else if is_attacked(pos, s, SENTE) {
+                    } else if is_attacked(pos, s, SHITATE) {
                         score += 70;
                     } else {
                         score -= 90;
@@ -134,14 +134,14 @@ pub(crate) fn king_confinement(pos: &Position, gote_king: Option<usize>) -> i32 
                 }
             }
         }
-        if in_check_at(pos, GOTE, k) {
+        if in_check_at(pos, UWATE, k) {
             score += 300;
         }
     }
     score
 }
 
-// Same score with the gote king square supplied: candidate
+// Same score with the uwate king square supplied: candidate
 // ranking evaluates every defender reply, and rescanning the
 // board for the king per reply is pure waste there. Exactly
 // material_base plus king_confinement; the split exists so
@@ -162,7 +162,7 @@ mod tests {
         let mut pos = handicap("19").unwrap();
         let mut state = 0x1234_5678_9abc_def0u64;
         for _ in 0..400 {
-            let king = pos.king_square(GOTE);
+            let king = pos.king_square(UWATE);
             assert_eq!(
                 evaluate(&pos),
                 material_base(&pos) + king_confinement(&pos, king)
@@ -171,7 +171,7 @@ mod tests {
             if moves.is_empty() {
                 break;
             }
-            if pos.turn == GOTE {
+            if pos.turn == UWATE {
                 let base = material_base(&pos);
                 for &mv in &moves {
                     if mv.kind() != KING {

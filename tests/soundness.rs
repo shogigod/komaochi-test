@@ -105,11 +105,11 @@ fn contaminated_v2_checkpoint_drops_disproofs() {
 fn verify_strategy_checks_every_defence() {
     // Gold-drop mate in one (uchifuzume fixture).
     let mut pos = Position::empty();
-    pos.board[sq(8, 0)] = cell(KING, GOTE, false);
-    pos.board[sq(7, 2)] = cell(GOLD, SENTE, false);
-    pos.board[sq(6, 2)] = cell(KNIGHT, SENTE, false);
-    pos.board[sq(4, 8)] = cell(KING, SENTE, false);
-    pos.hands[SENTE as usize][(GOLD - 1) as usize] = 1;
+    pos.board[sq(8, 0)] = cell(KING, UWATE, false);
+    pos.board[sq(7, 2)] = cell(GOLD, SHITATE, false);
+    pos.board[sq(6, 2)] = cell(KNIGHT, SHITATE, false);
+    pos.board[sq(4, 8)] = cell(KING, SHITATE, false);
+    pos.hands[SHITATE as usize][(GOLD - 1) as usize] = 1;
     let mate = legal_moves(&pos)
         .into_iter()
         .find(|m| m.from().is_none() && m.kind() == GOLD && m.to() == sq(8, 1))
@@ -117,28 +117,28 @@ fn verify_strategy_checks_every_defence() {
     assert!(verify_strategy(&pos, 1, &|_| Some(mate)));
     assert!(!verify_strategy(&pos, 0, &|_| Some(mate)));
     assert!(!verify_strategy(&pos, 1, &|_| None));
-    // With gote to move first, the same single move is no
+    // With uwate to move first, the same single move is no
     // strategy: some king reply makes it illegal or non-mating,
     // and the verifier checks every reply.
     let mut defended = pos;
     defended.board[sq(6, 2)] = 0;
-    defended.turn = GOTE;
+    defended.turn = UWATE;
     assert!(!verify_strategy(&defended, 2, &|_| Some(mate)));
 }
 
-// Branching mate fixture from the rules: gote king 5a, sente
-// rook 1b covering rank 2, sente gold in hand, gote to move.
+// Branching mate fixture from the rules: uwate king 5a, shitate
+// rook 1b covering rank 2, shitate gold in hand, uwate to move.
 // The king has exactly two replies (4a and 6a; rank-2 squares
 // are rook-covered), and a gold drop beside the king (4b or
 // 6b, rook-protected) mates each time: mate in two plies,
-// and no mate in one because gote moves first.
+// and no mate in one because uwate moves first.
 fn branching_mate() -> Position {
     let mut pos = Position::empty();
-    pos.board[sq(4, 0)] = cell(KING, GOTE, false);
-    pos.board[sq(8, 1)] = cell(ROOK, SENTE, false);
-    pos.board[sq(4, 8)] = cell(KING, SENTE, false);
-    pos.hands[SENTE as usize][(GOLD - 1) as usize] = 1;
-    pos.turn = GOTE;
+    pos.board[sq(4, 0)] = cell(KING, UWATE, false);
+    pos.board[sq(8, 1)] = cell(ROOK, SHITATE, false);
+    pos.board[sq(4, 8)] = cell(KING, SHITATE, false);
+    pos.hands[SHITATE as usize][(GOLD - 1) as usize] = 1;
+    pos.turn = UWATE;
     pos
 }
 
@@ -147,7 +147,7 @@ fn extracted_strategy_verifies_against_every_defence() {
     let pos = branching_mate();
     assert_eq!(legal_moves(&pos).len(), 2);
     // Exact, candidate-limited, and restricted proofs all
-    // extract the same complete strategy: one sente move for
+    // extract the same complete strategy: one shitate move for
     // each of the two king replies.
     for limited in ["exact", "candidate", "restrict", "nocap"] {
         let mut solver = MateSolver::new();
@@ -181,20 +181,20 @@ fn extracted_strategy_verifies_against_every_defence() {
 
 #[test]
 fn defender_capture_predicate_is_legal_capture() {
-    // Gote king 5a, undefended sente pawn 5b: the king can
-    // capture it, so a sente move leaving this position is
+    // Uwate king 5a, undefended shitate pawn 5b: the king can
+    // capture it, so a shitate move leaving this position is
     // outside the no-capture class.
     let mut pos = Position::empty();
-    pos.board[sq(4, 0)] = cell(KING, GOTE, false);
-    pos.board[sq(4, 1)] = cell(PAWN, SENTE, false);
-    pos.board[sq(4, 8)] = cell(KING, SENTE, false);
-    pos.turn = GOTE;
+    pos.board[sq(4, 0)] = cell(KING, UWATE, false);
+    pos.board[sq(4, 1)] = cell(PAWN, SHITATE, false);
+    pos.board[sq(4, 8)] = cell(KING, SHITATE, false);
+    pos.turn = UWATE;
     assert!(allows_defender_capture(&pos));
     // A rook on rank 2 defends the pawn: capturing it would
     // move into check, so no legal capture exists.
-    pos.board[sq(0, 1)] = cell(ROOK, SENTE, false);
+    pos.board[sq(0, 1)] = cell(ROOK, SHITATE, false);
     assert!(!allows_defender_capture(&pos));
-    // No sente piece within reach: no capture.
+    // No shitate piece within reach: no capture.
     pos.board[sq(4, 1)] = 0;
     assert!(!allows_defender_capture(&pos));
 }
@@ -225,13 +225,13 @@ fn class_bound_reused_only_inside_class() {
 
 #[test]
 fn candidate_bound_reused_only_in_identical_class() {
-    // 19-piece with one sente pawn advanced, gote to move.
+    // 19-piece with one shitate pawn advanced, uwate to move.
     // The mirror flips every square (bishop and rook swap
     // sides too; the initial array is not mirror-symmetric).
     // No mate in 4.
     let mut pos = handicap("19").unwrap();
     pos.board[sq(2, 6)] = 0;
-    pos.board[sq(2, 5)] = cell(PAWN, SENTE, false);
+    pos.board[sq(2, 5)] = cell(PAWN, SHITATE, false);
     let mut mirrored = pos;
     for s in 0..81 {
         mirrored.board[sq(8 - (s % 9) as i32, (s / 9) as i32)] = pos.board[s];

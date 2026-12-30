@@ -28,7 +28,11 @@ impl ProofSearch {
     fn numbers(&mut self, pos: &Position) -> (u64, u64) {
         let moves = legal_moves(pos);
         if moves.is_empty() {
-            return if pos.turn == GOTE { (0, INF) } else { (INF, 0) };
+            return if pos.turn == UWATE {
+                (0, INF)
+            } else {
+                (INF, 0)
+            };
         }
         if let Some(&pair) = self.table.get(&mirror_canonical(pos)) {
             return pair;
@@ -54,7 +58,7 @@ impl ProofSearch {
                     (mv, next, cpn, cdn)
                 })
                 .collect();
-            if pos.turn == SENTE {
+            if pos.turn == SHITATE {
                 // OR node: pn = min child pn, dn = sum child dn.
                 children.sort_unstable_by_key(|c| c.2);
                 pn = children.iter().map(|c| c.2).min().unwrap_or(INF);
@@ -99,8 +103,8 @@ impl Default for ProofSearch {
     }
 }
 
-// Heuristic evaluation from sente's perspective: material, gote
+// Heuristic evaluation from shitate's perspective: material, uwate
 // king confinement (covered or off-board neighbour squares, edge
-// and corner proximity), and attacker pieces near the gote king.
+// and corner proximity), and attacker pieces near the uwate king.
 // Guidance for finding a mate line; exactness comes from the
 // bounded proof search, never from this score.

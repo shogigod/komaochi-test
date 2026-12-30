@@ -1,12 +1,12 @@
 use crate::*;
 
-// A complete attacker strategy: the sente move at every sente
+// A complete attacker strategy: the shitate move at every shitate
 // position the defender can reach. This, not a rollout line,
 // is what proves an upper bound (DTM <= depth).
 pub type Strategy = std::collections::HashMap<Position, Move, FastBuildHasher>;
 
 // Complete upper-bound verification of a candidate strategy:
-// `choose` names the attacker move at every sente node, and
+// `choose` names the attacker move at every shitate node, and
 // every legal defender reply is checked, so success proves
 // mate within `depth` plies (DTM <= depth) independently of
 // the search, its table, and any candidate restriction used
@@ -19,12 +19,12 @@ pub fn verify_strategy(
 ) -> bool {
     let moves = legal_moves(pos);
     if moves.is_empty() {
-        return pos.turn == GOTE;
+        return pos.turn == UWATE;
     }
     if depth == 0 {
         return false;
     }
-    if pos.turn == SENTE {
+    if pos.turn == SHITATE {
         let Some(mv) = choose(pos) else { return false };
         moves.contains(&mv) && verify_strategy(&apply(pos, mv), depth - 1, choose)
     } else {
@@ -43,7 +43,7 @@ impl MateSolver {
     // Extract the complete strategy behind a proof at `depth`,
     // or None if this solver cannot prove mate within `depth`
     // (exact failure, limited failure, or abort alike: none of
-    // them yields a strategy). Sente moves are read back by
+    // them yields a strategy). Shitate moves are read back by
     // re-proving each child, which the table makes cheap after
     // a proof; every defender reply is expanded. A returned
     // strategy is verified against every defence before it
@@ -100,24 +100,24 @@ impl MateSolver {
         }
         let moves = legal_moves(pos);
         if moves.is_empty() {
-            return pos.turn == GOTE;
+            return pos.turn == UWATE;
         }
         if depth == 0 {
             return false;
         }
-        let done = if pos.turn == GOTE {
+        let done = if pos.turn == UWATE {
             // Every legal defender reply stays in the strategy.
             moves.iter().all(|&mv| {
                 self.collect_strategy(&apply(pos, mv), depth - 1, guide_idx, strategy, expanded)
             })
         } else {
-            // Best-scoring sente moves first: under a candidate
+            // Best-scoring shitate moves first: under a candidate
             // limit or restriction a failing child is unknown
             // and its re-search is the expensive kind, so the
             // proving child must be tried early. A proving
             // child is a complete sub-strategy; a failing one
             // is simply not chosen.
-            let king = pos.king_square(GOTE);
+            let king = pos.king_square(UWATE);
             let mut scored: Vec<(i32, Move)> = moves
                 .iter()
                 .map(|&mv| {

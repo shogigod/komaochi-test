@@ -70,6 +70,10 @@ the certificate JSON), the standard shogi-AI convention. Combined with DTM > 14:
 16 <= DTM <= 20. Remaining: exact disproof at depth 16, then
 18, or a shorter strategy.
 
+UWATEが先に指すのが標準ルール (uwate moves first in handicap
+shogi, the standard rule); code and docs use UWATE/SHITATE
+throughout.
+
 ## Methods surveyed
 
 - Retrograde / tablebases (chess 7-piece, xiangqi cloud

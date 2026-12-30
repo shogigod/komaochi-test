@@ -8,8 +8,8 @@ pub const ROOK: u8 = 7;
 pub const KING: u8 = 8;
 
 // Owners.
-pub const SENTE: u8 = 0;
-pub const GOTE: u8 = 1;
+pub const SHITATE: u8 = 0;
+pub const UWATE: u8 = 1;
 
 // Cell encoding: 0 empty, else kind + 16*promoted + 32*owner.
 pub fn cell(kind: u8, owner: u8, promoted: bool) -> u8 {
@@ -25,8 +25,8 @@ pub fn cell_promoted(c: u8) -> bool {
     c % 32 >= 16
 }
 
-// Square index: rank * 9 + file, rank 0 = rank 1 (gote home),
-// file 0 = file 9 (sente's left). Sente moves toward rank 0.
+// Square index: rank * 9 + file, rank 0 = rank 1 (uwate home),
+// file 0 = file 9 (shitate's left). Shitate moves toward rank 0.
 pub fn sq(file: i32, rank: i32) -> usize {
     (rank * 9 + file) as usize
 }
@@ -87,12 +87,12 @@ impl std::hash::Hash for Position {
 }
 
 impl Position {
-    // Empty board, sente to move.
+    // Empty board, shitate to move.
     pub fn empty() -> Position {
         Position {
             board: [0; 81],
             hands: [[0; 7]; 2],
-            turn: SENTE,
+            turn: SHITATE,
         }
     }
 
@@ -115,7 +115,7 @@ impl Position {
                     out.push('+');
                 }
                 let letter = b" PLNSGBRK"[cell_kind(c) as usize] as char;
-                out.push(if cell_owner(c) == SENTE {
+                out.push(if cell_owner(c) == SHITATE {
                     letter
                 } else {
                     letter.to_ascii_lowercase()
@@ -128,9 +128,9 @@ impl Position {
                 out.push('/');
             }
         }
-        out.push_str(if self.turn == SENTE { " b " } else { " w " });
+        out.push_str(if self.turn == SHITATE { " b " } else { " w " });
         let mut hand = String::new();
-        for owner in [SENTE, GOTE] {
+        for owner in [SHITATE, UWATE] {
             for kind in [ROOK, BISHOP, GOLD, SILVER, KNIGHT, LANCE, PAWN] {
                 let n = self.hands[owner as usize][(kind - 1) as usize];
                 if n > 0 {
@@ -138,7 +138,7 @@ impl Position {
                         hand.push_str(&n.to_string());
                     }
                     let letter = b" PLNSGBR"[kind as usize] as char;
-                    hand.push(if owner == SENTE {
+                    hand.push(if owner == SHITATE {
                         letter
                     } else {
                         letter.to_ascii_lowercase()
@@ -169,38 +169,38 @@ impl Position {
     }
 }
 
-// Standard handicap starting positions. Shitate is the full sente
+// Standard handicap starting positions. Shitate is the full shitate
 // army; uwate keeps only the named pieces; uwate moves first.
 pub fn handicap(name: &str) -> Option<Position> {
     let mut pos = Position::empty();
-    // Shitate (sente) full army.
+    // Shitate (shitate) full army.
     let back = [
         LANCE, KNIGHT, SILVER, GOLD, KING, GOLD, SILVER, KNIGHT, LANCE,
     ];
     for (file, &kind) in back.iter().enumerate() {
-        pos.board[sq(file as i32, 8)] = cell(kind, SENTE, false);
-        pos.board[sq(file as i32, 6)] = cell(PAWN, SENTE, false);
+        pos.board[sq(file as i32, 8)] = cell(kind, SHITATE, false);
+        pos.board[sq(file as i32, 6)] = cell(PAWN, SHITATE, false);
     }
-    pos.board[sq(7, 7)] = cell(ROOK, SENTE, false);
-    pos.board[sq(1, 7)] = cell(BISHOP, SENTE, false);
+    pos.board[sq(7, 7)] = cell(ROOK, SHITATE, false);
+    pos.board[sq(1, 7)] = cell(BISHOP, SHITATE, false);
     // Uwate king always on 5一.
-    pos.board[sq(4, 0)] = cell(KING, GOTE, false);
+    pos.board[sq(4, 0)] = cell(KING, UWATE, false);
     match name {
         // 19枚落ち: uwate king alone.
         "19" => {}
         // 10枚落ち: uwate king and nine pawns on rank 3.
         "10" => {
             for file in 0..9 {
-                pos.board[sq(file, 2)] = cell(PAWN, GOTE, false);
+                pos.board[sq(file, 2)] = cell(PAWN, UWATE, false);
             }
         }
         // 歩三兵: 19-piece handicap plus three pawns in hand.
         "fu-sanbyo" => {
-            pos.hands[GOTE as usize][(PAWN - 1) as usize] = 3;
+            pos.hands[UWATE as usize][(PAWN - 1) as usize] = 3;
         }
         _ => return None,
     }
-    pos.turn = GOTE;
+    pos.turn = UWATE;
     Some(pos)
 }
 
@@ -286,4 +286,4 @@ impl Move {
     }
 }
 
-// Step directions per kind, sente perspective (forward = -rank).
+// Step directions per kind, shitate perspective (forward = -rank).

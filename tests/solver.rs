@@ -28,8 +28,8 @@ fn initial_move_counts() {
     assert_eq!(legal_moves(&handicap("19").unwrap()).len(), 5);
     assert_eq!(legal_moves(&handicap("10").unwrap()).len(), 14);
     // Fu-sanbyo: five king moves plus pawn drops on ranks 1..8
-    // except the eleven occupied sente squares there: 72-11-1
-    // (the gote king square) = 60 drops.
+    // except the eleven occupied shitate squares there: 72-11-1
+    // (the uwate king square) = 60 drops.
     assert_eq!(legal_moves(&handicap("fu-sanbyo").unwrap()).len(), 65);
 }
 
@@ -37,13 +37,13 @@ fn initial_move_counts() {
 #[test]
 fn uchifuzume() {
     let mut pos = Position::empty();
-    // Gote king 1一, sente gold 2三 covers 1二/2二, knight 3三 covers 2一.
-    pos.board[sq(8, 0)] = cell(KING, GOTE, false);
-    pos.board[sq(7, 2)] = cell(GOLD, SENTE, false);
-    pos.board[sq(6, 2)] = cell(KNIGHT, SENTE, false);
-    pos.board[sq(4, 8)] = cell(KING, SENTE, false);
-    pos.hands[SENTE as usize][(PAWN - 1) as usize] = 1;
-    pos.hands[SENTE as usize][(GOLD - 1) as usize] = 1;
+    // Uwate king 1一, shitate gold 2三 covers 1二/2二, knight 3三 covers 2一.
+    pos.board[sq(8, 0)] = cell(KING, UWATE, false);
+    pos.board[sq(7, 2)] = cell(GOLD, SHITATE, false);
+    pos.board[sq(6, 2)] = cell(KNIGHT, SHITATE, false);
+    pos.board[sq(4, 8)] = cell(KING, SHITATE, false);
+    pos.hands[SHITATE as usize][(PAWN - 1) as usize] = 1;
+    pos.hands[SHITATE as usize][(GOLD - 1) as usize] = 1;
     let moves = legal_moves(&pos);
     assert!(
         !moves
@@ -61,11 +61,11 @@ fn uchifuzume() {
 #[test]
 fn nifu_and_dead_drops() {
     let mut pos = Position::empty();
-    pos.board[sq(4, 0)] = cell(KING, GOTE, false);
-    pos.board[sq(4, 8)] = cell(KING, SENTE, false);
-    pos.board[sq(4, 6)] = cell(PAWN, SENTE, false);
-    pos.hands[SENTE as usize][(PAWN - 1) as usize] = 1;
-    pos.hands[SENTE as usize][(KNIGHT - 1) as usize] = 1;
+    pos.board[sq(4, 0)] = cell(KING, UWATE, false);
+    pos.board[sq(4, 8)] = cell(KING, SHITATE, false);
+    pos.board[sq(4, 6)] = cell(PAWN, SHITATE, false);
+    pos.hands[SHITATE as usize][(PAWN - 1) as usize] = 1;
+    pos.hands[SHITATE as usize][(KNIGHT - 1) as usize] = 1;
     let moves = legal_moves(&pos);
     assert!(
         !moves
@@ -85,11 +85,11 @@ fn nifu_and_dead_drops() {
 #[test]
 fn prove_within_and_node_cap() {
     let mut pos = Position::empty();
-    pos.board[sq(8, 0)] = cell(KING, GOTE, false);
-    pos.board[sq(7, 2)] = cell(GOLD, SENTE, false);
-    pos.board[sq(6, 2)] = cell(KNIGHT, SENTE, false);
-    pos.board[sq(4, 8)] = cell(KING, SENTE, false);
-    pos.hands[SENTE as usize][(GOLD - 1) as usize] = 1;
+    pos.board[sq(8, 0)] = cell(KING, UWATE, false);
+    pos.board[sq(7, 2)] = cell(GOLD, SHITATE, false);
+    pos.board[sq(6, 2)] = cell(KNIGHT, SHITATE, false);
+    pos.board[sq(4, 8)] = cell(KING, SHITATE, false);
+    pos.hands[SHITATE as usize][(GOLD - 1) as usize] = 1;
     let mut solver = MateSolver::new();
     assert_eq!(solver.prove_within(&pos, 0), SearchOutcome::Disproven);
     assert_eq!(solver.prove_within(&pos, 1), SearchOutcome::Proven);
@@ -165,13 +165,13 @@ fn zobrist_incremental_and_mirror() {
         handicap("10").unwrap(),
         handicap("fu-sanbyo").unwrap(),
     ];
-    // Capture and promotion fixture: sente bishop can capture
-    // the gote pawn and promote; gote king beside it.
+    // Capture and promotion fixture: shitate bishop can capture
+    // the uwate pawn and promote; uwate king beside it.
     let mut pos = Position::empty();
-    pos.board[sq(4, 0)] = cell(KING, GOTE, false);
-    pos.board[sq(3, 1)] = cell(PAWN, GOTE, false);
-    pos.board[sq(1, 3)] = cell(BISHOP, SENTE, false);
-    pos.board[sq(4, 8)] = cell(KING, SENTE, false);
+    pos.board[sq(4, 0)] = cell(KING, UWATE, false);
+    pos.board[sq(3, 1)] = cell(PAWN, UWATE, false);
+    pos.board[sq(1, 3)] = cell(BISHOP, SHITATE, false);
+    pos.board[sq(4, 8)] = cell(KING, SHITATE, false);
     starts.push(pos);
     for start in &starts {
         let hash = position_hash(start);
@@ -199,35 +199,35 @@ fn zobrist_incremental_and_mirror() {
 }
 
 // Outward attack test against hand-derived squares: blocked
-// rook ray, gote knight direction, promoted bishop step+slide.
+// rook ray, uwate knight direction, promoted bishop step+slide.
 #[test]
 fn is_attacked_fixtures() {
-    // Sente rook on 5五 attacks its file and rank until blocked.
+    // Shitate rook on 5五 attacks its file and rank until blocked.
     let mut pos = Position::empty();
-    pos.board[sq(4, 4)] = cell(ROOK, SENTE, false);
-    pos.board[sq(4, 1)] = cell(PAWN, GOTE, false);
-    pos.board[sq(4, 0)] = cell(KING, GOTE, false);
-    pos.board[sq(4, 8)] = cell(KING, SENTE, false);
-    assert!(is_attacked(&pos, sq(4, 1), SENTE));
-    assert!(!is_attacked(&pos, sq(4, 0), SENTE));
-    assert!(is_attacked(&pos, sq(0, 4), SENTE));
-    assert!(!is_attacked(&pos, sq(0, 0), SENTE));
-    // Gote knight attacks two ranks toward sente (downward).
+    pos.board[sq(4, 4)] = cell(ROOK, SHITATE, false);
+    pos.board[sq(4, 1)] = cell(PAWN, UWATE, false);
+    pos.board[sq(4, 0)] = cell(KING, UWATE, false);
+    pos.board[sq(4, 8)] = cell(KING, SHITATE, false);
+    assert!(is_attacked(&pos, sq(4, 1), SHITATE));
+    assert!(!is_attacked(&pos, sq(4, 0), SHITATE));
+    assert!(is_attacked(&pos, sq(0, 4), SHITATE));
+    assert!(!is_attacked(&pos, sq(0, 0), SHITATE));
+    // Uwate knight attacks two ranks toward shitate (downward).
     let mut pos = Position::empty();
-    pos.board[sq(4, 2)] = cell(KNIGHT, GOTE, false);
-    pos.board[sq(4, 8)] = cell(KING, SENTE, false);
-    pos.board[sq(4, 0)] = cell(KING, GOTE, false);
-    assert!(is_attacked(&pos, sq(3, 4), GOTE));
-    assert!(is_attacked(&pos, sq(5, 4), GOTE));
-    assert!(!is_attacked(&pos, sq(2, 0), GOTE));
+    pos.board[sq(4, 2)] = cell(KNIGHT, UWATE, false);
+    pos.board[sq(4, 8)] = cell(KING, SHITATE, false);
+    pos.board[sq(4, 0)] = cell(KING, UWATE, false);
+    assert!(is_attacked(&pos, sq(3, 4), UWATE));
+    assert!(is_attacked(&pos, sq(5, 4), UWATE));
+    assert!(!is_attacked(&pos, sq(2, 0), UWATE));
     // Promoted bishop steps orthogonally and slides diagonally.
     let mut pos = Position::empty();
-    pos.board[sq(4, 4)] = cell(BISHOP, SENTE, true);
-    pos.board[sq(4, 8)] = cell(KING, SENTE, false);
-    pos.board[sq(4, 0)] = cell(KING, GOTE, false);
-    assert!(is_attacked(&pos, sq(4, 3), SENTE));
-    assert!(!is_attacked(&pos, sq(4, 2), SENTE));
-    assert!(is_attacked(&pos, sq(1, 1), SENTE));
+    pos.board[sq(4, 4)] = cell(BISHOP, SHITATE, true);
+    pos.board[sq(4, 8)] = cell(KING, SHITATE, false);
+    pos.board[sq(4, 0)] = cell(KING, UWATE, false);
+    assert!(is_attacked(&pos, sq(4, 3), SHITATE));
+    assert!(!is_attacked(&pos, sq(4, 2), SHITATE));
+    assert!(is_attacked(&pos, sq(1, 1), SHITATE));
 }
 
 // Packed move round-trips and stays four bytes.

@@ -25,7 +25,7 @@ pub(crate) fn steps(kind: u8, promoted: bool) -> &'static [(i32, i32)] {
 }
 const GOLD_STEPS: [(i32, i32); 6] = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (0, 1)];
 
-// Sliding directions per kind, sente perspective. A promoted
+// Sliding directions per kind, shitate perspective. A promoted
 // lance moves as gold and no longer slides.
 pub(crate) fn slides(kind: u8, promoted: bool) -> &'static [(i32, i32)] {
     match (kind, promoted) {
@@ -40,7 +40,7 @@ pub(crate) fn promotable(kind: u8) -> bool {
     matches!(kind, PAWN | LANCE | KNIGHT | SILVER | BISHOP | ROOK)
 }
 pub(crate) fn in_zone(owner: u8, s: usize) -> bool {
-    if owner == SENTE {
+    if owner == SHITATE {
         rank_of(s) <= 2
     } else {
         rank_of(s) >= 6
@@ -49,9 +49,9 @@ pub(crate) fn in_zone(owner: u8, s: usize) -> bool {
 pub(crate) fn is_dead(kind: u8, owner: u8, s: usize) -> bool {
     let rank = rank_of(s);
     match (kind, owner) {
-        (PAWN | LANCE, SENTE) => rank == 0,
+        (PAWN | LANCE, SHITATE) => rank == 0,
         (PAWN | LANCE, _) => rank == 8,
-        (KNIGHT, SENTE) => rank <= 1,
+        (KNIGHT, SHITATE) => rank <= 1,
         (KNIGHT, _) => rank >= 7,
         _ => false,
     }
@@ -70,7 +70,7 @@ pub(crate) fn piece_attacks(pos: &Position, s: usize, target: usize) -> bool {
         let (f, r) = (file_of(s), rank_of(s));
         let df = tf - f;
         // Forward distance in the attacker's direction.
-        let fwd = if by == SENTE { r - tr } else { tr - r };
+        let fwd = if by == SHITATE { r - tr } else { tr - r };
         let dr = tr - r;
         let (kind, promoted) = (cell_kind(c), cell_promoted(c));
         let step_hit = if promoted && matches!(kind, PAWN | LANCE | KNIGHT | SILVER) {
@@ -177,7 +177,7 @@ pub fn is_attacked(pos: &Position, target: usize, by: u8) -> bool {
                     let lance = df == 0
                         && kind == LANCE
                         && !promoted
-                        && ((by == SENTE && dr == 1) || (by == GOTE && dr == -1));
+                        && ((by == SHITATE && dr == 1) || (by == UWATE && dr == -1));
                     if (diag && kind == BISHOP) || (!diag && kind == ROOK) || lance {
                         return true;
                     }

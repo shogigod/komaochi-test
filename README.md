@@ -4,7 +4,8 @@
 
 Standard handicap positions only, easiest first: 19-piece handicap
 (uwate king alone), 10-piece handicap (uwate king and nine pawns),
-fu-sanbyo (19-piece plus three pawns in hand). Uwate moves first.
+fu-sanbyo (19-piece plus three pawns in hand). UWATEが先に指すのが標準ルール
+(uwate moves first, the standard handicap rule).
 Solving means a proof that shitate mates, with exact distance to
 mate in plies against optimal defence. This is not tsume-shogi:
 the search covers all legal moves, and the shortest forced mate

@@ -1,7 +1,7 @@
 use crate::*;
 pub(crate) fn pseudo_moves_into(pos: &Position, moves: &mut Vec<Move>) {
     let owner = pos.turn;
-    let dir = if owner == SENTE { 1 } else { -1 };
+    let dir = if owner == SHITATE { 1 } else { -1 };
     moves.clear();
     // Empty squares and nifu files, collected in the board
     // scan so drop generation iterates empties per kind
@@ -166,13 +166,13 @@ pub(crate) fn legal_moves_depth_into(
     }
 }
 
-// Exact mate search: sente (shitate) mates gote (uwate).
+// Exact mate search: shitate (shitate) mates uwate (uwate).
 // Iterative deepening over plies; attacker nodes take the minimum,
 // defender nodes the maximum, so the first depth that proves mate
 // is the exact DTM. A transposition table records proven bounds.
 
 // Does the king on `king` have a legal move? Early-exit
-// existence test: depth-0 gote nodes only need to know
+// existence test: depth-0 uwate nodes only need to know
 // whether any legal move exists, and a king escape answers
 // that without generating every move. A king move is legal
 // iff the destination holds no own piece and no opposing

@@ -25,7 +25,7 @@ fn mirror_position(pos: &Position) -> Position {
 }
 
 impl MateSolver {
-    // Candidate sente moves, best first, hard class filters
+    // Candidate shitate moves, best first, hard class filters
     // applied before truncation. The set is a deterministic
     // function of the position alone: selection runs in the
     // mirror-canonical orientation (the one whose hash is
@@ -75,7 +75,7 @@ impl MateSolver {
         moves: &[Move],
         children: &mut Vec<(i32, Move)>,
     ) {
-        let king = kings[GOTE as usize];
+        let king = kings[UWATE as usize];
         for &mv in moves {
             if self.restrict_attacker && !attacker_relevant(pos, mv, king) {
                 continue;
@@ -99,7 +99,7 @@ impl MateSolver {
             let next = apply(pos, entry.1);
             let mut next_kings = kings;
             if entry.1.kind() == KING {
-                next_kings[SENTE as usize] = Some(entry.1.to());
+                next_kings[SHITATE as usize] = Some(entry.1.to());
             }
             legal_moves_into(&next, &mut replies, &mut scratch, next_kings);
             // Material base once per pool entry: king replies
@@ -135,4 +135,52 @@ impl MateSolver {
         children.sort_unstable_by_key(|c| (-c.0, c.1.packed()));
         children.truncate(self.candidate_limit);
     }
+}
+
+// Brinkmate attacker relevance: check, attack on the king
+// 15-neighbourhood (5x3 around the king), major-piece
+// promotion or approach, capture near the king.
+pub(crate) fn attacker_relevant(pos: &Position, mv: Move, king: Option<usize>) -> bool {
+    let Some(k) = king else { return true };
+    let next = apply(pos, mv);
+    if in_check(&next, UWATE) {
+        return true;
+    }
+    let (kf, kr) = (file_of(k), rank_of(k));
+    let near = |s: usize| (file_of(s) - kf).abs() <= 2 && (rank_of(s) - kr).abs() <= 1;
+    if near(mv.to()) && pos.board[mv.to()] != 0 {
+        return true;
+    }
+    if (mv.kind() == BISHOP || mv.kind() == ROOK) && (mv.promote() || near(mv.to())) {
+        return true;
+    }
+    // Approach moves for the opening phase: pawn or lance
+    // advance near the king file, major-piece development,
+    // silver/gold advance into the king half. Brinkmate
+    // restriction alone admits no first move here.
+    let advance = mv
+        .from()
+        .is_some_and(|from| rank_of(mv.to()) < rank_of(from));
+    if advance && matches!(mv.kind(), PAWN | LANCE) {
+        return true;
+    }
+    if matches!(mv.kind(), BISHOP | ROOK) && rank_of(mv.to()) <= 5 {
+        return true;
+    }
+    if advance && matches!(mv.kind(), SILVER | GOLD | KNIGHT) && rank_of(mv.to()) <= 6 {
+        return true;
+    }
+    if mv.from().is_none() && near(mv.to()) {
+        return true;
+    }
+    // Attack on any square of the 15-neighbourhood.
+    for df in -2..=2 {
+        for dr in -1..=1 {
+            let (f, r) = (kf + df, kr + dr);
+            if on_board(f, r) && piece_attacks(&next, mv.to(), sq(f, r)) {
+                return true;
+            }
+        }
+    }
+    false
 }

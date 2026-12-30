@@ -2,8 +2,8 @@ use crate::*;
 
 // Exact mate-in-1 test without recursing into depth-0
 // children (78% of depth-12 nodes were those leaves).
-// U = the gote king's currently legal escape squares. A
-// sente move mates only if every u in U stops being an
+// U = the uwate king's currently legal escape squares. A
+// shitate move mates only if every u in U stops being an
 // escape: u is not attacked now, so new coverage comes only
 // from the moved piece, a discovered sliding attack through
 // the vacated square, or landing on u defended (landing
@@ -32,10 +32,10 @@ pub(crate) fn mate_in_1(
             }
             let u = sq(kf + df, kr + dr);
             let dest = pos.board[u];
-            if dest != 0 && (cell_owner(dest) == GOTE || cell_kind(dest) == KING) {
+            if dest != 0 && (cell_owner(dest) == UWATE || cell_kind(dest) == KING) {
                 continue;
             }
-            if !is_attacked(pos, u, SENTE) {
+            if !is_attacked(pos, u, SHITATE) {
                 escapes[n_escapes] = u;
                 n_escapes += 1;
             }
@@ -65,7 +65,7 @@ pub(crate) fn mate_in_1(
         for &u in &escapes[..n_escapes] {
             if u == mv.to() {
                 // King captures the landing piece unless defended.
-                if !is_attacked(&next, u, SENTE) {
+                if !is_attacked(&next, u, SHITATE) {
                     continue 'moves;
                 }
             } else if piece_attacks(&next, mv.to(), u) {
@@ -74,7 +74,7 @@ pub(crate) fn mate_in_1(
                 file_of(from) == file_of(u)
                     || rank_of(from) == rank_of(u)
                     || (file_of(from) - file_of(u)).abs() == (rank_of(from) - rank_of(u)).abs()
-            }) && is_attacked(&next, u, SENTE)
+            }) && is_attacked(&next, u, SHITATE)
             {
                 // Covered by a discovered attack.
             } else {
@@ -92,16 +92,16 @@ pub(crate) fn mate_in_1(
     false
 }
 
-// Gote has only the king and an empty hand: no non-king reply.
+// Uwate has only the king and an empty hand: no non-king reply.
 fn bare_defender(pos: &Position) -> bool {
-    pos.hands[GOTE as usize].iter().all(|&n| n == 0)
+    pos.hands[UWATE as usize].iter().all(|&n| n == 0)
         && pos
             .board
             .iter()
-            .all(|&c| c == 0 || cell_owner(c) != GOTE || cell_kind(c) == KING)
+            .all(|&c| c == 0 || cell_owner(c) != UWATE || cell_kind(c) == KING)
 }
 
-// Could a sente piece of this kind on `from` attack `to`,
+// Could a shitate piece of this kind on `from` attack `to`,
 // ignoring blockers? Over-approximation for prefiltering.
 fn can_attack(kind: u8, promoted: bool, from: usize, to: usize) -> bool {
     let df = file_of(to) - file_of(from);

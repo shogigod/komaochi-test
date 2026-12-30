@@ -16,10 +16,10 @@ pub fn rollout(pos: &Position, seed: u64, max_plies: u32) -> Option<Vec<Move>> {
     for _ in 0..max_plies {
         let moves = legal_moves(&current);
         if moves.is_empty() {
-            return (current.turn == GOTE).then_some(line);
+            return (current.turn == UWATE).then_some(line);
         }
-        let chosen = if current.turn == GOTE {
-            // King escape: minimise sente's evaluation, exploring
+        let chosen = if current.turn == UWATE {
+            // King escape: minimise shitate's evaluation, exploring
             // among replies within a small margin of the best.
             let scored: Vec<(i32, Move)> = moves
                 .iter()
@@ -42,7 +42,7 @@ pub fn rollout(pos: &Position, seed: u64, max_plies: u32) -> Option<Vec<Move>> {
         } else {
             // Attacker: worst king reply dominates, immediate
             // confinement and forcing character break ties.
-            let king = current.king_square(GOTE);
+            let king = current.king_square(UWATE);
             let mut scored: Vec<(i32, Move)> = moves
                 .iter()
                 .map(|&mv| {
@@ -82,7 +82,7 @@ pub fn rollout(pos: &Position, seed: u64, max_plies: u32) -> Option<Vec<Move>> {
         visited.insert(mirror_canonical(&current));
     }
     // Mate exactly on the final ply still counts.
-    (legal_moves(&current).is_empty() && current.turn == GOTE).then_some(line)
+    (legal_moves(&current).is_empty() && current.turn == UWATE).then_some(line)
 }
 
 // Parallel exact-depth check: root defender moves split across
@@ -90,7 +90,7 @@ pub fn rollout(pos: &Position, seed: u64, max_plies: u32) -> Option<Vec<Move>> {
 // within `depth` and total nodes. Mirror-duplicate root moves are
 // checked once.
 pub fn mate_within_parallel(pos: &Position, depth: u32) -> (bool, u64) {
-    if pos.turn != GOTE || depth == 0 {
+    if pos.turn != UWATE || depth == 0 {
         let mut solver = MateSolver::new();
         let result = solver.mate_within_root(pos, depth);
         return (result, solver.nodes);

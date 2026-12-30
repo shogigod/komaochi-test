@@ -20,7 +20,7 @@ pub struct MateSolver {
     // No-capture class filter (see ordering).
     pub no_defender_capture: bool,
     pub table_capacity: usize,
-    // Guide sequence ordered first per sente ply; ordering
+    // Guide sequence ordered first per shitate ply; ordering
     // only, never a restriction. root_turn aligns its index.
     pub guide_moves: Vec<Move>,
     pub(crate) root_turn: u8,
@@ -95,7 +95,7 @@ impl MateSolver {
             return (false, usize::MAX);
         }
         self.nodes += 1;
-        if depth >= 1 && pos.hands[GOTE as usize].iter().any(|&n| n > 0) {
+        if depth >= 1 && pos.hands[UWATE as usize].iter().any(|&n| n > 0) {
             self.gote_hand_nodes += 1;
         }
         if self.checkpoint_interval > 0
@@ -104,19 +104,19 @@ impl MateSolver {
             self.last_checkpoint_nodes = self.nodes;
             let _ = self.save_checkpoint();
         }
-        // Depth exhausted is exact without the table: sente to
-        // move is no mate, gote to move is mate iff no legal
+        // Depth exhausted is exact without the table: shitate to
+        // move is no mate, uwate to move is mate iff no legal
         // move. Only proven-0 is stored (disproven-0 could serve
         // only depth-0 queries, answered here). Neither result
         // is path-dependent; ancestors stay clean.
         if depth == 0 {
-            if pos.turn == SENTE {
+            if pos.turn == SHITATE {
                 return (false, usize::MAX);
             }
             // A king escape settles existence without full
             // move generation; only a king with no escape
             // needs the full list (other pieces, drops, mate).
-            if kings[GOTE as usize].is_some_and(|k| has_king_escape(pos, k)) {
+            if kings[UWATE as usize].is_some_and(|k| has_king_escape(pos, k)) {
                 return (false, usize::MAX);
             }
             let level = path.len();
@@ -139,7 +139,10 @@ impl MateSolver {
         let key = canonical_key(hash);
         // Table first: stored bounds are path-independent
         // and answer cleanly even on the current path.
-        if let Some((proven, disproven, limited)) = self.table.get(key) {
+        let mirrored = hash.mirror < hash.normal;
+        let mut best_code = 0u16;
+        if let Some((proven, disproven, limited, best)) = self.table.get(key) {
+            best_code = best;
             if proven.is_some_and(|d| d <= depth) {
                 return (true, usize::MAX);
             }
@@ -175,8 +178,8 @@ impl MateSolver {
         let mut children = std::mem::take(&mut self.scored_pool[level]);
         legal_moves_into(pos, &mut moves, &mut scratch, kings);
         if moves.is_empty() {
-            // No legal move loses: mate iff gote to move.
-            let result = moves.is_empty() && pos.turn == GOTE;
+            // No legal move loses: mate iff uwate to move.
+            let result = moves.is_empty() && pos.turn == UWATE;
             self.move_pool[2 * level] = moves;
             self.move_pool[2 * level + 1] = scratch;
             self.scored_pool[level] = children;
@@ -184,10 +187,19 @@ impl MateSolver {
             return (result, usize::MAX);
         }
         path.push(key);
-        self.order_children(pos, hash, kings, depth, path, &moves, &mut children);
-        if depth == 1 && pos.turn == SENTE && !self.is_limited() && self.mate1_analytic {
+        self.order_children(
+            pos,
+            hash,
+            kings,
+            depth,
+            path,
+            &moves,
+            &mut children,
+            decode_best(best_code, mirrored),
+        );
+        if depth == 1 && pos.turn == SHITATE && !self.is_limited() && self.mate1_analytic {
             // Analytic mate-in-1: no depth-0 child nodes.
-            let result = kings[GOTE as usize]
+            let result = kings[UWATE as usize]
                 .is_some_and(|k| mate_in_1(pos, k, &moves, &mut self.mate1_stats));
             path.pop();
             self.move_pool[2 * level] = moves;
@@ -196,8 +208,9 @@ impl MateSolver {
             self.store(key, depth, result, true);
             return (result, usize::MAX);
         }
-        let mut result = pos.turn == GOTE;
+        let mut result = pos.turn == UWATE;
         let mut dirty = usize::MAX;
+        let mut best_mv: Option<Move> = None;
         for &(_, mv) in children.iter() {
             if self.aborted {
                 break;
@@ -214,12 +227,14 @@ impl MateSolver {
             };
             let (child, child_dirty) =
                 self.mate_within(&next, child_hash, next_kings, depth - 1, path);
-            if pos.turn == SENTE && child {
+            if pos.turn == SHITATE && child {
                 result = true;
                 dirty = child_dirty;
+                best_mv = Some(mv);
                 break;
             }
-            if pos.turn == GOTE && !child {
+            if pos.turn == UWATE && !child {
+                best_mv = Some(mv);
                 // One escape settles it: only that child's
                 // dirtiness can taint this bound.
                 result = false;
@@ -232,74 +247,7 @@ impl MateSolver {
         self.move_pool[2 * level] = moves;
         self.move_pool[2 * level + 1] = scratch;
         self.scored_pool[level] = children;
-        self.store(key, depth, result, dirty >= level);
+        self.store_best(key, depth, result, dirty >= level, best_mv, mirrored);
         (result, dirty)
-    }
-}
-
-impl MateSolver {
-    // Attacker moves truncated or restricted: success proves,
-    // failure proves nothing.
-    pub fn is_limited(&self) -> bool {
-        self.candidate_limit > 0 || self.restrict_attacker || self.no_defender_capture
-    }
-
-    // Strategy class: bit 0 = attacker restriction, bit 1 =
-    // no defender capture, bits 2+ = candidate limit. Every
-    // class is position-local: the filters test the move
-    // alone, and the candidate set is a deterministic
-    // function of the position (mirror-canonical selection
-    // with a total-order tie-break, no path input; see
-    // ordering). A failure inside a class is therefore a
-    // path-independent bound for that class, stored and
-    // reused under class_usable. Candidate limits above
-    // 16383 do not fit the encoding: they encode as the
-    // filter bits alone, so no stored candidate bound can
-    // match them (a top-16383 failure says nothing about a
-    // wider set), while filter bounds still apply. store()
-    // must then refuse to write under that encoding.
-    pub fn strategy_class(&self) -> u16 {
-        let cand = if self.candidate_limit <= 0x3fff {
-            self.candidate_limit
-        } else {
-            0
-        };
-        (self.restrict_attacker as u16)
-            | ((self.no_defender_capture as u16) << 1)
-            | ((cand as u16) << 2)
-    }
-
-    // Apply the configured entry capacity to the table.
-    pub(crate) fn sync_table_capacity(&mut self) {
-        self.table.set_capacity(self.table_capacity);
-    }
-
-    // Record a bound; failures using repetition pruning are
-    // path-dependent and are not stored. Failures under a
-    // candidate limit or attacker restriction are unknown, not
-    // disproofs: they enter the table only as class-relative
-    // bounds, which exact search never reads.
-    pub(crate) fn store(&mut self, key: (u64, u64), depth: u32, result: bool, clean: bool) {
-        if depth <= 1 && !self.store_depth1 {
-            return;
-        }
-        if !result && !clean && depth >= 4 {
-            self.dirty_dropped_ge4 += 1;
-        }
-        if self.aborted || (!result && !clean) {
-            return;
-        }
-        if result {
-            self.table.store_bound(key, depth, true, 0);
-        } else if !self.is_limited() {
-            self.table.store_bound(key, depth, false, 0);
-        } else if self.strategy_class() != 0 && self.candidate_limit <= 0x3fff {
-            // Class-relative failure bound: memoisation inside
-            // the class without ever claiming a disproof.
-            // Without it a limited search stores nothing and
-            // re-searches every transposition from scratch.
-            self.table
-                .store_bound(key, depth, false, self.strategy_class());
-        }
     }
 }

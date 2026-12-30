@@ -99,27 +99,27 @@ fn main() {
     // Mate in one: gold drop mates, from the uchifuzume fixture.
     run("mate1-gold-drop", SearchOutcome::Proven, || {
         let mut pos = Position::empty();
-        pos.board[sq(8, 0)] = cell(KING, GOTE, false);
-        pos.board[sq(7, 2)] = cell(GOLD, SENTE, false);
-        pos.board[sq(6, 2)] = cell(KNIGHT, SENTE, false);
-        pos.board[sq(4, 8)] = cell(KING, SENTE, false);
-        pos.hands[SENTE as usize][(GOLD - 1) as usize] = 1;
+        pos.board[sq(8, 0)] = cell(KING, UWATE, false);
+        pos.board[sq(7, 2)] = cell(GOLD, SHITATE, false);
+        pos.board[sq(6, 2)] = cell(KNIGHT, SHITATE, false);
+        pos.board[sq(4, 8)] = cell(KING, SHITATE, false);
+        pos.hands[SHITATE as usize][(GOLD - 1) as usize] = 1;
         let mut solver = MateSolver::new();
         let result = solver.prove_within(&pos, 1);
         (result, solver.nodes, solver.table_len())
     });
     // Strategy extraction plus independent verification on
     // the branching mate fixture (king 5a, rook 1b, gold in
-    // hand, gote to move): two king replies, gold-drop mate
+    // hand, uwate to move): two king replies, gold-drop mate
     // against each. Proven only if the extracted strategy
     // verifies against every defence.
     run("strategy-extract-verify", SearchOutcome::Proven, || {
         let mut pos = Position::empty();
-        pos.board[sq(4, 0)] = cell(KING, GOTE, false);
-        pos.board[sq(8, 1)] = cell(ROOK, SENTE, false);
-        pos.board[sq(4, 8)] = cell(KING, SENTE, false);
-        pos.hands[SENTE as usize][(GOLD - 1) as usize] = 1;
-        pos.turn = GOTE;
+        pos.board[sq(4, 0)] = cell(KING, UWATE, false);
+        pos.board[sq(8, 1)] = cell(ROOK, SHITATE, false);
+        pos.board[sq(4, 8)] = cell(KING, SHITATE, false);
+        pos.hands[SHITATE as usize][(GOLD - 1) as usize] = 1;
+        pos.turn = UWATE;
         let mut solver = MateSolver::new();
         solver.candidate_limit = 1;
         let result = match solver.extract_strategy(&pos, 2) {

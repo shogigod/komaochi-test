@@ -58,7 +58,7 @@ static HAND: [[[(u64, u64); 19]; 7]; 2] = {
     table
 };
 
-// Side-to-move key, xored in when gote is to move.
+// Side-to-move key, xored in when uwate is to move.
 const TURN: (u64, u64) = (0xa5a5_5a5a_1234_9876, 0x3c3c_c3c3_8765_4321);
 
 // Left-right mirror of a square.
@@ -87,7 +87,7 @@ pub fn position_hash(pos: &Position) -> PosHash {
             mirror = xor_pair(mirror, HAND[owner][kind][count]);
         }
     }
-    if pos.turn == GOTE {
+    if pos.turn == UWATE {
         normal = xor_pair(normal, TURN);
         mirror = xor_pair(mirror, TURN);
     }
