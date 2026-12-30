@@ -1,7 +1,8 @@
 //! Formal tests: standard forms and move legality rules.
 
 use komaochi_test::{
-    GOLD, KING, KNIGHT, PAWN, Position, SHITATE, UWATE, cell, handicap, legal_moves, sq,
+    BISHOP, GOLD, KING, KNIGHT, LANCE, Move, PAWN, Position, ROOK, SHITATE, UWATE, cell, handicap,
+    legal_moves, sq,
 };
 
 // Standard handicap forms, uwate to move.
@@ -121,4 +122,54 @@ fn file_is(s: usize, file: usize) -> bool {
 }
 fn rank_is(s: usize, rank: usize) -> bool {
     s / 9 == rank
+}
+
+// Pin: a gold shielding its king from a slider may move
+// along the pin line but not off it. Expected from the
+// rules: a move exposing the king to check is illegal.
+// from_usi carries no kind for board moves, so compare
+// from/to/promote, never the packed move itself.
+#[test]
+fn pinned_piece_moves() {
+    let has = |pos: &Position, usi: &str| {
+        let want = Move::from_usi(usi).unwrap();
+        legal_moves(pos).iter().any(|mv| {
+            mv.from() == want.from() && mv.to() == want.to() && mv.promote() == want.promote()
+        })
+    };
+    let mut pos = Position::empty();
+    pos.board[sq(8, 0)] = cell(KING, UWATE, false);
+    pos.board[sq(4, 7)] = cell(GOLD, SHITATE, false);
+    pos.board[sq(4, 8)] = cell(KING, SHITATE, false);
+    // Rook and lance on the file pin the gold to the file.
+    for kind in [ROOK, LANCE] {
+        pos.board[sq(4, 0)] = cell(kind, UWATE, false);
+        assert!(has(&pos, "5h5g"), "along the pin line stays shielding");
+        assert!(!has(&pos, "5h6h"), "sideways exposes the king");
+        assert!(!has(&pos, "5h4h"), "sideways exposes the king");
+    }
+    // No slider behind the gold: sideways is legal again.
+    // A promoted lance moves as gold and does not pin; a
+    // promoted bishop slides only diagonally, so on the
+    // file it does not pin either.
+    for (kind, promoted) in [(PAWN, false), (LANCE, true), (BISHOP, true)] {
+        pos.board[sq(4, 0)] = cell(kind, UWATE, promoted);
+        assert!(has(&pos, "5h6h"), "no pin from kind {kind}");
+    }
+    // Bishop on the diagonal pins the gold to the diagonal.
+    pos.board[sq(4, 0)] = 0;
+    pos.board[sq(4, 7)] = 0;
+    pos.board[sq(3, 7)] = cell(GOLD, SHITATE, false);
+    pos.board[sq(0, 4)] = cell(BISHOP, UWATE, false);
+    assert!(has(&pos, "6h7g"), "along the diagonal stays shielding");
+    assert!(!has(&pos, "6h6g"), "off the diagonal exposes the king");
+    assert!(!has(&pos, "6h5h"), "off the diagonal exposes the king");
+    // A lance pins only toward the king: an uwate lance
+    // below the king attacks away from it, so no pin.
+    let mut pos = Position::empty();
+    pos.board[sq(8, 0)] = cell(KING, UWATE, false);
+    pos.board[sq(4, 4)] = cell(KING, SHITATE, false);
+    pos.board[sq(4, 5)] = cell(GOLD, SHITATE, false);
+    pos.board[sq(4, 8)] = cell(LANCE, UWATE, false);
+    assert!(has(&pos, "5f6f"), "lance attacking away does not pin");
 }

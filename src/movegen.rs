@@ -1,10 +1,13 @@
 //! Legal move generation.
 
 use crate::{
-    KING, Move, PAWN, Position, ROOK, SHITATE, apply, cell_kind, cell_owner, cell_promoted,
-    file_of, in_check_at, in_zone, is_attacked_override, is_dead, on_board, promotable, rank_of,
-    slides, sq, steps,
+    BISHOP, KING, LANCE, Move, PAWN, Position, ROOK, SHITATE, UWATE, apply, cell_kind, cell_owner,
+    cell_promoted, file_of, in_check_at, in_zone, is_dead, on_board, promotable, rank_of, slides,
+    sq, steps,
 };
+
+mod existence;
+pub(crate) use existence::{has_any_non_king_move, has_capture_by, has_king_escape};
 pub(crate) fn pseudo_moves_into(pos: &Position, moves: &mut Vec<Move>) {
     let owner = pos.turn;
     let dir = if owner == SHITATE { 1 } else { -1 };
@@ -117,24 +120,27 @@ pub(crate) fn legal_moves_depth_into(
     kings: [Option<usize>; 2],
 ) {
     // King safety needs a full check only when in check, moving
-    // the king, or moving a piece aligned with the king (the only
-    // pieces that can be shielding it from a sliding attacker).
+    // the king, or moving a pinned piece. Not in check, moving
+    // any other piece cannot expose the king: the vacated
+    // square opens a ray only for the first own piece on it
+    // with an enemy slider behind (the pin), the landing square
+    // only blocks, and step/knight attacks ignore blockers, so
+    // they would already be check. The old aligned-with-king
+    // test sent every aligned move through apply + in_check
+    // (apply ran 11.3M times at depth 12, mostly here).
     let king = kings[pos.turn as usize];
     let checked = king.is_some_and(|k| in_check_at(pos, pos.turn, k));
-    // King coordinates once, not per pseudo-legal move.
-    let king_coords = king.map(|k| (file_of(k), rank_of(k)));
+    let pinned = match (checked, king) {
+        (false, Some(k)) => pinned_squares(pos, k),
+        _ => [false; 81],
+    };
     pseudo_moves_into(pos, scratch);
     out.clear();
     for &mv in scratch.iter() {
         let needs_check = checked
-            || match (mv.from(), king, king_coords) {
-                (Some(from), Some(k), Some((kf, kr))) => {
-                    from == k
-                        || file_of(from) == kf
-                        || rank_of(from) == kr
-                        || (file_of(from) - kf).abs() == (rank_of(from) - kr).abs()
-                }
-                _ => false,
+            || match mv.from() {
+                Some(from) => Some(from) == king || pinned[from],
+                None => false,
             };
         // depth < 1 is exact: a reply to a pawn-drop check
         // cannot itself be a pawn drop (the checking pawn's
@@ -172,107 +178,58 @@ pub(crate) fn legal_moves_depth_into(
     }
 }
 
-// Exact mate search: shitate (shitate) mates uwate (uwate).
-// Iterative deepening over plies; attacker nodes take the minimum,
-// defender nodes the maximum, so the first depth that proves mate
-// is the exact DTM. A transposition table records proven bounds.
-
-// Does the king on `king` have a legal move? Early-exit
-// existence test: depth-0 uwate nodes only need to know
-// whether any legal move exists, and a king escape answers
-// that without generating every move. A king move is legal
-// iff the destination holds no own piece and no opposing
-// king, and is not attacked after the move.
-pub(crate) fn has_king_escape(pos: &Position, king: usize) -> bool {
+// Squares of own pieces pinned to the king on `king`: first
+// own piece on a ray from the king with an enemy slider
+// behind it that slides along that ray (bishop diagonal,
+// rook straight, lance down its file toward the king).
+fn pinned_squares(pos: &Position, king: usize) -> [bool; 81] {
     let owner = pos.turn;
     let (kf, kr) = (file_of(king), rank_of(king));
-    for df in -1..=1 {
-        for dr in -1..=1 {
-            if df == 0 && dr == 0 {
-                continue;
+    let mut pinned = [false; 81];
+    for (df, dr) in [
+        (-1, -1),
+        (0, -1),
+        (1, -1),
+        (-1, 0),
+        (1, 0),
+        (-1, 1),
+        (0, 1),
+        (1, 1),
+    ] {
+        let mut shield: Option<usize> = None;
+        let (mut f, mut r) = (kf + df, kr + dr);
+        while on_board(f, r) {
+            let s = sq(f, r);
+            let c = pos.board[s];
+            if c != 0 {
+                if shield.is_none() && cell_owner(c) == owner {
+                    shield = Some(s);
+                } else {
+                    // Second piece on the ray: pin iff an enemy
+                    // slider matching the ray direction. A lance
+                    // pins only from the side it attacks toward:
+                    // uwate lance above the king (dr = -1 from
+                    // the king), shitate lance below (dr = 1),
+                    // since shitate forward is rank -1.
+                    let diag = df != 0 && dr != 0;
+                    let lance = df == 0
+                        && cell_kind(c) == LANCE
+                        && !cell_promoted(c)
+                        && ((owner == SHITATE && dr == -1) || (owner == UWATE && dr == 1));
+                    if let Some(shield) = shield
+                        && cell_owner(c) != owner
+                        && ((diag && cell_kind(c) == BISHOP)
+                            || (!diag && cell_kind(c) == ROOK)
+                            || lance)
+                    {
+                        pinned[shield] = true;
+                    }
+                    break;
+                }
             }
-            let (f, r) = (kf + df, kr + dr);
-            if !on_board(f, r) {
-                continue;
-            }
-            let to = sq(f, r);
-            let dest = pos.board[to];
-            if dest != 0 && (cell_owner(dest) == owner || cell_kind(dest) == KING) {
-                continue;
-            }
-            if !is_attacked_override(pos, to, 1 - owner, Some((king, to))) {
-                return true;
-            }
+            f += df;
+            r += dr;
         }
     }
-    false
-}
-
-// Is one pseudo-legal move fully legal (king safety and
-// uchifuzume)? Early-exit existence tests share this with
-// legal_moves_depth_into's filter logic.
-pub(crate) fn is_legal_move(pos: &Position, mv: Move, kings: [Option<usize>; 2]) -> bool {
-    let king = kings[pos.turn as usize];
-    let checked = king.is_some_and(|k| in_check_at(pos, pos.turn, k));
-    let needs_check = checked
-        || match (mv.from(), king) {
-            (Some(from), Some(k)) => {
-                from == k
-                    || file_of(from) == file_of(k)
-                    || rank_of(from) == rank_of(k)
-                    || (file_of(from) - file_of(k)).abs() == (rank_of(from) - rank_of(k)).abs()
-            }
-            _ => false,
-        };
-    let pawn_drop = mv.from().is_none() && mv.kind() == PAWN;
-    if !needs_check && !pawn_drop {
-        return true;
-    }
-    let next = apply(pos, mv);
-    if needs_check {
-        let k = if mv.kind() == KING {
-            mv.to()
-        } else {
-            king.unwrap()
-        };
-        if in_check_at(&next, pos.turn, k) {
-            return false;
-        }
-    }
-    if pawn_drop
-        && kings[next.turn as usize]
-            .is_some_and(|k| in_check_at(&next, next.turn, k) && !has_king_escape(&next, k))
-    {
-        let mut reply = Vec::new();
-        let mut reply_scratch = Vec::new();
-        legal_moves_depth_into(&next, 1, &mut reply, &mut reply_scratch, kings);
-        if reply.is_empty() {
-            return false;
-        }
-    }
-    true
-}
-
-// Any legal non-king move for the side to move? Early exit on
-// the first one; mate_in_1 needs only existence, and full
-// legal_moves generation allocated two Vecs per survivor.
-pub(crate) fn has_any_non_king_move(pos: &Position) -> bool {
-    let kings = pos.king_squares();
-    let mut pseudo = Vec::new();
-    pseudo_moves_into(pos, &mut pseudo);
-    pseudo
-        .iter()
-        .any(|&mv| mv.kind() != KING && is_legal_move(pos, mv, kings))
-}
-
-// Any legal capture by `owner` (to move in `pos`)? Drops never
-// capture, so only board moves are tested, with early exit.
-pub(crate) fn has_capture_by(pos: &Position, owner: u8) -> bool {
-    debug_assert_eq!(pos.turn, owner);
-    let kings = pos.king_squares();
-    let mut pseudo = Vec::new();
-    pseudo_moves_into(pos, &mut pseudo);
-    pseudo
-        .iter()
-        .any(|&mv| mv.from().is_some() && pos.board[mv.to()] != 0 && is_legal_move(pos, mv, kings))
+    pinned
 }
