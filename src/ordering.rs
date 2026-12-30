@@ -217,7 +217,7 @@ impl MateSolver {
             // the result or the node count, so skip scoring.
             children.extend(moves.iter().map(|&mv| (0, mv)));
         } else if pos.turn == SENTE && self.candidate_limit > 0 {
-            self.rank_candidates(pos, hash, king, moves, children);
+            self.rank_candidates(pos, hash, kings, moves, children);
         } else {
             for &mv in moves {
                 let score = if pos.turn == SENTE {

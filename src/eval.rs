@@ -1,8 +1,14 @@
 use crate::*;
 pub fn evaluate(pos: &Position) -> i32 {
+    evaluate_with_gote_king(pos, pos.king_square(GOTE))
+}
+
+// Same score with the gote king square supplied: candidate
+// ranking evaluates every defender reply, and rescanning the
+// board for the king per reply is pure waste there.
+pub(crate) fn evaluate_with_gote_king(pos: &Position, gote_king: Option<usize>) -> i32 {
     let values = [0, 100, 300, 300, 400, 500, 800, 1000, 0];
     let mut score = 0;
-    let gote_king = pos.king_square(GOTE);
     for (s, &c) in pos.board.iter().enumerate() {
         if c == 0 {
             continue;
@@ -84,7 +90,7 @@ pub fn evaluate(pos: &Position) -> i32 {
                 }
             }
         }
-        if in_check(pos, GOTE) {
+        if in_check_at(pos, GOTE, k) {
             score += 300;
         }
     }

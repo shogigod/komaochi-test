@@ -37,7 +37,7 @@ impl MateSolver {
         &self,
         pos: &Position,
         hash: PosHash,
-        king: Option<usize>,
+        kings: [Option<usize>; 2],
         moves: &[Move],
         children: &mut Vec<(i32, Move)>,
     ) {
@@ -48,7 +48,7 @@ impl MateSolver {
             let flipped_moves: Vec<Move> = moves.iter().map(|&mv| mirror_move(mv)).collect();
             self.rank_candidates_canonical(
                 &flipped,
-                king.map(mirror_square),
+                kings.map(|k| k.map(mirror_square)),
                 &flipped_moves,
                 children,
             );
@@ -57,7 +57,7 @@ impl MateSolver {
             }
             return;
         }
-        self.rank_candidates_canonical(pos, king, moves, children);
+        self.rank_candidates_canonical(pos, kings, moves, children);
     }
 
     // Two-stage ranking in canonical orientation. Stage one
@@ -71,10 +71,11 @@ impl MateSolver {
     fn rank_candidates_canonical(
         &self,
         pos: &Position,
-        king: Option<usize>,
+        kings: [Option<usize>; 2],
         moves: &[Move],
         children: &mut Vec<(i32, Move)>,
     ) {
+        let king = kings[GOTE as usize];
         for &mv in moves {
             if self.restrict_attacker && !attacker_relevant(pos, mv, king) {
                 continue;
@@ -87,18 +88,36 @@ impl MateSolver {
         }
         children.sort_unstable_by_key(|c| (-c.0, c.1.packed()));
         children.truncate(self.candidate_limit.saturating_mul(3).max(24));
+        // Stage two reuses two reply buffers across the pool
+        // and threads king squares into move generation and
+        // evaluation, instead of allocating two Vecs and
+        // rescanning for both kings per pool entry and per
+        // reply. Scores are unchanged; only the plumbing is.
+        let mut replies: Vec<Move> = Vec::new();
+        let mut scratch: Vec<Move> = Vec::new();
         for entry in children.iter_mut() {
             let next = apply(pos, entry.1);
-            let replies = legal_moves(&next);
+            let mut next_kings = kings;
+            if entry.1.kind() == KING {
+                next_kings[SENTE as usize] = Some(entry.1.to());
+            }
+            legal_moves_into(&next, &mut replies, &mut scratch, next_kings);
             entry.0 = if replies.is_empty() {
                 1_000_000
             } else {
                 let worst = replies
                     .iter()
-                    .map(|&reply| evaluate(&apply(&next, reply)))
+                    .map(|&reply| {
+                        let reply_king = if reply.kind() == KING {
+                            Some(reply.to())
+                        } else {
+                            king
+                        };
+                        evaluate_with_gote_king(&apply(&next, reply), reply_king)
+                    })
                     .min()
                     .unwrap_or(0);
-                worst + evaluate(&next) / 2 + entry.0 / 10
+                worst + evaluate_with_gote_king(&next, king) / 2 + entry.0 / 10
             };
         }
         children.sort_unstable_by_key(|c| (-c.0, c.1.packed()));
