@@ -398,3 +398,38 @@ shitate move and is not expected to be compact; none is
 claimed. Next targets are the 10-piece handicap and
 fu-sanbyo, formal benchmark and upper-bound strategy
 first, no blind searching.
+
+## Speed techniques surveyed 2026-12-31
+
+Multilingual survey (shogi tsume df-pn, chess mate search,
+AND-OR search, tablebases) distilled; each candidate enters
+only by formal-bench ablation, nodes primary.
+
+| technique | verdict here |
+|---|---|
+| proof/disproof pieces, hand dominance | promising, unmeasured; hand-variant frequency first |
+| TT entry shrink, cluster, two-tier replacement | entry already 24B with 128-bit key; bucket 2/8 measured, 4 kept |
+| killer/history ordering | measured, rejected (+0.43% nodes) |
+| analytic mate-in-3 | measured, rejected (6x slower, TT reuse lost) |
+| df-pn pn/dn ordering | candidate, ordering only, never proof |
+| GHI separation | dirty-depth already separates path-tainted bounds |
+| Lazy SMP shared TT | candidate last; separate-TT split stays rejected |
+| bitboard attack generation | candidate for check/interpose only; attack tables already rejected |
+| mirror canonical key | already in |
+| retrograde from mate frontier | candidate for verification, state set must close |
+
+Sources:
+
+https://komorinfo.com/blog/proof-piece-and-disproof-piece/
+
+https://ipsj.ixsq.nii.ac.jp/record/11464/files/IPSJ-JNL4310015.pdf
+
+https://algorithm.tamnd.com/df-pn/
+
+https://komorinfo.com/blog/and-or-tree-ghi-problem/
+
+https://emericbraud.github.io/en/posts/6-lazy-smp/
+
+https://www.chessprogramming.org/Mate_Distance_Pruning
+
+https://algorithm.tamnd.com/retrograde-analysis/

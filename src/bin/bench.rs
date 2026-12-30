@@ -14,16 +14,32 @@ fn run(name: &str, expected: SearchOutcome, f: impl Fn() -> (SearchOutcome, u64,
         return;
     }
     let runs: u32 = args.get(2).and_then(|a| a.parse().ok()).unwrap_or(3);
+    let mut times = Vec::new();
+    let mut last = (expected, 0u64, 0usize);
     for i in 0..runs {
         let start = Instant::now();
         let (result, nodes, table) = f();
         let secs = start.elapsed().as_secs_f64();
+        times.push(secs);
+        last = (result, nodes, table);
         println!(
             "{name} run{i} expected={expected} result={result} ok={} nodes={nodes} table={table} secs={secs:.3} nps={:.0}",
             result == expected,
             nodes as f64 / secs
         );
     }
+    // Median summary: the formal row value, so transcription
+    // into BENCHMARKS.md needs no mental arithmetic.
+    times.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let median = times[times.len() / 2];
+    println!(
+        "{name} median expected={expected} result={} ok={} nodes={} table={} secs={median:.3} nps={:.0}",
+        last.0,
+        last.0 == expected,
+        last.1,
+        last.2,
+        last.1 as f64 / median
+    );
 }
 
 fn main() {
