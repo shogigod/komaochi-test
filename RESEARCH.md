@@ -20,10 +20,10 @@ not tsume-shogi: sente moves need not check, and the shortest
 forced mate may include non-checking preparatory moves. Any
 search restricted to checking moves would be unsound here.
 
-Measured state: exact DTM > 14 (113,026,884 nodes, 54.383 s
+Measured state: exact DTM > 18 (639,469,883 nodes, 1164.728 s, table 127,419,240; depth16 was 117,453,782 nodes, 340.024 s, table 31,829,049; depth14 was 113,026,884 nodes, 54.383 s
 with dirty-depth GHI handling, TT strength fix and defender
 axis-shuttle ordering; the predecessor run took
-1,828,256,838 nodes / 1721 s), so DTM >= 16 if mate is forced at all
+1,828,256,838 nodes / 1721 s), so DTM >= 20 if mate is forced at all
 (mate lands on a sente move). A 16-ply mate line exists
 against one defence (rollout, 1/2000 seeds: 5a5b 5g5f 5b4b
 7g7f 4b5b 8h3c+ 5b6c 7f7e 6c7b 7e7d 7b8b 3c5e 8b7b 7d7c+
@@ -66,10 +66,9 @@ by `src/bin/strategy20.rs`, verified PASS by the independent
 a pure checkmate certificate, independent of the
 stalemate rule). Rule convention throughout: 合法手が無くなった側の負け
 (the side with no legal move loses; stalemate_is_win in
-the certificate JSON), the standard shogi-AI convention. Combined with the
-exact depth-16 disproof below: 18 <= DTM <= 20, DTM in
-{18, 20}. Remaining: exact disproof at depth 18, or a
-shorter (18-ply) strategy.
+the certificate JSON), the standard shogi-AI convention. Combined with DTM > 18:
+DTM = 20 exactly. The 19-piece handicap is weakly solved
+with exact DTM.
 
 UWATEが先に指すのが標準ルール (uwate moves first in handicap
 shogi, the standard rule); code and docs use UWATE/SHITATE
@@ -281,8 +280,7 @@ king-confinement part whose close-range scan is the
 radius-4 diamond; cand8 depth 16 nodes identical,
 26.334 s to 23.713 s median of 3 same session. The upper
 bound DTM <= 20 stands by the fixed-move strategy above;
-remaining was then exact DTM in {16, 18, 20} (16 since
-disproven exactly, below).
+remaining is exact DTM in {16, 18, 20}.
 
 ## Fixed-prefix and guided probes at 18/16 (2026-12-30)
 
@@ -350,19 +348,18 @@ from ~/workspace/tmp/komaochi/exact16-axis.ckpt, not a fresh
 run. DTM in {16, 18, 20} unchanged until it closes.
 
 Exact depth 16 disproof (2026-12-30, after mate1-analytic
-and axis-multi): ONLY mode, raised table capacity (table
-31,829,049 entries, above the 16,777,216-slot default),
-checkpointed on disk at ~/workspace/tmp/komaochi/exact16.ckpt.
-Outcome disproven, 117,453,782 nodes, 340.024 s
-(~345k nodes/s; mate1-analytic trades nodes for per-node
-cost). Growth depth14 -> depth16 is 15,486,169 ->
-117,453,782 nodes (7.58x), so naive extrapolation puts
-exact depth 18 near 0.89B nodes and roughly an hour at
-this rate, with a table plausibly above 100M entries:
-run it checkpointed with TABLE_CAP=134217728 and resume,
-never fresh. The root bound was re-read from a copy of
-the checkpoint (nodes 1, disproven, table 2,860,997
-loaded bounds), confirming the checkpoint carries the
-depth-16 root disproof; that is a consistency check of
-the retained checkpoint, not an independent re-proof.
-DTM in {18, 20}.
+and axis-multi): ONLY mode, TABLE_CAP=67108864 (table
+31,829,049 entries), checkpoint every 20M nodes on disk at
+~/workspace/tmp/komaochi/exact16.ckpt. Outcome disproven,
+117,453,782 nodes, 340.024 s (~345k nodes/s;
+mate1-analytic trades nodes for per-node cost). Growth
+depth14 -> depth16 is 15,486,169 -> 117,453,782 nodes
+(7.58x), so naive extrapolation puts exact depth 18 near
+0.89B nodes and roughly an hour at this rate, with a
+table plausibly above 100M entries: run it checkpointed
+with TABLE_CAP=134217728 and resume, never fresh. The
+root bound was re-read from a copy of the checkpoint
+(nodes 1, disproven, table 2,860,997 loaded bounds),
+confirming the checkpoint carries the depth-16 root
+disproof; that is a consistency check of the retained
+checkpoint, not an independent re-proof. DTM in {18, 20}.
