@@ -62,9 +62,9 @@ king and disabled (see RESEARCH.md).
 ```
 mkdir -p "$HOME/komaochi-checkpoints"
 CHECKPOINT="$HOME/komaochi-checkpoints/19.ckpt" \
-  cargo run --release -- 19 15        # exact DTM up to depth 15
-ROLLOUT=1 SEEDS=200 cargo run --release -- 19 99  # mate lines
-ENGINE=1 cargo run --release -- 19 10   # heuristic search
+  cargo run --release --bin komaochi-test -- 19 15        # exact DTM up to depth 15
+ROLLOUT=1 SEEDS=200 cargo run --release --bin komaochi-test -- 19 99  # mate lines
+ENGINE=1 cargo run --release --bin komaochi-test -- 19 10   # heuristic search
 cargo test --release
 ```
 
