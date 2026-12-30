@@ -1,0 +1,83 @@
+# Research: solving standard handicaps
+
+## Known results
+
+No published exact DTM for the 19-piece handicap (bare king)
+was found in Japanese or English search. Handicap literature
+covers joseki and practical play; the bare king is noted as
+not much worse than the 10-piece handicap in practice because
+the king is mobile and nifu is hard to force. Sources:
+
+http://ja.wikipedia.org/wiki/将棋の手合割
+
+## Problem shape
+
+Strong solving of the 19-piece signature is certainly
+impossible: 81!/(60!*2!^4*9!) ~ 10^32.1 board arrangements
+alone. The goal is therefore the weak fallback: exact DTM of
+the initial position plus a complete strategy proof. This is
+not tsume-shogi: sente moves need not check, and the shortest
+forced mate may include non-checking preparatory moves. Any
+search restricted to checking moves would be unsound here.
+
+Measured state: exact DTM > 14 (1.83B nodes, 1721 s in the
+predecessor run); a 16-ply mate line exists (rollout, 1/2000
+seeds: 5a5b 5g5f 5b4b 7g7f 4b5b 8h3c+ 5b6c 7f7e 6c7b 7e7d
+7b8b 3c5e 8b7b 7d7c+ 7b8a 7c8b), so DTM is 16 or 18.
+Candidate-limited AND-OR at CAND=8 fails to prove 16
+(841,967 nodes, 34.7 s); widening the candidate count is
+blind search and is stopped.
+
+## Methods surveyed
+
+- Retrograde / tablebases (chess 7-piece, xiangqi cloud
+  database, checkers 10-piece): exact for closed material
+  signatures, infeasible at 10^32. The transferable idea is
+  layered attractor labelling on the reachable subgraph,
+  i.e. memoised DP with exact bounds, which the current
+  transposition table already implements.
+- Proof-number search and df-pn (Allis 1994; Nagai 2002):
+  the standard for tsume-shogi and brinkmate, also used in
+  checkers and Go. OR node pn = min, dn = sum; AND node
+  swapped. Df-pn keeps numbers in a transposition table,
+  expands most-proving nodes, bounded memory. Known issues:
+  infinite loops on graphs, over/underestimation; TCA and
+  SNDA address them for tsume-shogi. Heuristic initialisation
+  of pn/dn (df-pn+) cuts nodes severalfold in Go solvers.
+- Threat-space / lambda search: null-move threat sequences,
+  combined with df-pn for shogi brinkmate. Threats here are
+  confinement patterns, not checks, so the lambda order must
+  be redefined around king mobility, not checking sequences.
+- Alpha-beta engine search: finds mate lines (rollout and
+  engine both do) but proves nothing by itself.
+
+Sources:
+
+https://algorithm.tamnd.com/df-pn/
+
+https://cdn.aaai.org/ojs/7534/7534-13-11064-1-2-20201228.pdf
+
+https://www.cs.huji.ac.il/~jeff/aaai10/02/AAAI10-027.pdf
+
+http://ijcai.org/Proceedings/07/Papers/387.pdf
+
+https://gps.tanaka.ecc.u-tokyo.ac.jp/rinko/2006summer/20060425_soeda.pdf
+
+## Chosen formulation
+
+Bounded df-pn for "mate within 16 plies", all legal moves:
+
+- Node key includes remaining depth; leaves at depth 0 are
+  disproved unless gote is mated. This makes the graph a DAG
+  in depth and removes infinite loops by construction.
+- Heuristic initial pn/dn from king confinement and remaining
+  depth (df-pn+ style), so most-proving selection uses the
+  same signal that makes rollout find 16-ply lines, instead
+  of blind candidate truncation.
+- Transposition table checkpointed to disk periodically and
+  resumed; WIP commits at least every 10 minutes.
+- If 16 is proved, DTM = 16 with the strategy tree as proof.
+  If 16 is disproved, DTM = 18 needs an 18-ply strategy
+  proof by the same method; exact bounded search is the
+  fallback only after a measured 10x speedup on depth 12
+  (currently 46 s, ~1.1M nodes/s).
