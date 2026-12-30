@@ -60,7 +60,7 @@ cargo test --release
 
 | handicap | DTM (plies) | nodes | time |
 |---|---:|---:|---:|
-| 19-piece | 16 <= DTM <= 20; >14 exact search, <=20 by the published 20-ply strategy certificate (`docs/strategy-20.json`, independently verified by `tools/verify_strategy.py`) | 113,026,884 for the depth-14 exact disproof | 54.383 s |
+| 19-piece | 18 <= DTM <= 20; depth 16 disproven by exact search, <=20 by the published 20-ply strategy certificate (`docs/strategy-20.json`, independently verified by `tools/verify_strategy.py`) | 117,453,782 for the depth-16 exact disproof | 340.024 s |
 | 10-piece | unsolved | | |
 | fu-sanbyo | unsolved | | |
 ## Strong versus weak solving

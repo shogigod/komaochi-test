@@ -66,9 +66,10 @@ by `src/bin/strategy20.rs`, verified PASS by the independent
 a pure checkmate certificate, independent of the
 stalemate rule). Rule convention throughout: 合法手が無くなった側の負け
 (the side with no legal move loses; stalemate_is_win in
-the certificate JSON), the standard shogi-AI convention. Combined with DTM > 14:
-16 <= DTM <= 20. Remaining: exact disproof at depth 16, then
-18, or a shorter strategy.
+the certificate JSON), the standard shogi-AI convention. Combined with the
+exact depth-16 disproof below: 18 <= DTM <= 20, DTM in
+{18, 20}. Remaining: exact disproof at depth 18, or a
+shorter (18-ply) strategy.
 
 UWATEが先に指すのが標準ルール (uwate moves first in handicap
 shogi, the standard rule); code and docs use UWATE/SHITATE
@@ -280,7 +281,8 @@ king-confinement part whose close-range scan is the
 radius-4 diamond; cand8 depth 16 nodes identical,
 26.334 s to 23.713 s median of 3 same session. The upper
 bound DTM <= 20 stands by the fixed-move strategy above;
-remaining is exact DTM in {16, 18, 20}.
+remaining was then exact DTM in {16, 18, 20} (16 since
+disproven exactly, below).
 
 ## Fixed-prefix and guided probes at 18/16 (2026-12-30)
 
@@ -346,3 +348,21 @@ extrapolation puts depth 16 near 0.93B nodes before
 eviction thrash, so closing it is a checkpointed resume
 from ~/workspace/tmp/komaochi/exact16-axis.ckpt, not a fresh
 run. DTM in {16, 18, 20} unchanged until it closes.
+
+Exact depth 16 disproof (2026-12-30, after mate1-analytic
+and axis-multi): ONLY mode, raised table capacity (table
+31,829,049 entries, above the 16,777,216-slot default),
+checkpointed on disk at ~/workspace/tmp/komaochi/exact16.ckpt.
+Outcome disproven, 117,453,782 nodes, 340.024 s
+(~345k nodes/s; mate1-analytic trades nodes for per-node
+cost). Growth depth14 -> depth16 is 15,486,169 ->
+117,453,782 nodes (7.58x), so naive extrapolation puts
+exact depth 18 near 0.89B nodes and roughly an hour at
+this rate, with a table plausibly above 100M entries:
+run it checkpointed with TABLE_CAP=134217728 and resume,
+never fresh. The root bound was re-read from a copy of
+the checkpoint (nodes 1, disproven, table 2,860,997
+loaded bounds), confirming the checkpoint carries the
+depth-16 root disproof; that is a consistency check of
+the retained checkpoint, not an independent re-proof.
+DTM in {18, 20}.
