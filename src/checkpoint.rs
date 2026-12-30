@@ -11,7 +11,7 @@ impl MateSolver {
         // searches, which are not disproofs (see store()).
         buf.extend_from_slice(b"KOMAOCHI3");
         buf.extend_from_slice(&(self.table.len() as u64).to_le_bytes());
-        for (key, &(proven, disproven)) in &self.table {
+        for (key, (proven, disproven)) in self.table.iter() {
             buf.extend_from_slice(&key.0.to_le_bytes());
             buf.extend_from_slice(&key.1.to_le_bytes());
             buf.extend_from_slice(&proven.map_or(-1i32, |d| d as i32).to_le_bytes());
@@ -28,6 +28,7 @@ impl MateSolver {
     // only their proven bounds load, disproven bounds are
     // dropped, so an old checkpoint cannot poison exact work.
     pub fn load_checkpoint(&mut self) -> std::io::Result<usize> {
+        self.sync_table_capacity();
         let Some(path) = self.checkpoint_path.clone() else {
             return Ok(0);
         };
@@ -67,13 +68,14 @@ impl MateSolver {
             if proven < 0 && disproven < 0 {
                 continue;
             }
-            loaded += 1;
-            let slot = self.table.entry(key).or_insert((None, None));
-            if proven >= 0 {
-                slot.0 = Some(slot.0.map_or(proven as u32, |d| d.min(proven as u32)));
-            }
-            if disproven >= 0 {
-                slot.1 = Some(slot.1.map_or(disproven as u32, |d| d.max(disproven as u32)));
+            // A full bucket may reject a weak bound under
+            // capacity pressure; only held bounds count.
+            if self.table.insert_bounds(
+                key,
+                (proven >= 0).then_some(proven as u32),
+                (disproven >= 0).then_some(disproven as u32),
+            ) {
+                loaded += 1;
             }
         }
         Ok(loaded)
@@ -85,6 +87,7 @@ impl MateSolver {
     // through smaller depths first wastes the whole budget on
     // failures that prove nothing.
     pub fn prove_within(&mut self, pos: &Position, depth: u32) -> SearchOutcome {
+        self.sync_table_capacity();
         if let Err(e) = self.load_checkpoint() {
             eprintln!("checkpoint load failed, ignoring file: {e}");
         }
@@ -107,6 +110,7 @@ impl MateSolver {
     // depth (prove_within), never an exact DTM by deepening.
     pub fn solve(&mut self, pos: &Position, max_depth: u32) -> Option<u32> {
         assert!(!self.is_limited(), "solve is exact-only; use prove_within");
+        self.sync_table_capacity();
         let start = if pos.turn == GOTE { 0 } else { 1 };
         (start..=max_depth).step_by(2).find(|&depth| {
             let result = self.mate_within_root(pos, depth);

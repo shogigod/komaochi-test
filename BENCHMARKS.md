@@ -50,6 +50,10 @@ ordering changed; result agrees.
 | depth1-nostore (rejected) | 2026-12-30 | skip TT store at depth 1 (predecessor WIP, recovered and A/B tested); depth-1 bounds do serve repeat depth-1 and deeper queries | 19-exact-depth12 | disproven | disproven | 26,790,197 (+16.4% vs 23,024,200 HEAD) | 9.92 median vs 9.17 HEAD same session (alternating A/B, 3 pairs, slower in all 3) | 2,700,563 | table 721,443 vs 1,213,307 |
 | soundness-outcome | 2026-12-30 | proven/disproven/unknown outcomes; limited failures store no disproof; KOMAOCHI3 checkpoints, v2 disproofs dropped on load; exact search unchanged | 19-exact-depth12 | disproven | disproven | 23,024,200 (unchanged) | see commit | | table 1,213,307 |
 
+| clear-all cap (baseline) | 2026-12-30 | HashMap table cleared whole at capacity 262,144 entries | 19-exact-depth12-cap256k | disproven | disproven | 74,219,621 | 28.506 (median of 3) | 2,603,632 | table 177,868 after last clear |
+| bucket TT | 2026-12-30 | fixed 4-entry buckets, depth-preferred in-bucket replacement, half-load growth to capacity; no whole-table clear | 19-exact-depth12-cap256k | disproven | disproven | 38,748,668 (-47.8% vs clear-all) | 14.569 (median of 3, -48.9%) | 2,659,692 | table 262,144 (full) |
+| bucket TT | 2026-12-30 | same, uncapped; bucket collisions evict some bounds inside capacity (three-quarter load: 24,240,032 nodes; quarter load: 23,049,187 nodes but 10.195 s) | 19-exact-depth12 | disproven | disproven | 23,285,770 (+1.14% vs HashMap 23,024,200) | 9.946 (1 run; HashMap same session 9.692) | 2,341,260 | table 1,141,751 |
+
 Historical cand8/restrict rows above record `false`: that is
 a limited-search failure, now reported as unknown. It was
 never a disproof.

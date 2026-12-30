@@ -31,6 +31,9 @@ pub struct MateSolver {
     // major promotion/approach, captures near the king.
     // A proof under restriction is a complete upper bound.
     pub restrict_attacker: bool,
+    // Table capacity bound in entries (rounded down to
+    // whole buckets); set before searching.
+    pub table_capacity: usize,
     pub(crate) last_checkpoint_nodes: u64,
 }
 
@@ -41,13 +44,14 @@ impl MateSolver {
             candidate_limit: 0,
             node_limit: 0,
             aborted: false,
-            table: std::collections::HashMap::default(),
+            table: BoundTable::new(),
             rep_prunes: 0,
             move_pool: Vec::new(),
             scored_pool: Vec::new(),
             checkpoint_path: None,
             checkpoint_interval: 0,
             restrict_attacker: false,
+            table_capacity: DEFAULT_TABLE_CAPACITY,
             last_checkpoint_nodes: 0,
         }
     }
@@ -134,7 +138,7 @@ impl MateSolver {
             self.rep_prunes += 1;
             return false;
         }
-        if let Some(&(proven, disproven)) = self.table.get(&key) {
+        if let Some((proven, disproven)) = self.table.get(key) {
             if proven.is_some_and(|d| d <= depth) {
                 return true;
             }

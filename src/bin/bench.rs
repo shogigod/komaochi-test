@@ -37,6 +37,15 @@ fn main() {
             },
         );
     }
+    // Capacity-bound exact depth 12: table replacement under
+    // pressure, where clear-all loses every bound at once.
+    run("19-exact-depth12-cap256k", SearchOutcome::Disproven, || {
+        let mut solver = MateSolver::new();
+        solver.table_capacity = 262_144;
+        let pos = handicap("19").unwrap();
+        let result = solver.prove_within(&pos, 12);
+        (result, solver.nodes, solver.table_len())
+    });
     // Candidate strategy CAND=8 depth 16: known failure,
     // which is unknown, never a disproof.
     run("19-cand8-depth16", SearchOutcome::Unknown, || {

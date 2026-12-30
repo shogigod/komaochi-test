@@ -10,6 +10,9 @@ mate in plies against optimal defence. This is not tsume-shogi:
 the search covers all legal moves, and the shortest forced mate
 may include non-checking preparatory moves.
 
+The transposition table is fixed-length buckets (four
+entries, depth-preferred replacement, capacity-bounded by
+`table_capacity`); it never clears whole under pressure.
 Long searches checkpoint the transposition-table bounds:
 `CHECKPOINT=path CHECKPOINT_NODES=50000000` saves periodically
 and resumes from saved bounds on restart. Checkpoint format
