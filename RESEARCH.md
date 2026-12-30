@@ -314,3 +314,14 @@ also aborted unknown: 3,000,000 nodes, 171.700 s, table
 (~17k nodes/s) makes width alone an expensive lever;
 guide/ranking quality, not cap extension, is the open
 problem for DTM <= 18.
+
+Exact depth 16 probe (2026-12-30, after the axis/dirty-depth
+merge): ONLY mode, node cap 300M, checkpoint every 25M nodes
+on disk, aborted unknown at the cap in 202.369 s (shared
+load, ~1.48M nodes/s), table 13,311,919 entries approaching
+the 16,777,216-slot default capacity. Depth12 -> depth14
+grew 13,697,891 -> 113,026,884 nodes (8.25x); naive
+extrapolation puts depth 16 near 0.93B nodes before
+eviction thrash, so closing it is a checkpointed resume
+from ~/workspace/tmp/komaochi/exact16-axis.ckpt, not a fresh
+run. DTM in {16, 18, 20} unchanged until it closes.
