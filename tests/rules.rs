@@ -173,3 +173,44 @@ fn pinned_piece_moves() {
     pos.board[sq(4, 8)] = cell(LANCE, UWATE, false);
     assert!(has(&pos, "5f6f"), "lance attacking away does not pin");
 }
+
+// King legality: destination safety with the origin vacated.
+// Expected from the rules: a king may not stay on a slider's
+// ray, capture a defended piece, or step next to the other
+// king; capturing an undefended checking piece is legal.
+#[test]
+fn king_move_legality() {
+    let has = |pos: &Position, usi: &str| {
+        let want = Move::from_usi(usi).unwrap();
+        legal_moves(pos).iter().any(|mv| {
+            mv.from() == want.from() && mv.to() == want.to() && mv.promote() == want.promote()
+        })
+    };
+    // Rook on the file: sideways escapes, along the ray does not.
+    let mut pos = Position::empty();
+    pos.board[sq(4, 4)] = cell(KING, UWATE, false);
+    pos.board[sq(4, 8)] = cell(ROOK, SHITATE, false);
+    pos.board[sq(0, 0)] = cell(KING, SHITATE, false);
+    pos.turn = UWATE;
+    assert!(has(&pos, "5e6e"), "sideways leaves the ray");
+    assert!(!has(&pos, "5e5d"), "origin vacated, ray still covers");
+    assert!(!has(&pos, "5e5f"), "toward the rook stays on the ray");
+    // Defended gold checking the king cannot be captured;
+    // undefended, the same capture is legal.
+    let mut pos = Position::empty();
+    pos.board[sq(4, 4)] = cell(KING, UWATE, false);
+    pos.board[sq(4, 3)] = cell(GOLD, SHITATE, false);
+    pos.board[sq(3, 3)] = cell(GOLD, SHITATE, false);
+    pos.board[sq(0, 0)] = cell(KING, SHITATE, false);
+    pos.turn = UWATE;
+    assert!(!has(&pos, "5e5d"), "defender covers the capture square");
+    pos.board[sq(3, 3)] = 0;
+    assert!(has(&pos, "5e5d"), "undefended checking piece falls");
+    // Kings may not stand adjacent.
+    let mut pos = Position::empty();
+    pos.board[sq(4, 4)] = cell(KING, UWATE, false);
+    pos.board[sq(4, 2)] = cell(KING, SHITATE, false);
+    pos.turn = UWATE;
+    assert!(!has(&pos, "5e5d"), "adjacent to the opposing king");
+    assert!(has(&pos, "5e4e"), "knight distance from the king is safe");
+}

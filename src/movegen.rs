@@ -2,8 +2,8 @@
 
 use crate::{
     BISHOP, KING, LANCE, Move, PAWN, Position, ROOK, SHITATE, UWATE, apply, cell_kind, cell_owner,
-    cell_promoted, file_of, in_check_at, in_zone, is_dead, on_board, promotable, rank_of, slides,
-    sq, steps,
+    cell_promoted, file_of, in_check_at, in_zone, is_attacked_override, is_dead, on_board,
+    promotable, rank_of, slides, sq, steps,
 };
 
 mod existence;
@@ -137,9 +137,21 @@ pub(crate) fn legal_moves_depth_into(
     pseudo_moves_into(pos, scratch);
     out.clear();
     for &mv in scratch.iter() {
+        if mv.kind() == KING {
+            // King move legality is destination safety with
+            // the origin vacated; the override attack test
+            // answers it without apply()'s board copy. Pseudo
+            // generation already excluded own pieces and the
+            // opposing king as destinations.
+            let from = mv.from().unwrap();
+            if !is_attacked_override(pos, mv.to(), 1 - pos.turn, Some((from, mv.to()))) {
+                out.push(mv);
+            }
+            continue;
+        }
         let needs_check = checked
             || match mv.from() {
-                Some(from) => Some(from) == king || pinned[from],
+                Some(from) => pinned[from],
                 None => false,
             };
         // depth < 1 is exact: a reply to a pawn-drop check
@@ -150,14 +162,9 @@ pub(crate) fn legal_moves_depth_into(
         if needs_check || pawn_drop {
             let next = apply(pos, mv);
             if needs_check {
-                // King square after the move; needs_check
-                // implies a king exists.
-                let k = if mv.kind() == KING {
-                    mv.to()
-                } else {
-                    king.unwrap()
-                };
-                if in_check_at(&next, pos.turn, k) {
+                // Non-king move: king square unchanged, and
+                // needs_check implies a king exists.
+                if in_check_at(&next, pos.turn, king.unwrap()) {
                     continue;
                 }
             }
