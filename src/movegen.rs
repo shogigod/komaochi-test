@@ -6,27 +6,26 @@ use crate::{
     sq, steps,
 };
 
+mod drop_masks;
 mod existence;
+use drop_masks::{FILE_MASKS, dead_mask};
 pub(crate) use existence::{has_any_non_king_move, has_capture_by, has_king_escape};
 pub(crate) fn pseudo_moves_into(pos: &Position, moves: &mut Vec<Move>) {
     let owner = pos.turn;
     let dir = if owner == SHITATE { 1 } else { -1 };
     moves.clear();
-    // Empty squares and nifu files, collected in the board
-    // scan so drop generation iterates empties per kind
-    // instead of all 81 squares per kind.
-    let mut empties = [0usize; 81];
-    let mut n_empties = 0;
-    let mut pawn_files = [false; 9];
+    // Empty-square and nifu-file masks, collected in the
+    // board scan so drop generation is one AND per kind.
+    let mut empty_mask = 0u128;
+    let mut pawn_files_mask = 0u128;
     let pawn_in_hand = pos.hands[owner as usize][(PAWN - 1) as usize] > 0;
     for (s, &c) in pos.board.iter().enumerate() {
         if c == 0 {
-            empties[n_empties] = s;
-            n_empties += 1;
+            empty_mask |= 1u128 << s;
             continue;
         }
         if pawn_in_hand && cell_kind(c) == PAWN && !cell_promoted(c) && cell_owner(c) == owner {
-            pawn_files[file_of(s) as usize] = true;
+            pawn_files_mask |= FILE_MASKS[file_of(s) as usize];
         }
         if cell_owner(c) != owner {
             continue;
@@ -77,18 +76,19 @@ pub(crate) fn pseudo_moves_into(pos: &Position, moves: &mut Vec<Move>) {
             }
         }
     }
-    // Drops, over the empty squares collected above.
+    // Drops: legal targets are empty, not dead, and for a
+    // pawn not on a nifu file, by mask intersection.
     for kind in PAWN..=ROOK {
         if pos.hands[owner as usize][(kind - 1) as usize] == 0 {
             continue;
         }
-        for &to in &empties[..n_empties] {
-            if is_dead(kind, owner, to) {
-                continue;
-            }
-            if kind == PAWN && pawn_files[file_of(to) as usize] {
-                continue;
-            }
+        let mut targets = empty_mask & !dead_mask(kind, owner);
+        if kind == PAWN {
+            targets &= !pawn_files_mask;
+        }
+        while targets != 0 {
+            let to = targets.trailing_zeros() as usize;
+            targets &= targets - 1;
             moves.push(Move::new(None, to, kind, false));
         }
     }
