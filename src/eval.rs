@@ -2,7 +2,7 @@
 
 use crate::{
     BISHOP, GOLD, KING, PAWN, Position, ROOK, SHITATE, SILVER, UWATE, cell_kind, cell_owner,
-    cell_promoted, file_of, in_check_at, is_attacked, on_board, rank_of, sq,
+    cell_promoted, file_of, in_check_at, is_attacked_override, on_board, rank_of, sq,
 };
 pub fn evaluate(pos: &Position) -> i32 {
     evaluate_with_uwate_king(pos, pos.king_square(UWATE))
@@ -74,6 +74,45 @@ pub(crate) fn king_capture_base(base: i32, captured: u8, to: usize) -> i32 {
     base - value - advancement(kind, to) - PIECE_VALUES[kind as usize] * 12 / 10
 }
 
+// King neighbour directions in liberty-mask bit order.
+const KING_DIRS: [(i32, i32); 8] = [
+    (-1, -1),
+    (0, -1),
+    (1, -1),
+    (-1, 0),
+    (1, 0),
+    (-1, 1),
+    (0, 1),
+    (1, 1),
+];
+
+// King liberty mask: bit per KING_DIRS direction, set iff
+// the king could legally move there now -- on board, not
+// blocked by its own piece, and not attacked with the king
+// origin vacated (a slider behind the king covers the far
+// escape square once the king steps aside). An undefended
+// attacker piece is a liberty (capture escape); a defended
+// one is not. Exactly the legal king-move destination set.
+fn king_liberty_mask(pos: &Position, owner: u8, king: usize) -> u8 {
+    let (kf, kr) = (file_of(king), rank_of(king));
+    let mut mask = 0u8;
+    for (i, (df, dr)) in KING_DIRS.iter().enumerate() {
+        let (f, r) = (kf + df, kr + dr);
+        if !on_board(f, r) {
+            continue;
+        }
+        let to = sq(f, r);
+        let c = pos.board[to];
+        if c != 0 && cell_owner(c) == owner {
+            continue;
+        }
+        if !is_attacked_override(pos, to, 1 - owner, Some((king, to))) {
+            mask |= 1 << i;
+        }
+    }
+    mask
+}
+
 // King-dependent part: close-range confinement, edge
 // proximity, neighbour coverage, and check. The close-range
 // scan visits only the radius-4 diamond around the king.
@@ -117,26 +156,24 @@ pub(crate) fn king_confinement(pos: &Position, uwate_king: Option<usize>) -> i32
             1 | 7 => 40,
             _ => 0,
         };
-        // Neighbour squares: covered or off-board confines, an
-        // uncovered empty square is an escape hatch.
-        for df in -1..=1 {
-            for dr in -1..=1 {
-                if (df, dr) == (0, 0) {
-                    continue;
-                }
-                let (f, r) = (kf + df, kr + dr);
-                if !on_board(f, r) {
-                    score += 60;
-                } else {
-                    let s = sq(f, r);
-                    if pos.board[s] != 0 && cell_owner(pos.board[s]) == SHITATE {
-                        score += 40;
-                    } else if is_attacked(pos, s, SHITATE) {
-                        score += 70;
-                    } else {
-                        score -= 90;
-                    }
-                }
+        // Neighbour squares by liberty mask: a liberty is an
+        // escape hatch (empty or capturable, undefended with
+        // the king origin vacated); off-board, own-piece and
+        // defended-attacker squares confine, as does a covered
+        // empty square. The old per-square attack test counted
+        // own pieces as escapes and missed sliders behind the
+        // king.
+        let liberty = king_liberty_mask(pos, UWATE, k);
+        for (i, (df, dr)) in KING_DIRS.iter().enumerate() {
+            let (f, r) = (kf + df, kr + dr);
+            if !on_board(f, r) {
+                score += 60;
+            } else if liberty & (1 << i) != 0 {
+                score -= 90;
+            } else if pos.board[sq(f, r)] != 0 {
+                score += 40;
+            } else {
+                score += 70;
             }
         }
         if in_check_at(pos, UWATE, k) {
@@ -157,8 +194,10 @@ pub(crate) fn evaluate_with_uwate_king(pos: &Position, uwate_king: Option<usize>
 
 #[cfg(test)]
 mod tests {
-    use super::{evaluate, king_capture_base, king_confinement, material_base};
-    use crate::{KING, UWATE, apply, handicap, legal_moves};
+    use super::{
+        KING_DIRS, evaluate, king_capture_base, king_confinement, king_liberty_mask, material_base,
+    };
+    use crate::{KING, UWATE, apply, file_of, handicap, legal_moves, on_board, rank_of, sq};
 
     // Split evaluation and king-capture base delta agree with
     // the whole-board evaluation on a deterministic walk from
@@ -191,6 +230,46 @@ mod tests {
                     };
                     assert_eq!(material_base(&apply(&pos, mv)), expected);
                 }
+            }
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            pos = apply(&pos, moves[(state % moves.len() as u64) as usize]);
+        }
+    }
+
+    // Liberty mask equals the legal king-move destination
+    // set on a deterministic walk from the 10-piece handicap
+    // (uwate still has own pieces blocking escapes there).
+    #[test]
+    fn liberty_mask_matches_king_moves() {
+        let mut pos = handicap("10").unwrap();
+        let mut state = 0x0fed_cba9_8765_4321u64;
+        for _ in 0..400 {
+            let moves = legal_moves(&pos);
+            if moves.is_empty() {
+                break;
+            }
+            if let Some(king) = pos.king_square(pos.turn) {
+                let mask = king_liberty_mask(&pos, pos.turn, king);
+                let (kf, kr) = (file_of(king), rank_of(king));
+                let mut from_mask: Vec<usize> = KING_DIRS
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| mask & (1 << i) != 0)
+                    .map(|(_, (df, dr))| {
+                        assert!(on_board(kf + df, kr + dr));
+                        sq(kf + df, kr + dr)
+                    })
+                    .collect();
+                let mut from_moves: Vec<usize> = moves
+                    .iter()
+                    .filter(|mv| mv.kind() == KING)
+                    .map(|mv| mv.to())
+                    .collect();
+                from_mask.sort_unstable();
+                from_moves.sort_unstable();
+                assert_eq!(from_mask, from_moves);
             }
             state ^= state << 13;
             state ^= state >> 7;
