@@ -93,6 +93,11 @@ fn prove_within_and_node_cap() {
     let mut solver = MateSolver::new();
     assert!(!solver.prove_within(&pos, 0));
     assert!(solver.prove_within(&pos, 1));
+    // A candidate-limited proof is a strategy: the mating gold
+    // drop ranks first, so a limit of one still proves mate.
+    let mut limited = MateSolver::new();
+    limited.candidate_limit = 1;
+    assert!(limited.prove_within(&pos, 1));
     let mut capped = MateSolver::new();
     capped.node_limit = 10;
     assert!(!capped.prove_within(&handicap("19").unwrap(), 18));

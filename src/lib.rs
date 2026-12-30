@@ -732,43 +732,54 @@ impl MateSolver {
             }
         }
         children.clear();
-        for &mv in &moves {
-            let score = if pos.turn == SENTE {
-                let next = apply(pos, mv);
-                let base = attacker_score(pos, mv, &next, king);
-                if self.candidate_limit > 0 {
-                    // Two-ply greedy confinement, the rollout
-                    // policy that finds 18-ply mate lines: the
-                    // worst king reply dominates. Ranking by
-                    // immediate evaluation alone kept the wrong
-                    // candidates and the proof search exploded.
-                    let replies = legal_moves(&next);
-                    let greedy = if replies.is_empty() {
-                        1_000_000
-                    } else {
-                        let worst = replies
-                            .iter()
-                            .map(|&reply| evaluate(&apply(&next, reply)))
-                            .min()
-                            .unwrap_or(0);
-                        worst + evaluate(&next) / 2 + base / 10
-                    };
-                    if path.contains(&mirror_canonical(&next)) {
-                        greedy - 400
-                    } else {
-                        greedy
-                    }
-                } else {
-                    base
-                }
-            } else {
-                defender_score(pos, mv, &sente_squares[..n_sente], king)
-            };
-            children.push((score, mv));
-        }
-        children.sort_unstable_by_key(|c| -c.0);
         if pos.turn == SENTE && self.candidate_limit > 0 {
+            // Candidate ranking in two stages. Stage one is the
+            // cheap attacker score (check, capture, promotion,
+            // king distance); only its leading pool earns the
+            // two-ply greedy confinement score, the rollout
+            // policy that finds 18-ply mate lines: the worst
+            // king reply dominates. Scoring every legal move
+            // two plies deep cost ~70us per node and starved
+            // the proof search of nodes.
+            for &mv in &moves {
+                let next = apply(pos, mv);
+                children.push((attacker_score(pos, mv, &next, king), mv));
+            }
+            children.sort_unstable_by_key(|c| -c.0);
+            children.truncate((self.candidate_limit * 4).max(24));
+            for entry in children.iter_mut() {
+                let mv = entry.1;
+                let next = apply(pos, mv);
+                let replies = legal_moves(&next);
+                let greedy = if replies.is_empty() {
+                    1_000_000
+                } else {
+                    let worst = replies
+                        .iter()
+                        .map(|&reply| evaluate(&apply(&next, reply)))
+                        .min()
+                        .unwrap_or(0);
+                    worst + evaluate(&next) / 2 + entry.0 / 10
+                };
+                entry.0 = if path.contains(&mirror_canonical(&next)) {
+                    greedy - 400
+                } else {
+                    greedy
+                };
+            }
+            children.sort_unstable_by_key(|c| -c.0);
             children.truncate(self.candidate_limit);
+        } else {
+            for &mv in &moves {
+                let score = if pos.turn == SENTE {
+                    let next = apply(pos, mv);
+                    attacker_score(pos, mv, &next, king)
+                } else {
+                    defender_score(pos, mv, &sente_squares[..n_sente], king)
+                };
+                children.push((score, mv));
+            }
+            children.sort_unstable_by_key(|c| -c.0);
         }
         let mut result = pos.turn == GOTE;
         for i in 0..children.len() {
