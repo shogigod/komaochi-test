@@ -6,7 +6,10 @@ impl MateSolver {
             return Ok(());
         };
         let mut buf = Vec::with_capacity(self.table.len() * 24 + 17);
-        buf.extend_from_slice(b"KOMAOCHI2");
+        // Version 3: version-2 files may contain disproven
+        // bounds written by candidate-limited or restricted
+        // searches, which are not disproofs (see store()).
+        buf.extend_from_slice(b"KOMAOCHI3");
         buf.extend_from_slice(&(self.table.len() as u64).to_le_bytes());
         for (key, &(proven, disproven)) in &self.table {
             buf.extend_from_slice(&key.0.to_le_bytes());
@@ -20,7 +23,10 @@ impl MateSolver {
     }
 
     // Load saved bounds, merging with any existing table.
-    // Returns entries loaded; a missing file loads zero.
+    // Returns usable entries loaded; a missing file loads
+    // zero. Version-2 files are contaminated (see above):
+    // only their proven bounds load, disproven bounds are
+    // dropped, so an old checkpoint cannot poison exact work.
     pub fn load_checkpoint(&mut self) -> std::io::Result<usize> {
         let Some(path) = self.checkpoint_path.clone() else {
             return Ok(0);
@@ -30,7 +36,8 @@ impl MateSolver {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
             Err(e) => return Err(e),
         };
-        if buf.len() < 17 || &buf[..9] != b"KOMAOCHI2" {
+        let contaminated = buf.len() >= 17 && &buf[..9] == b"KOMAOCHI2";
+        if buf.len() < 17 || (!contaminated && &buf[..9] != b"KOMAOCHI3") {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
                 "bad checkpoint magic",
@@ -44,6 +51,7 @@ impl MateSolver {
                 "bad checkpoint length",
             ));
         }
+        let mut loaded = 0usize;
         for i in 0..count {
             let at = 17 + i * entry;
             let key = (
@@ -51,7 +59,15 @@ impl MateSolver {
                 u64::from_le_bytes(buf[at + 8..at + 16].try_into().unwrap()),
             );
             let proven = i32::from_le_bytes(buf[at + 16..at + 20].try_into().unwrap());
-            let disproven = i32::from_le_bytes(buf[at + 20..at + 24].try_into().unwrap());
+            let disproven = if contaminated {
+                -1
+            } else {
+                i32::from_le_bytes(buf[at + 20..at + 24].try_into().unwrap())
+            };
+            if proven < 0 && disproven < 0 {
+                continue;
+            }
+            loaded += 1;
             let slot = self.table.entry(key).or_insert((None, None));
             if proven >= 0 {
                 slot.0 = Some(slot.0.map_or(proven as u32, |d| d.min(proven as u32)));
@@ -60,7 +76,7 @@ impl MateSolver {
                 slot.1 = Some(slot.1.map_or(disproven as u32, |d| d.max(disproven as u32)));
             }
         }
-        Ok(count)
+        Ok(loaded)
     }
 
     // Mate within exactly this depth bound, no iterative
@@ -68,16 +84,29 @@ impl MateSolver {
     // must be sought directly at the target depth: deepening
     // through smaller depths first wastes the whole budget on
     // failures that prove nothing.
-    pub fn prove_within(&mut self, pos: &Position, depth: u32) -> bool {
-        let _ = self.load_checkpoint();
+    pub fn prove_within(&mut self, pos: &Position, depth: u32) -> SearchOutcome {
+        if let Err(e) = self.load_checkpoint() {
+            eprintln!("checkpoint load failed, ignoring file: {e}");
+        }
         let result = self.mate_within_root(pos, depth);
-        let _ = self.save_checkpoint();
-        result
+        if let Err(e) = self.save_checkpoint() {
+            eprintln!("checkpoint save failed: {e}");
+        }
+        if result && !self.aborted {
+            SearchOutcome::Proven
+        } else if !result && !self.aborted && !self.is_limited() {
+            SearchOutcome::Disproven
+        } else {
+            SearchOutcome::Unknown
+        }
     }
 
     // Exact DTM in plies, searching up to `max_depth`. Mate lands
     // on a sente move, so DTM parity is fixed by the side to move.
+    // Exact only: a limited search proves an upper bound at one
+    // depth (prove_within), never an exact DTM by deepening.
     pub fn solve(&mut self, pos: &Position, max_depth: u32) -> Option<u32> {
+        assert!(!self.is_limited(), "solve is exact-only; use prove_within");
         let start = if pos.turn == GOTE { 0 } else { 1 };
         (start..=max_depth).step_by(2).find(|&depth| {
             let result = self.mate_within_root(pos, depth);
@@ -101,8 +130,8 @@ impl MateSolver {
                     .iter()
                     .copied()
                     .find(|&mv| self.mate_within_root(&apply(&current, mv), remaining - 1))
-            } else if self.candidate_limit > 0 {
-                // Sample defence under a candidate-limited proof:
+            } else if self.is_limited() {
+                // Sample defence under a limited proof:
                 // any reply the strategy still mates against.
                 moves
                     .iter()
@@ -135,6 +164,35 @@ impl Default for MateSolver {
 pub fn verify_dtm(pos: &Position, dtm: u32) -> bool {
     let mut solver = MateSolver::new();
     solver.solve(pos, dtm) == Some(dtm)
+}
+
+// Complete upper-bound verification of a candidate strategy:
+// `choose` names the attacker move at every sente node, and
+// every legal defender reply is checked, so success proves
+// mate within `depth` plies (DTM <= depth) independently of
+// the search, its table, and any candidate restriction used
+// to find the strategy. A single rollout line is not a
+// strategy and verifies nothing here.
+pub fn verify_strategy(
+    pos: &Position,
+    depth: u32,
+    choose: &dyn Fn(&Position) -> Option<Move>,
+) -> bool {
+    let moves = legal_moves(pos);
+    if moves.is_empty() {
+        return pos.turn == GOTE;
+    }
+    if depth == 0 {
+        return false;
+    }
+    if pos.turn == SENTE {
+        let Some(mv) = choose(pos) else { return false };
+        moves.contains(&mv) && verify_strategy(&apply(pos, mv), depth - 1, choose)
+    } else {
+        moves
+            .iter()
+            .all(|&mv| verify_strategy(&apply(pos, mv), depth - 1, choose))
+    }
 }
 
 // Mirror-canonical position: left-right flip, smaller board wins.

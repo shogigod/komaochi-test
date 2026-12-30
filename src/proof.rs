@@ -1,4 +1,14 @@
 use crate::*;
+// Plain df-pn, kept for reference only: unfit for the bare
+// king as written. The graph is unbounded and cyclic (king
+// shuttles repeat positions; in-progress nodes are unmarked,
+// so search can recurse through a cycle), pn/dn initialise
+// to (1, 1) with no confinement heuristic, and there is no
+// brinkmate attacker restriction, non-checking-move cost, or
+// defender-pass threat test. Do not run it on a handicap
+// position; the CLI refuses. A usable proof search needs a
+// depth bound in the key plus df-pn+ initialisation and the
+// brinkmate formulation in RESEARCH.md first.
 pub struct ProofSearch {
     pub nodes: u64,
     pub(crate) table: std::collections::HashMap<Position, (u64, u64)>,

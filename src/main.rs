@@ -1,7 +1,7 @@
 //! CLI: solve one standard handicap, or all of them in order.
 
 use komaochi_test::{
-    Engine, MateSolver, ProofSearch, apply, handicap, legal_moves, mate_within_parallel, rollout,
+    Engine, MateSolver, SearchOutcome, apply, handicap, legal_moves, mate_within_parallel, rollout,
     verify_dtm,
 };
 use std::time::Instant;
@@ -73,21 +73,23 @@ fn main() {
             continue;
         }
         if std::env::var("PROVE").is_ok() {
-            let start = Instant::now();
-            let mut proof = ProofSearch::new();
-            let proven = proof.prove(&pos);
-            println!(
-                "handicap {name} proven {proven} nodes {} time {:.3}s",
-                proof.nodes,
-                start.elapsed().as_secs_f64()
-            );
-            continue;
+            // Plain df-pn is unfit for the bare king (see
+            // proof.rs): unbounded cyclic graph, no heuristic
+            // pn/dn, no attacker restriction or cost. Refuse
+            // rather than rotate a toy search.
+            eprintln!("PROVE disabled: plain df-pn unfit for bare king; see RESEARCH.md");
+            std::process::exit(2);
         }
         if std::env::var("PAR").is_ok() {
             let start = Instant::now();
             let (mate, nodes) = mate_within_parallel(&pos, max_depth);
+            let outcome = if mate {
+                SearchOutcome::Proven
+            } else {
+                SearchOutcome::Disproven
+            };
             println!(
-                "handicap {name} mate_within {max_depth} {mate} nodes {nodes} time {:.3}s",
+                "handicap {name} mate_within {max_depth} outcome {outcome} nodes {nodes} time {:.3}s",
                 start.elapsed().as_secs_f64()
             );
             continue;
@@ -111,11 +113,18 @@ fn main() {
             solver.node_limit = nodes.parse().unwrap_or(0);
         }
         // ONLY=1 seeks a proof directly at the target depth,
-        // the only sane mode under a candidate limit.
-        let dtm = if std::env::var("ONLY").is_ok() {
-            solver.prove_within(&pos, max_depth).then_some(max_depth)
+        // the only sane mode under a candidate limit or
+        // restriction; limited searches never deepen, because
+        // their failures are unknown, not disproofs.
+        let (dtm, outcome) = if std::env::var("ONLY").is_ok() || solver.is_limited() {
+            let outcome = solver.prove_within(&pos, max_depth);
+            (outcome.is_proven().then_some(max_depth), outcome)
         } else {
-            solver.solve(&pos, max_depth)
+            match solver.solve(&pos, max_depth) {
+                Some(dtm) => (Some(dtm), SearchOutcome::Proven),
+                None if solver.aborted => (None, SearchOutcome::Unknown),
+                None => (None, SearchOutcome::Disproven),
+            }
         };
         let elapsed = start.elapsed().as_secs_f64();
         match dtm {
@@ -126,22 +135,25 @@ fn main() {
                 solver.aborted = false;
                 let pv = solver.principal_variation(&pos, dtm);
                 let line: Vec<String> = pv.iter().map(|mv| mv.to_usi()).collect();
-                // A candidate-limited proof is a strategy upper
-                // bound; exact verification is a separate search.
-                let verified = if solver.candidate_limit > 0 {
-                    "candidate-strategy".to_string()
+                // A limited proof is a strategy upper bound
+                // (DTM <= dtm), not an exact DTM; exact
+                // verification is a separate search.
+                let verified = if solver.is_limited() {
+                    "limited-strategy-upper-bound".to_string()
                 } else {
                     verify_dtm(&pos, dtm).to_string()
                 };
                 println!(
-                    "handicap {name} sfen {} dtm {dtm} nodes {} time {elapsed:.3}s verified {verified} pv {}",
+                    "handicap {name} sfen {} outcome {outcome} dtm {dtm} nodes {} time {elapsed:.3}s verified {verified} pv {}",
                     pos.to_sfen(),
                     solver.nodes,
                     line.join(" ")
                 );
             }
+            // Only a disproven outcome licenses "dtm > depth";
+            // unknown (limited failure or abort) says nothing.
             None => println!(
-                "handicap {name} sfen {} dtm >{max_depth} nodes {} table {} aborted {} time {elapsed:.3}s",
+                "handicap {name} sfen {} outcome {outcome} depth {max_depth} nodes {} table {} aborted {} time {elapsed:.3}s",
                 pos.to_sfen(),
                 solver.nodes,
                 solver.table_len(),

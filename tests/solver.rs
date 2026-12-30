@@ -91,16 +91,19 @@ fn prove_within_and_node_cap() {
     pos.board[sq(4, 8)] = cell(KING, SENTE, false);
     pos.hands[SENTE as usize][(GOLD - 1) as usize] = 1;
     let mut solver = MateSolver::new();
-    assert!(!solver.prove_within(&pos, 0));
-    assert!(solver.prove_within(&pos, 1));
+    assert_eq!(solver.prove_within(&pos, 0), SearchOutcome::Disproven);
+    assert_eq!(solver.prove_within(&pos, 1), SearchOutcome::Proven);
     // A candidate-limited proof is a strategy: the mating gold
     // drop ranks first, so a limit of one still proves mate.
     let mut limited = MateSolver::new();
     limited.candidate_limit = 1;
-    assert!(limited.prove_within(&pos, 1));
+    assert_eq!(limited.prove_within(&pos, 1), SearchOutcome::Proven);
     let mut capped = MateSolver::new();
     capped.node_limit = 10;
-    assert!(!capped.prove_within(&handicap("19").unwrap(), 18));
+    assert_eq!(
+        capped.prove_within(&handicap("19").unwrap(), 18),
+        SearchOutcome::Unknown
+    );
     assert!(capped.aborted);
     assert_eq!(capped.table_len(), 0);
 }
@@ -125,7 +128,7 @@ fn checkpoint_resume() {
     let mut first = MateSolver::new();
     first.checkpoint_path = Some(path.clone());
     first.checkpoint_interval = 1_000;
-    assert!(!first.prove_within(&pos, 6));
+    assert_eq!(first.prove_within(&pos, 6), SearchOutcome::Disproven);
     assert!(path.exists());
     let mut second = MateSolver::new();
     second.checkpoint_path = Some(path.clone());
@@ -133,7 +136,7 @@ fn checkpoint_resume() {
     assert!(loaded > 0);
     assert_eq!(second.table_len(), loaded);
     // Resumed solver agrees and needs far fewer nodes.
-    assert!(!second.prove_within(&pos, 6));
+    assert_eq!(second.prove_within(&pos, 6), SearchOutcome::Disproven);
     assert!(second.nodes < first.nodes / 2);
     std::fs::remove_dir_all(&dir).unwrap();
 }

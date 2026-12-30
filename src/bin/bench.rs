@@ -3,7 +3,7 @@
 use komaochi_test::*;
 use std::time::Instant;
 
-fn run(name: &str, expected: bool, f: impl Fn() -> (bool, u64, usize)) {
+fn run(name: &str, expected: SearchOutcome, f: impl Fn() -> (SearchOutcome, u64, usize)) {
     // Optional case filter and run count from argv, so one
     // technique can be measured without the long cases.
     let args: Vec<String> = std::env::args().collect();
@@ -26,23 +26,28 @@ fn run(name: &str, expected: bool, f: impl Fn() -> (bool, u64, usize)) {
 fn main() {
     // 19-piece exact disproof at depth 9 and 12.
     for depth in [9u32, 12] {
-        run(&format!("19-exact-depth{depth}"), false, || {
-            let mut solver = MateSolver::new();
-            let pos = handicap("19").unwrap();
-            let result = solver.prove_within(&pos, depth);
-            (result, solver.nodes, solver.table_len())
-        });
+        run(
+            &format!("19-exact-depth{depth}"),
+            SearchOutcome::Disproven,
+            || {
+                let mut solver = MateSolver::new();
+                let pos = handicap("19").unwrap();
+                let result = solver.prove_within(&pos, depth);
+                (result, solver.nodes, solver.table_len())
+            },
+        );
     }
-    // Candidate strategy CAND=8 depth 16: known failure.
-    run("19-cand8-depth16", false, || {
+    // Candidate strategy CAND=8 depth 16: known failure,
+    // which is unknown, never a disproof.
+    run("19-cand8-depth16", SearchOutcome::Unknown, || {
         let mut solver = MateSolver::new();
         solver.candidate_limit = 8;
         let pos = handicap("19").unwrap();
         let result = solver.prove_within(&pos, 16);
         (result, solver.nodes, solver.table_len())
     });
-    // Restricted strategy depth 16: known failure.
-    run("19-restrict-depth16", false, || {
+    // Restricted strategy depth 16: known failure (unknown).
+    run("19-restrict-depth16", SearchOutcome::Unknown, || {
         let mut solver = MateSolver::new();
         solver.restrict_attacker = true;
         let pos = handicap("19").unwrap();
@@ -50,7 +55,7 @@ fn main() {
         (result, solver.nodes, solver.table_len())
     });
     // Mate in one: gold drop mates, from the uchifuzume fixture.
-    run("mate1-gold-drop", true, || {
+    run("mate1-gold-drop", SearchOutcome::Proven, || {
         let mut pos = Position::empty();
         pos.board[sq(8, 0)] = cell(KING, GOTE, false);
         pos.board[sq(7, 2)] = cell(GOLD, SENTE, false);

@@ -12,14 +12,21 @@ may include non-checking preparatory moves.
 
 Long searches checkpoint the transposition-table bounds:
 `CHECKPOINT=path CHECKPOINT_NODES=50000000` saves periodically
-and resumes from saved bounds on restart.
+and resumes from saved bounds on restart. Checkpoint format
+KOMAOCHI3; version-2 files may contain limited-search
+failures mis-stored as disproofs, so only their proven
+bounds load.
 
 Design follows the 3x3 solver: exact DTM, fixed-point verification
 of the claimed DTM, results recorded with node counts and
 wall-clock, checkpointed WIP commits. Retrograde analysis does not
 fit a 9x9 full army, so the proof is forward: heuristic search
 finds a mate line, bounded AND-OR search with mirror-canonical
-transposition proves exactness, proof-number search is available.
+transposition proves exactness. Search outcomes are
+proven, disproven, or unknown: a candidate-limited or
+attacker-restricted failure is unknown, never a disproof,
+and stores no bound. Plain df-pn is unfit for the bare
+king and disabled (see RESEARCH.md).
 
 ## Usage
 
@@ -27,7 +34,6 @@ transposition proves exactness, proof-number search is available.
 cargo run --release -- 19 15        # exact DTM up to depth 15
 ROLLOUT=1 SEEDS=200 cargo run --release -- 19 99  # mate lines
 ENGINE=1 cargo run --release -- 19 10   # heuristic search
-PROVE=1 cargo run --release -- 19       # proof-number search
 cargo test --release
 ```
 

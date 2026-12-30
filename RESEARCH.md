@@ -21,12 +21,30 @@ forced mate may include non-checking preparatory moves. Any
 search restricted to checking moves would be unsound here.
 
 Measured state: exact DTM > 14 (1.83B nodes, 1721 s in the
-predecessor run); a 16-ply mate line exists (rollout, 1/2000
-seeds: 5a5b 5g5f 5b4b 7g7f 4b5b 8h3c+ 5b6c 7f7e 6c7b 7e7d
-7b8b 3c5e 8b7b 7d7c+ 7b8a 7c8b), so DTM is 16 or 18.
-Candidate-limited AND-OR at CAND=8 fails to prove 16
-(841,967 nodes, 34.7 s); widening the candidate count is
+predecessor run), so DTM >= 16 if mate is forced at all
+(mate lands on a sente move). A 16-ply mate line exists
+against one defence (rollout, 1/2000 seeds: 5a5b 5g5f 5b4b
+7g7f 4b5b 8h3c+ 5b6c 7f7e 6c7b 7e7d 7b8b 3c5e 8b7b 7d7c+
+7b8a 7c8b) and 18-ply rollout lines exist, but a single
+line is not a strategy: no upper bound is proved, and DTM
+may exceed 18. Earlier text claiming "DTM is 16 or 18" was
+wrong and is retracted. Candidate-limited AND-OR at CAND=8
+fails to prove 16 (841,967 nodes, 34.7 s); that failure is
+unknown, not a disproof. Widening the candidate count is
 blind search and is stopped.
+
+Soundness correction (2026-12-30): candidate-limited and
+attacker-restricted failures were stored in the table and
+checkpoints as disproven bounds. They are not disproofs.
+Outcomes are now proven / disproven / unknown in type and
+CLI; limited failures store nothing; checkpoint format is
+KOMAOCHI3, and version-2 files load proven bounds only,
+dropping possibly contaminated disproofs. Older checkpoint
+files must not be used as exact evidence. A candidate
+strategy proves an upper bound only through complete
+verification against every defender reply
+(verify_strategy), which is the order of work: upper-bound
+strategy first, lower-bound disproof after.
 
 ## Methods surveyed
 
@@ -76,9 +94,11 @@ Bounded df-pn for "mate within 16 plies", all legal moves:
   of blind candidate truncation.
 - Transposition table checkpointed to disk periodically and
   resumed; WIP commits at least every 10 minutes.
-- If 16 is proved, DTM = 16 with the strategy tree as proof.
-  If 16 is disproved, DTM = 18 needs an 18-ply strategy
-  proof by the same method; exact bounded search is the
+- If a strategy proves mate within 16, DTM = 16 (with
+  DTM > 14), the strategy tree as proof. If 16 is
+  disproved exactly, DTM >= 18 and an upper-bound strategy
+  at some larger depth is still owed before any exact DTM
+  can be claimed; exact bounded search is the
   fallback only after a measured 10x speedup on depth 12
   (currently 46 s, ~1.1M nodes/s).
 
@@ -103,3 +123,11 @@ https://ipsj.ixsq.nii.ac.jp/record/78247/files/IPSJ-GPWS2011001.pdf
 https://kousokubougin.hatenablog.com/entry/2017/06/16/232010
 
 https://en.wikipedia.org/wiki/10-Piece_handicap
+
+Plain df-pn as implemented in proof.rs is unfit for the
+bare king and is disabled in the CLI: unbounded cyclic
+graph with unmarked in-progress nodes, pn/dn initialised
+(1, 1) with no confinement heuristic, no attacker
+restriction, non-checking-move cost, or defender-pass
+threat test. It is reference code only until a bounded,
+df-pn+ brinkmate formulation replaces it.
