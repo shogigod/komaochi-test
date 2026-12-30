@@ -272,6 +272,20 @@ impl MateSolver {
                         }
                     }
                 };
+                // Lazy SMP helper jitter: deterministic per
+                // (seed, position, move), strong enough to
+                // reorder near-ties, far below guide, best,
+                // and axis bonuses. Seed 0 is serial order.
+                let score = if self.order_seed == 0 {
+                    score
+                } else {
+                    let mut z = self.order_seed.wrapping_mul(0x9e37_79b9_7f4a_7c15)
+                        ^ hash.normal.0
+                        ^ (mv.packed() as u64).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+                    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+                    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+                    score + ((z ^ (z >> 31)) % 256) as i32
+                };
                 children.push((score, mv));
             }
             if pos.turn == SHITATE && self.restrict_attacker {

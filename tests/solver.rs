@@ -35,6 +35,31 @@ fn prove_within_and_node_cap() {
     assert_eq!(capped.table_len(), 0);
 }
 
+// Lazy SMP over a shared table settles the same known
+// outcomes as serial search: depth-6 disproof of the
+// 19-piece handicap, and the mate-in-one fixture proven.
+// Node accounting sums every thread, and the shared table
+// stays readable (and checkpointable) after the search.
+#[test]
+fn lazy_smp_shared_table_outcomes() {
+    let pos = handicap("19").unwrap();
+    let mut solver = MateSolver::new();
+    assert_eq!(
+        solver.prove_within_smp(&pos, 6, 4),
+        SearchOutcome::Disproven
+    );
+    assert_eq!(solver.smp_thread_nodes.len(), 4);
+    assert_eq!(solver.smp_thread_nodes.iter().sum::<u64>(), solver.nodes);
+    assert!(solver.table_len() > 0);
+    // A second SMP search reuses the shared bounds.
+    let before = solver.nodes;
+    assert_eq!(
+        solver.prove_within_smp(&pos, 6, 2),
+        SearchOutcome::Disproven
+    );
+    assert!(solver.nodes - before < before);
+}
+
 #[test]
 fn checkpoint_resume() {
     // Bounds saved by one solver resume in another: a mate

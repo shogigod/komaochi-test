@@ -27,6 +27,7 @@ truncation.
 | `stats` | opt-in search measurement counters |
 | `store` | bound storage policy for solver results |
 | `tt` | fixed-bucket transposition table |
+| `lazy_smp` | shared sharded table and Lazy SMP parallel exact search |
 | `checkpoint` | bound checkpoint save/load and format versioning |
 | `strategy` | strategy extraction and every-defence verification |
 | `mate1` | analytic mate-in-one by escape-square coverage |

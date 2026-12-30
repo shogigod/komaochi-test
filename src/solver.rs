@@ -1,15 +1,12 @@
 //! Bounded AND-OR exact mate search.
 
 use crate::{
-    BoundTable, DEFAULT_TABLE_CAPACITY, KING, Move, PosHash, Position, SHITATE, UWATE, apply,
+    DEFAULT_TABLE_CAPACITY, KING, Move, PosHash, Position, SHITATE, Table, UWATE, apply,
     canonical_key, class_usable, decode_best, has_king_escape, hash_after, legal_moves_into,
     mate_in_1, position_hash,
 };
 // Outcome of a bounded mate search. Only an unrestricted,
-// unaborted failure is a disproof; a candidate-limited or
-// attacker-restricted failure, and any aborted search, is
-// unknown. A restricted success is still a complete strategy
-// proof (upper bound), because the defender kept every move.
+// failure is unknown. Restricted success still proves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SearchOutcome {
     Proven,
@@ -38,20 +35,23 @@ pub struct MateSolver {
     // Node cap (0 = none); aborted searches prove nothing.
     pub node_limit: u64,
     pub aborted: bool,
-    pub(crate) table: BoundTable,
+    pub(crate) table: Table,
+    // Lazy SMP winner stop flag; None in serial search.
+    pub(crate) stop: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    // Ordering jitter seed for SMP helpers; 0 = serial order.
+    pub order_seed: u64,
+    // Per-thread node counts of the last Lazy SMP search.
+    pub smp_thread_nodes: Vec<u64>,
     pub rep_prunes: u64,
     pub dirty_dropped_ge4: u64,
     pub uwate_hand_nodes: u64,
     // Same-board/different-hands frequency measurement (opt-in;
-    // a Pareto dominance table is considered only if frequent).
     pub hand_stats: bool,
     pub hand_variant_nodes: u64,
     pub hand_stats_nodes: u64,
     pub(crate) board_hands_seen: std::collections::HashMap<(u64, u64), u128>,
-    // Reusable move buffers per recursion depth, plus scored moves.
     pub(crate) move_pool: Vec<Vec<Move>>,
     pub(crate) scored_pool: Vec<Vec<(i32, Move)>>,
-    // Checkpoint file: long searches save periodically, resume.
     pub checkpoint_path: Option<std::path::PathBuf>,
     pub checkpoint_interval: u64,
     pub restrict_attacker: bool,
@@ -59,7 +59,6 @@ pub struct MateSolver {
     pub no_defender_capture: bool,
     pub table_capacity: usize,
     // Guide ordered first per shitate ply (root_turn aligns it);
-    // ordering only, never a restriction.
     pub guide_moves: Vec<Move>,
     pub(crate) root_turn: u8,
     // Defender axis shuttle: 0 off, 1/2 single, 3 multi-anchor.
@@ -77,7 +76,10 @@ impl MateSolver {
             candidate_limit: 0,
             node_limit: 0,
             aborted: false,
-            table: BoundTable::new(),
+            table: Table::local(),
+            stop: None,
+            order_seed: 0,
+            smp_thread_nodes: Vec::new(),
             rep_prunes: 0,
             dirty_dropped_ge4: 0,
             uwate_hand_nodes: 0,
@@ -120,7 +122,6 @@ impl MateSolver {
         .0
     }
     // Mate within `depth` plies? All legal moves searched:
-    // not tsume-shogi; mate may start non-checking.
     pub(crate) fn mate_within(
         &mut self,
         pos: &Position,
@@ -130,9 +131,11 @@ impl MateSolver {
         path: &mut Vec<(u64, u64)>,
     ) -> (bool, usize) {
         // Second component: shallowest path index whose
-        // repetition prune taints the result (MAX = clean).
         // Level k may store iff dirty >= k (GHI).
-        if self.aborted || (self.node_limit > 0 && self.nodes >= self.node_limit) {
+        if self.aborted
+            || self.stop_requested()
+            || (self.node_limit > 0 && self.nodes >= self.node_limit)
+        {
             self.aborted = true;
             return (false, usize::MAX);
         }
@@ -151,9 +154,6 @@ impl MateSolver {
         }
         // Depth exhausted is exact without the table: shitate to
         // move is no mate, uwate to move is mate iff no legal
-        // move. Only proven-0 is stored (disproven-0 could serve
-        // only depth-0 queries, answered here). Neither result
-        // is path-dependent; ancestors stay clean.
         if depth == 0 {
             if pos.turn == SHITATE {
                 return (false, usize::MAX);
@@ -183,7 +183,6 @@ impl MateSolver {
         }
         let key = canonical_key(hash);
         // Table first: stored bounds are path-independent
-        // and answer cleanly even on the current path.
         let mirrored = hash.mirror < hash.normal;
         let mut best_code = 0u16;
         if let Some((proven, disproven, limited, best)) = self.table.get(key) {

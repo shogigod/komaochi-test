@@ -10,7 +10,7 @@ fn run(name: &str, expected: SearchOutcome, f: impl Fn() -> (SearchOutcome, u64,
     // Optional case filter and run count from argv, so one
     // technique can be measured without the long cases.
     let args: Vec<String> = std::env::args().collect();
-    if args.len() > 1 && !name.contains(&args[1]) {
+    if args.len() > 1 && name != args[1] {
         return;
     }
     let runs: u32 = args.get(2).and_then(|a| a.parse().ok()).unwrap_or(3);
@@ -43,8 +43,10 @@ fn run(name: &str, expected: SearchOutcome, f: impl Fn() -> (SearchOutcome, u64,
 }
 
 fn main() {
-    // 19-piece exact disproof at depth 9 and 12.
-    for depth in [9u32, 12] {
+    // 19-piece exact disproof at depth 9, 12, and 14.
+    // THREADS>=1 runs the same case by Lazy SMP over a
+    // shared table; nodes then sum every thread's work.
+    for depth in [9u32, 12, 14] {
         run(
             &format!("19-exact-depth{depth}"),
             SearchOutcome::Disproven,
@@ -63,15 +65,24 @@ fn main() {
                     solver.hand_stats = true;
                 }
                 let pos = handicap("19").unwrap();
-                let result = solver.prove_within(&pos, depth);
+                let threads: usize = std::env::var("THREADS")
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(0);
+                let result = if threads >= 1 {
+                    solver.prove_within_smp(&pos, depth, threads)
+                } else {
+                    solver.prove_within(&pos, depth)
+                };
                 eprintln!(
-                    "stats depth{depth} rep_prunes={} dirty_dropped_ge4={} uwate_hand_nodes={} hand_variant_nodes={} hand_stats_nodes={} mate1={:?}",
+                    "stats depth{depth} rep_prunes={} dirty_dropped_ge4={} uwate_hand_nodes={} hand_variant_nodes={} hand_stats_nodes={} mate1={:?} smp_thread_nodes={:?}",
                     solver.rep_prunes,
                     solver.dirty_dropped_ge4,
                     solver.uwate_hand_nodes,
                     solver.hand_variant_nodes,
                     solver.hand_stats_nodes,
-                    solver.mate1_stats
+                    solver.mate1_stats,
+                    solver.smp_thread_nodes
                 );
                 (result, solver.nodes, solver.table_len())
             },

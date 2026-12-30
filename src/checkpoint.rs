@@ -20,7 +20,12 @@ impl MateSolver {
                 || b.1.is_some_and(|d| d >= 4)
                 || b.2.is_some_and(|(d, _)| d >= 4)
         };
-        let count = self.table.iter().filter(|(_, b)| keep(b)).count();
+        let mut count = 0usize;
+        self.table.for_each(&mut |_, b| {
+            if keep(&b) {
+                count += 1;
+            }
+        });
         // Append, never replace the extension: foo.14 and
         // foo.16 must not share one temp file.
         let mut tmp = path.clone().into_os_string();
@@ -39,17 +44,29 @@ impl MateSolver {
         // and old readers ignore the field.
         out.write_all(b"KOMAOCHI5")?;
         out.write_all(&(count as u64).to_le_bytes())?;
-        for (key, bounds @ (proven, disproven, limited, best)) in self.table.iter() {
-            if !keep(&bounds) {
-                continue;
-            }
-            out.write_all(&key.0.to_le_bytes())?;
-            out.write_all(&key.1.to_le_bytes())?;
-            out.write_all(&proven.map_or(-1i32, |d| d as i32).to_le_bytes())?;
-            out.write_all(&disproven.map_or(-1i32, |d| d as i32).to_le_bytes())?;
-            out.write_all(&limited.map_or(-1i32, |(d, _)| d as i32).to_le_bytes())?;
-            out.write_all(&limited.map_or(0u16, |(_, class)| class).to_le_bytes())?;
-            out.write_all(&best.to_le_bytes())?;
+        // Streamed entry by entry; a shared table locks one
+        // shard at a time, never a whole-table copy.
+        let mut write_error: Option<std::io::Error> = None;
+        self.table
+            .for_each(&mut |key, bounds @ (proven, disproven, limited, best)| {
+                if write_error.is_some() || !keep(&bounds) {
+                    return;
+                }
+                let mut write = |bytes: &[u8]| {
+                    if write_error.is_none() {
+                        write_error = out.write_all(bytes).err();
+                    }
+                };
+                write(&key.0.to_le_bytes());
+                write(&key.1.to_le_bytes());
+                write(&proven.map_or(-1i32, |d| d as i32).to_le_bytes());
+                write(&disproven.map_or(-1i32, |d| d as i32).to_le_bytes());
+                write(&limited.map_or(-1i32, |(d, _)| d as i32).to_le_bytes());
+                write(&limited.map_or(0u16, |(_, class)| class).to_le_bytes());
+                write(&best.to_le_bytes());
+            });
+        if let Some(error) = write_error {
+            return Err(error);
         }
         out.flush()?;
         drop(out);

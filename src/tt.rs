@@ -51,14 +51,10 @@ fn clamp_depth(depth: u32) -> i8 {
 fn strength(entry: &Entry) -> i8 {
     entry.proven.max(entry.disproven).max(entry.limited)
 }
-// Can a limited bound stored for `stored` answer a query in
-// class `current`? Encoding: bits 0-1 shitate filters, bits 2+
-// candidate limit. A filter-only bound covers every move
-// passing its filters, so it answers any query whose filters
-// include them (query move set is a subset). A candidate
-// bound covers only its exact candidate set (adding a filter
-// re-ranks; the new top-k need not subset the old), so it
-// answers only the identical class. Exact (0) reads neither.
+// Can a limited bound for `stored` answer class `current`?
+// Bits 0-1 filters, bits 2+ candidate limit. Filter bounds
+// answer queries whose filters include theirs; candidate
+// bounds only the identical class. Exact (0) reads neither.
 pub(crate) fn class_usable(stored: u16, current: u16) -> bool {
     if stored >> 2 == 0 {
         stored & 3 & !(current & 3) == 0 && stored != 0
@@ -74,12 +70,17 @@ pub(crate) struct BoundTable {
 }
 impl BoundTable {
     pub(crate) fn new() -> BoundTable {
+        Self::with_initial(INITIAL_BUCKETS, DEFAULT_TABLE_CAPACITY)
+    }
+    // Small initial buckets for sharded tables: many shards
+    // must not each preallocate the full initial table.
+    pub(crate) fn with_initial(initial: usize, capacity: usize) -> BoundTable {
         let mut table = BoundTable {
-            buckets: vec![[EMPTY; BUCKET_SIZE]; INITIAL_BUCKETS],
+            buckets: vec![[EMPTY; BUCKET_SIZE]; initial],
             len: 0,
-            max_buckets: INITIAL_BUCKETS,
+            max_buckets: initial,
         };
-        table.set_capacity(DEFAULT_TABLE_CAPACITY);
+        table.set_capacity(capacity);
         table
     }
     pub(crate) fn len(&self) -> usize {

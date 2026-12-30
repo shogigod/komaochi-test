@@ -413,7 +413,7 @@ only by formal-bench ablation, nodes primary.
 | analytic mate-in-3 | measured, rejected (6x slower, TT reuse lost) |
 | df-pn pn/dn ordering | candidate, ordering only, never proof |
 | GHI separation | dirty-depth already separates path-tainted bounds |
-| Lazy SMP shared TT | candidate last; separate-TT split stays rejected |
+| Lazy SMP shared TT | measured, kept opt-in: 1024 Mutex shards, jitter-only diversity; 2 threads win depth12/14 wall-clock, 4 threads lose at depth14 on this VM (BENCHMARKS.md); separate-TT split stays rejected |
 | bitboard attack generation | candidate for check/interpose only; attack tables already rejected |
 | mirror canonical key | already in |
 | retrograde from mate frontier | candidate for verification, state set must close |
