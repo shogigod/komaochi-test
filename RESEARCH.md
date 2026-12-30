@@ -81,3 +81,25 @@ Bounded df-pn for "mate within 16 plies", all legal moves:
   proof by the same method; exact bounded search is the
   fallback only after a measured 10x speedup on depth 12
   (currently 46 s, ~1.1M nodes/s).
+
+## Brinkmate formulation (main-seat research)
+
+The closest known formulation is brinkmate search (Nagai
+2011, df-pn+): attacker move generation restricted to
+checks, moves attacking the king's 15-neighbourhood, major
+piece promotion or moves near the king, and captures near
+the king; non-checking attacker moves carry a cost penalty;
+defender pass verifies a threat (tsumero). A strategy found
+under restriction is a complete upper-bound proof because
+the defender keeps all legal moves. Plain df-pn without
+restriction or cost is presumed why a 90 s run found
+nothing. Lower-bound disproof, if needed, requires all
+legal moves and a measured 10x speedup first. Known
+10-piece handicap lines run 24-28 plies: drive the king to
+the edge, dragon and horse cannot cover nine squares alone.
+
+https://ipsj.ixsq.nii.ac.jp/record/78247/files/IPSJ-GPWS2011001.pdf
+
+https://kousokubougin.hatenablog.com/entry/2017/06/16/232010
+
+https://en.wikipedia.org/wiki/10-Piece_handicap

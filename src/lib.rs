@@ -563,6 +563,11 @@ pub struct MateSolver {
     pub checkpoint_path: Option<std::path::PathBuf>,
     // Nodes between checkpoint saves (0 = only on demand).
     pub checkpoint_interval: u64,
+    // Brinkmate-style attacker restriction for strategy
+    // search: checks, attacks on the king neighbourhood,
+    // major promotion/approach, captures near the king.
+    // A proof under restriction is a complete upper bound.
+    pub restrict_attacker: bool,
     last_checkpoint_nodes: u64,
 }
 
@@ -591,6 +596,52 @@ impl std::hash::Hasher for FastHasher {
     }
 }
 pub type FastBuildHasher = std::hash::BuildHasherDefault<FastHasher>;
+
+// Brinkmate attacker relevance: check, attack on the king
+// 15-neighbourhood (5x3 around the king), major-piece
+// promotion or approach, capture near the king.
+fn attacker_relevant(pos: &Position, mv: Move, king: Option<usize>) -> bool {
+    let Some(k) = king else { return true };
+    let next = apply(pos, mv);
+    if in_check(&next, GOTE) {
+        return true;
+    }
+    let (kf, kr) = (file_of(k), rank_of(k));
+    let near = |s: usize| (file_of(s) - kf).abs() <= 2 && (rank_of(s) - kr).abs() <= 1;
+    if near(mv.to) && pos.board[mv.to] != 0 {
+        return true;
+    }
+    if (mv.kind == BISHOP || mv.kind == ROOK) && (mv.promote || near(mv.to)) {
+        return true;
+    }
+    // Approach moves for the opening phase: pawn or lance
+    // advance near the king file, major-piece development,
+    // silver/gold advance into the king half. Brinkmate
+    // restriction alone admits no first move here.
+    let advance = mv.from.is_some_and(|from| rank_of(mv.to) < rank_of(from));
+    if advance && matches!(mv.kind, PAWN | LANCE) && (file_of(mv.to) - kf).abs() <= 2 {
+        return true;
+    }
+    if matches!(mv.kind, BISHOP | ROOK) && rank_of(mv.to) <= 5 {
+        return true;
+    }
+    if advance && matches!(mv.kind, SILVER | GOLD) && rank_of(mv.to) <= 5 {
+        return true;
+    }
+    if mv.from.is_none() && near(mv.to) {
+        return true;
+    }
+    // Attack on any square of the 15-neighbourhood.
+    for df in -2..=2 {
+        for dr in -1..=1 {
+            let (f, r) = (kf + df, kr + dr);
+            if on_board(f, r) && piece_attacks(&next, mv.to, sq(f, r)) {
+                return true;
+            }
+        }
+    }
+    false
+}
 
 // Attacker ordering score: checks, captures, promotions, and
 // moves landing near the gote king first. Check detection is
@@ -669,6 +720,7 @@ impl MateSolver {
             scored_pool: Vec::new(),
             checkpoint_path: None,
             checkpoint_interval: 0,
+            restrict_attacker: false,
             last_checkpoint_nodes: 0,
         }
     }
@@ -815,6 +867,9 @@ impl MateSolver {
                     defender_score(pos, mv, &sente_squares[..n_sente], king)
                 };
                 children.push((score, mv));
+            }
+            if pos.turn == SENTE && self.restrict_attacker {
+                children.retain(|&(_, mv)| attacker_relevant(pos, mv, king));
             }
             children.sort_unstable_by_key(|c| -c.0);
         }

@@ -94,6 +94,9 @@ fn main() {
         }
         let start = Instant::now();
         let mut solver = MateSolver::new();
+        if std::env::var("RESTRICT").is_ok() {
+            solver.restrict_attacker = true;
+        }
         if let Ok(cand) = std::env::var("CAND") {
             solver.candidate_limit = cand.parse().unwrap_or(0);
         }
