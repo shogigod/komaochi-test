@@ -122,7 +122,9 @@ impl MateSolver {
             self.move_pool[2 * level] = moves;
             self.move_pool[2 * level + 1] = scratch;
             if result {
-                self.store(canonical_key(hash), 0, true, true);
+                // Rare: compute the key here so parents at
+                // depth 1 can skip hash_after for every child.
+                self.store(canonical_key(position_hash(pos)), 0, true, true);
             }
             return result;
         }
@@ -258,13 +260,12 @@ impl MateSolver {
             if mv.kind() == KING {
                 next_kings[pos.turn as usize] = Some(mv.to());
             }
-            let child = self.mate_within(
-                &next,
-                hash_after(pos, mv, hash),
-                next_kings,
-                depth - 1,
-                path,
-            );
+            let child_hash = if depth == 1 {
+                hash
+            } else {
+                hash_after(pos, mv, hash)
+            };
+            let child = self.mate_within(&next, child_hash, next_kings, depth - 1, path);
             if pos.turn == SENTE && child {
                 result = true;
                 break;

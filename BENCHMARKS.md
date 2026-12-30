@@ -38,3 +38,4 @@ ordering changed; result agrees.
 | target-tables (rejected) | 2026-12-30 | same | 19-exact-depth12 | false | false | 23,024,117 | 13.169 vs 13.162 baseline same session | 1,748,306 | table 1,213,307 |
 | king-escape | 2026-12-30 | depth-0 gote nodes (18.0M of 23.0M at depth12) answer legal-move existence by early-exit king escape instead of full movegen; store() moved solver.rs to tt.rs for the 300-line pin | 19-exact-depth9 | false | false | 386,729 | 0.133 median of 5 | 2,906,795 | table 78,806 |
 | king-escape | 2026-12-30 | same | 19-exact-depth12 | false | false | 23,024,117 | 4.794 (1 run; same-session baseline 13.162) | 4,803,119 | table 1,213,307 |
+| hash-skip | 2026-12-30 | parents at depth 1 skip hash_after for depth-0 children; proven-0 key computed lazily in the rare mate case | 19-exact-depth12 | false | false | 23,024,117 | 4.509 (1 run) | 5,106,683 | table 1,213,307 |
