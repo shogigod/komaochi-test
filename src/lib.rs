@@ -746,7 +746,7 @@ impl MateSolver {
                 children.push((attacker_score(pos, mv, &next, king), mv));
             }
             children.sort_unstable_by_key(|c| -c.0);
-            children.truncate((self.candidate_limit * 4).max(24));
+            children.truncate((self.candidate_limit * 16).max(64));
             for entry in children.iter_mut() {
                 let mv = entry.1;
                 let next = apply(pos, mv);
@@ -772,8 +772,26 @@ impl MateSolver {
         } else {
             for &mv in &moves {
                 let score = if pos.turn == SENTE {
-                    let next = apply(pos, mv);
-                    attacker_score(pos, mv, &next, king)
+                    // Exact disproof explores every attacker move,
+                    // so ordering only needs to be cheap: capture,
+                    // promotion, drop, and king distance. The full
+                    // attacker score cost more than it saved.
+                    let mut score = 0;
+                    if pos.board[mv.to] != 0 {
+                        score += 200;
+                    }
+                    if mv.promote {
+                        score += 150;
+                    }
+                    if mv.from.is_none() {
+                        score += 80;
+                    }
+                    if let Some(k) = king {
+                        let dist = (file_of(mv.to) - file_of(k)).abs()
+                            + (rank_of(mv.to) - rank_of(k)).abs();
+                        score += (12 - dist) * 8;
+                    }
+                    score
                 } else {
                     defender_score(pos, mv, &sente_squares[..n_sente], king)
                 };
@@ -863,9 +881,10 @@ impl MateSolver {
             } else if self.candidate_limit > 0 {
                 // Sample defence under a candidate-limited proof:
                 // any reply the strategy still mates against.
-                moves.iter().copied().find(|&mv| {
-                    self.mate_within_root(&apply(&current, mv), remaining - 1)
-                })
+                moves
+                    .iter()
+                    .copied()
+                    .find(|&mv| self.mate_within_root(&apply(&current, mv), remaining - 1))
             } else {
                 // Slowest defence: largest exact DTM successor.
                 moves.iter().copied().max_by_key(|&mv| {
