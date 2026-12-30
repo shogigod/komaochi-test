@@ -31,15 +31,11 @@ const EMPTY: Entry = Entry {
     occupied: false,
 };
 
-// Replacement strength: a large disproven depth and a small
-// proven depth are the expensive bounds to recompute.
+// Replacement strength: recompute cost grows with bound
+// depth on both sides. (The old form scored proven-0 at 48,
+// letting costless leaves evict disproven-14 bounds.)
 fn strength(entry: &Entry) -> i32 {
-    let proven = if entry.proven >= 0 {
-        (48 - entry.proven).max(1)
-    } else {
-        0
-    };
-    proven.max(entry.disproven).max(entry.limited)
+    entry.proven.max(entry.disproven).max(entry.limited)
 }
 
 // Can a limited bound stored for `stored` answer a query in
@@ -179,16 +175,19 @@ impl BoundTable {
             self.len += 1;
             return true;
         }
-        let weakest = bucket
+        // Three cost-preferred slots plus one always-replace
+        // slot: pure depth-preference fills the bucket with
+        // stale deep entries and starves the current subtree.
+        let weakest = bucket[..BUCKET_SIZE - 1]
             .iter_mut()
             .min_by_key(|entry| strength(entry))
             .unwrap();
         if strength(&new) >= strength(weakest) {
             *weakest = new;
-            true
         } else {
-            false
+            bucket[BUCKET_SIZE - 1] = new;
         }
+        true
     }
 
     // Store one search bound. `limited_class` nonzero with a
