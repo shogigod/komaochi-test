@@ -480,3 +480,41 @@ starts 42.5% cheaper), a guide extension past 53R+, and
 depth 36 (extrapolated near 3.9M nodes at cand2).
 Checkpoints retained under ~/workspace/komaochi-checkpoints/
 (`10-quoted-sideways5-cand2-d32.ckpt`, `-d34.ckpt`).
+
+## Cooperative enumeration, sideways guide (2026-12-31)
+
+Complete path enumeration with shitate fixed to a guide and
+uwate branching over every legal move, identical states
+merged with path counts added (`src/cooperative.rs`). The
+guide is the quoted conditional guide (78R, 76P, 75P,
+conditional capture, 76R), then rook sideways on rank 6 to
+a target file and promotion on rank 3 of that file; after
+the promotion the guide is undefined and non-mating
+branches stop as undefined. This generalises the
+representative cooperative lines ending 56R-53R+ and
+36R-33R+ (both pinned legal in `tests/cooperative.rs`);
+it is a solver-side candidate, not an exact procedure.
+Mate counts are paths mating within 32 plies (the guide
+ends by ply 14 at the latest).
+
+| Target file | Mate paths | Undefined | Illegal | Capture unavailable | Total paths |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 0 | 5,225,338 | 2,875,827 | 16 | 8,101,181 |
+| 2 | 0 | 5,315,387 | 2,908,821 | 16 | 8,224,224 |
+| 3 | 0 | 5,429,980 | 2,912,795 | 16 | 8,342,791 |
+| 4 | 0 | 5,410,375 | 3,057,584 | 16 | 8,467,975 |
+| 5 | 0 | 5,486,870 | 3,098,559 | 16 | 8,585,445 |
+| 6 | 14 | 5,658,138 | 3,102,491 | 16 | 8,760,659 |
+| 8 | 0 | 5,724,918 | 3,010,704 | 16 | 8,735,638 |
+| 9 | 0 | 5,635,970 | 2,977,875 | 16 | 8,613,861 |
+
+Only the 6-file promotion (66R, 63R+) mates at all under
+this fixed guide: 14 paths, all at ply 12, first-move
+distribution 4c4d: 8, 5a4b: 3, 5a5b: 3. The 5-file and
+3-file promotions of the representative lines mate in
+zero branches against exhaustive uwate replies, so those
+lines are cooperative prefixes, not mating guides; a
+finishing guide after promotion is still missing, and
+the undefined mass (about two thirds of paths) is where
+it must act. Illegal paths are mostly the promotion or
+sideways move blocked or the guide pawn/rook captured.

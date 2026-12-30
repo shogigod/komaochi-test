@@ -1,0 +1,201 @@
+//! Cooperative-mate enumeration under a fixed shitate guide.
+//!
+//! Uwate branches over every legal move; shitate plays only
+//! the guide: the quoted conditional guide (78R, 76P, 75P,
+//! conditional capture, 76R), then the rook sideways on
+//! rank 6 to a chosen file and promotes on rank 3 of that
+//! file (for example 56R, 53R+). That sideways pattern is a
+//! solver-side generalisation of representative cooperative
+//! lines, not a claim about an exact procedure. After the
+//! promotion the guide is undefined: a branch that has not
+//! mated by then stops and is counted as undefined, never
+//! extended by invented moves. Identical positions at the
+//! same stage with the same first move are merged and their
+//! path counts added, so the enumeration is complete over
+//! paths while expanding each distinct state once. Counts
+//! are path counts, not position counts.
+
+use crate::guide::{GuideDecision, quoted_guide_move};
+use crate::position::{PAWN, UWATE, rank_of};
+use crate::{Position, apply, handicap, in_check, legal_moves};
+use std::collections::{BTreeMap, HashMap};
+
+// Terminal path counts for one sideways target file.
+#[derive(Clone, Default, PartialEq, Eq, Debug)]
+pub struct CoopEnumeration {
+    // Shogi file number (1-9) the rook promotes on.
+    pub target_file: u8,
+    // Paths mating uwate within 32 plies.
+    pub mate_paths: u128,
+    // Mate paths by total plies played.
+    pub mate_by_ply: BTreeMap<usize, u128>,
+    // Mate paths by uwate's first move (USI).
+    pub mate_by_first: BTreeMap<String, u128>,
+    // All terminal paths by uwate's first move (USI).
+    pub total_by_first: BTreeMap<String, u128>,
+    // Paths reaching the end of the guide without mate.
+    pub undefined_paths: u128,
+    // Paths where a fixed guide move is illegal.
+    pub illegal_paths: u128,
+    // Paths where the quoted capture is unavailable.
+    pub capture_unavailable_paths: u128,
+    // Paths where uwate has no legal move but is not in
+    // check after a guide move (not counted as mate).
+    pub stalemate_paths: u128,
+    // Distinct states expanded across all stages.
+    pub states_expanded: usize,
+}
+
+impl CoopEnumeration {
+    // Every terminal path accounted for.
+    pub fn total_paths(&self) -> u128 {
+        self.mate_paths
+            + self.undefined_paths
+            + self.illegal_paths
+            + self.capture_unavailable_paths
+            + self.stalemate_paths
+    }
+}
+
+// Guide decision at any stage, including the sideways rook
+// stages 5 (7fTf) and 6 (TfTc+) and undefined stage 7.
+fn guide_decision(
+    pos: &Position,
+    stage: usize,
+    reached_rank6: bool,
+    target_file: u8,
+) -> GuideDecision {
+    let usi = match stage {
+        0..=4 => return quoted_guide_move(pos, stage, reached_rank6),
+        5 => format!("7f{target_file}f"),
+        6 => format!("{target_file}f{target_file}c+"),
+        _ => return GuideDecision::Undefined,
+    };
+    match legal_moves(pos).into_iter().find(|mv| mv.to_usi() == usi) {
+        Some(mv) => GuideDecision::Play(mv),
+        None => GuideDecision::Illegal { stage },
+    }
+}
+
+// DP state: position, guide stage, rank-6 flag, first move.
+type State = (Position, u8, bool, String);
+
+// Enumerate every uwate reply against the sideways guide
+// for `target_file` (1-9 except 7, where sideways is the
+// identity), stopping at mate, illegality, or the undefined
+// end of the guide, all within 32 plies by construction
+// (the guide has at most seven shitate moves).
+pub fn enumerate_sideways_guide(target_file: u8) -> CoopEnumeration {
+    assert!((1..=9).contains(&target_file) && target_file != 7);
+    let mut out = CoopEnumeration {
+        target_file,
+        ..CoopEnumeration::default()
+    };
+    let start = handicap("10").expect("10-piece handicap");
+    let mut frontier: HashMap<State, u128> = HashMap::new();
+    frontier.insert((start, 0, false, String::new()), 1);
+    let mut ply = 0usize;
+    while !frontier.is_empty() && ply < 32 {
+        out.states_expanded += frontier.len();
+        let mut next: HashMap<State, u128> = HashMap::new();
+        for ((pos, stage, reached, first), paths) in frontier {
+            let replies = legal_moves(&pos);
+            if replies.is_empty() {
+                // Uwate to move with no reply: mate only if
+                // in check; normally caught after the guide
+                // move, kept here for completeness.
+                if in_check(&pos, UWATE) {
+                    out.mate_paths += paths;
+                    *out.mate_by_ply.entry(ply).or_default() += paths;
+                    *out.mate_by_first.entry(first.clone()).or_default() += paths;
+                } else {
+                    out.stalemate_paths += paths;
+                }
+                *out.total_by_first.entry(first).or_default() += paths;
+                continue;
+            }
+            for reply in replies {
+                let first = if ply == 0 {
+                    reply.to_usi()
+                } else {
+                    first.clone()
+                };
+                let reached = reached || (reply.kind() == PAWN && rank_of(reply.to()) >= 5);
+                let after_reply = apply(&pos, reply);
+                play_guide(
+                    &after_reply,
+                    stage as usize,
+                    reached,
+                    first,
+                    paths,
+                    ply + 1,
+                    target_file,
+                    &mut out,
+                    &mut next,
+                );
+            }
+        }
+        frontier = next;
+        ply += 2;
+    }
+    out
+}
+
+// Play the guide move (or skip) after one uwate reply.
+// `ply` is plies already played, uwate's reply included.
+#[allow(clippy::too_many_arguments)]
+fn play_guide(
+    pos: &Position,
+    mut stage: usize,
+    reached: bool,
+    first: String,
+    paths: u128,
+    ply: usize,
+    target_file: u8,
+    out: &mut CoopEnumeration,
+    next: &mut HashMap<State, u128>,
+) {
+    loop {
+        match guide_decision(pos, stage, reached, target_file) {
+            GuideDecision::SkipCapture => stage += 1,
+            GuideDecision::Play(mv) => {
+                let after = apply(pos, mv);
+                let ply = ply + 1;
+                if legal_moves(&after).is_empty() {
+                    if in_check(&after, UWATE) {
+                        out.mate_paths += paths;
+                        *out.mate_by_ply.entry(ply).or_default() += paths;
+                        *out.mate_by_first.entry(first.clone()).or_default() += paths;
+                    } else {
+                        out.stalemate_paths += paths;
+                    }
+                    *out.total_by_first.entry(first).or_default() += paths;
+                } else if stage + 1 >= 7 {
+                    // Guide exhausted without mate: undefined.
+                    out.undefined_paths += paths;
+                    *out.total_by_first.entry(first).or_default() += paths;
+                } else {
+                    *next
+                        .entry((after, (stage + 1) as u8, reached, first))
+                        .or_default() += paths;
+                }
+                return;
+            }
+            GuideDecision::Illegal { .. } => {
+                out.illegal_paths += paths;
+                *out.total_by_first.entry(first).or_default() += paths;
+                return;
+            }
+            GuideDecision::CaptureUnavailable => {
+                out.capture_unavailable_paths += paths;
+                *out.total_by_first.entry(first).or_default() += paths;
+                return;
+            }
+            GuideDecision::Undefined => {
+                out.undefined_paths += paths;
+                *out.total_by_first.entry(first).or_default() += paths;
+                return;
+            }
+        }
+    }
+}

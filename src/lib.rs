@@ -18,6 +18,7 @@ mod certificate;
 mod checkpoint;
 mod checkpoint_env;
 pub mod cli;
+mod cooperative;
 mod engine;
 mod eval;
 mod guide;
@@ -49,6 +50,7 @@ pub use checkpoint::verify_dtm;
 pub use checkpoint_env::{
     CheckpointEnv, MAX_CHECKPOINT_INTERVAL, parse_checkpoint_env, require_checkpoint_or_exit,
 };
+pub use cooperative::{CoopEnumeration, enumerate_sideways_guide};
 pub use engine::Engine;
 pub use eval::evaluate;
 pub(crate) use eval::{

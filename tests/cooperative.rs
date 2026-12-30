@@ -30,3 +30,59 @@ fn ten_piece_cooperative_mate_within_32() {
     assert!(in_check(&pos, UWATE), "final {}", pos.to_sfen());
     assert!(legal_moves(&pos).is_empty(), "final {}", pos.to_sfen());
 }
+
+// Representative cooperative lines: rook sideways on rank 6,
+// then promotion on rank 3. Each line is legal move by move;
+// none is claimed to mate by itself or to be a strategy.
+#[test]
+fn representative_sideways_lines_are_legal() {
+    let lines: [&[&str]; 3] = [
+        &[
+            "5a6b", "2h7h", "6b7b", "7g7f", "7b8b", "7f7e", "8b7b", "7h7f", "7b8b", "7f5f", "8b7b",
+            "5f5c+",
+        ],
+        &[
+            "5a6b", "2h7h", "6b7b", "7g7f", "7b8b", "7f7e", "8b9b", "7e7d", "7c7d", "7h7d", "9b8b",
+        ],
+        &[
+            "9c9d", "2h7h", "9d9e", "7g7f", "9e9f", "9g9f", "5a6b", "7f7e", "6b7b", "7h7f", "7b6b",
+            "7f3f", "6b7b", "3f3c+",
+        ],
+    ];
+    for line in lines {
+        assert!(line.len() <= 32);
+        let mut pos = handicap("10").unwrap();
+        for usi in line {
+            let mv = legal_moves(&pos)
+                .into_iter()
+                .find(|mv| mv.to_usi() == *usi)
+                .unwrap_or_else(|| panic!("{usi} legal in {}", pos.to_sfen()));
+            pos = apply(&pos, mv);
+        }
+    }
+}
+
+// Complete enumeration against every uwate reply for the
+// 6-file sideways guide, the only target file with any
+// cooperative mate path: distributions sum to the totals
+// and every terminal path is accounted for.
+#[test]
+fn sideways_guide_enumeration_target_6() {
+    let e = komaochi_test::enumerate_sideways_guide(6);
+    eprintln!("sideways target 6: {e:?}");
+    assert_eq!(e.mate_by_ply.values().sum::<u128>(), e.mate_paths);
+    assert_eq!(e.mate_by_first.values().sum::<u128>(), e.mate_paths);
+    assert_eq!(e.total_by_first.values().sum::<u128>(), e.total_paths());
+    assert!(e.mate_by_ply.keys().all(|&ply| ply <= 32));
+    // Exact exhaustive counts over all uwate replies.
+    assert_eq!(e.mate_paths, 14);
+    assert_eq!(e.mate_by_ply.get(&12), Some(&14));
+    assert_eq!(e.mate_by_first.get("4c4d"), Some(&8));
+    assert_eq!(e.mate_by_first.get("5a4b"), Some(&3));
+    assert_eq!(e.mate_by_first.get("5a5b"), Some(&3));
+    assert_eq!(e.undefined_paths, 5_658_138);
+    assert_eq!(e.illegal_paths, 3_102_491);
+    assert_eq!(e.capture_unavailable_paths, 16);
+    assert_eq!(e.stalemate_paths, 0);
+    assert_eq!(e.total_paths(), 8_760_659);
+}
