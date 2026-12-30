@@ -161,28 +161,11 @@ fn main() {
         let result = solver.prove_within(&pos, 16);
         (result, solver.nodes, solver.table_len())
     });
-    // Guided exact depth 18: published sequence ordered
-    // first, every move still tried, node cap 10M. Aborted
-    // at the cap is unknown; a proof here would be DTM <= 18
-    // and must change this expectation deliberately.
-    run("19-guided-depth18-cap10m", SearchOutcome::Unknown, || {
-        let mut solver = MateSolver::new();
-        solver.node_limit = 10_000_000;
-        solver.guide_moves = [
-            "2h7h", "7g7f", "7f7e", "7e7d", "7d7c+", "7c7b", "7h7c+", "8h3c+",
-        ]
-        .iter()
-        .map(|usi| Move::from_usi(usi).unwrap())
-        .collect();
-        let pos = handicap("19").unwrap();
-        let result = solver.prove_within(&pos, 18);
-        (result, solver.nodes, solver.table_len())
-    });
     // Fixed-prefix class at depth 18, first five published
     // moves fixed, exact solver tail: the class fails (a
     // frontier root is exactly not mate in the tail), which
     // is unknown for DTM, never a disproof. Pins solver-tail
-    // frontier probing and shitate-root guide alignment.
+    // frontier probing and shitate-root tail alignment.
     run("19-fixed5-depth18", SearchOutcome::Unknown, || {
         let mut solver = MateSolver::new();
         let pos = handicap("19").unwrap();
@@ -194,34 +177,6 @@ fn main() {
         assert!(probe.refuting.is_some(), "class failure is exact");
         (probe.outcome, solver.nodes, solver.table_len())
     });
-    // 10-piece guide class at depth 28, node cap 2M:
-    // cand2+guide_admit tries up to three shitate moves and
-    // pays two-ply candidate ranking per shitate node;
-    // guide-only tries the legal guide alone. Both are
-    // limited classes: failure/abort is unknown, a proof
-    // would be DTM <= 28 and must change the expectation.
-    for (name, guide_only) in [
-        ("10-guide-cand2-depth28-cap2m", false),
-        ("10-guideonly-depth28-cap2m", true),
-    ] {
-        run(name, SearchOutcome::Unknown, || {
-            let mut solver = MateSolver::new();
-            apply_ablation(&mut solver);
-            solver.node_limit = 2_000_000;
-            solver.candidate_limit = 2;
-            solver.guide_admit = !guide_only;
-            solver.guide_only = guide_only;
-            solver.guide_moves = [
-                "2h7h", "7g7f", "7f7e", "7e7d", "7d7c+", "7c7b", "7h7c+", "8h3c+",
-            ]
-            .iter()
-            .map(|usi| Move::from_usi(usi).unwrap())
-            .collect();
-            let pos = handicap("10").unwrap();
-            let result = prove(&mut solver, &pos, 28);
-            (result, solver.nodes, solver.table_len())
-        });
-    }
     // Mate in one: gold drop mates, from the uchifuzume fixture.
     run("mate1-gold-drop", SearchOutcome::Proven, || {
         let mut pos = Position::empty();

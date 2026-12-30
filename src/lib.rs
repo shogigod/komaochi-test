@@ -20,6 +20,7 @@ mod checkpoint_env;
 pub mod cli;
 mod engine;
 mod eval;
+mod guide;
 mod lazy_smp;
 mod mate1;
 mod movegen;
@@ -53,6 +54,7 @@ pub use eval::evaluate;
 pub(crate) use eval::{
     evaluate_with_uwate_king, king_capture_base, king_confinement, material_base,
 };
+pub use guide::{GuideDecision, GuideFrontier, quoted_guide_frontier, quoted_guide_move};
 pub(crate) use lazy_smp::Table;
 pub(crate) use mate1::mate_in_1;
 pub use movegen::legal_moves;
