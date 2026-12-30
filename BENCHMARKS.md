@@ -32,3 +32,5 @@ ordering changed; result agrees.
 | depth0 | 2026-12-30 | same | 19-exact-depth12 | false | false | 23,024,117 | 14.299 (1 run; same-session baseline 16.771, nodes 50,173,318) | 1,610,174 | table 1,213,307 |
 | nifu-scan | 2026-12-30 | pawn-file scan only when a pawn is in hand | 19-exact-depth9 | false | false | 386,729 | 0.126 (median of 5) | 3,061,413 | table 78,806 |
 | nifu-scan | 2026-12-30 | same | 19-exact-depth12 | false | false | 23,024,117 | 13.410 (1 run) | 1,716,885 | table 1,213,307 |
+| open-addr TT (rejected) | 2026-12-30 | linear-probing BoundTable replacing HashMap; same nodes | 19-exact-depth9 | false | false | 386,729 | 0.139 median vs 0.130 HashMap same session | 2,780,000 | table 78,806 |
+| open-addr TT (rejected) | 2026-12-30 | same; load 0.5 also slower (0.139) | 19-exact-depth12 | false | false | 23,024,117 | 13.63-13.93 vs 13.50 HashMap same session | 1,690,000 | table 1,213,307 |
