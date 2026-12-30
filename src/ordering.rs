@@ -11,34 +11,36 @@ pub(crate) fn attacker_relevant(pos: &Position, mv: Move, king: Option<usize>) -
     }
     let (kf, kr) = (file_of(k), rank_of(k));
     let near = |s: usize| (file_of(s) - kf).abs() <= 2 && (rank_of(s) - kr).abs() <= 1;
-    if near(mv.to) && pos.board[mv.to] != 0 {
+    if near(mv.to()) && pos.board[mv.to()] != 0 {
         return true;
     }
-    if (mv.kind == BISHOP || mv.kind == ROOK) && (mv.promote || near(mv.to)) {
+    if (mv.kind() == BISHOP || mv.kind() == ROOK) && (mv.promote() || near(mv.to())) {
         return true;
     }
     // Approach moves for the opening phase: pawn or lance
     // advance near the king file, major-piece development,
     // silver/gold advance into the king half. Brinkmate
     // restriction alone admits no first move here.
-    let advance = mv.from.is_some_and(|from| rank_of(mv.to) < rank_of(from));
-    if advance && matches!(mv.kind, PAWN | LANCE) {
+    let advance = mv
+        .from()
+        .is_some_and(|from| rank_of(mv.to()) < rank_of(from));
+    if advance && matches!(mv.kind(), PAWN | LANCE) {
         return true;
     }
-    if matches!(mv.kind, BISHOP | ROOK) && rank_of(mv.to) <= 5 {
+    if matches!(mv.kind(), BISHOP | ROOK) && rank_of(mv.to()) <= 5 {
         return true;
     }
-    if advance && matches!(mv.kind, SILVER | GOLD | KNIGHT) && rank_of(mv.to) <= 6 {
+    if advance && matches!(mv.kind(), SILVER | GOLD | KNIGHT) && rank_of(mv.to()) <= 6 {
         return true;
     }
-    if mv.from.is_none() && near(mv.to) {
+    if mv.from().is_none() && near(mv.to()) {
         return true;
     }
     // Attack on any square of the 15-neighbourhood.
     for df in -2..=2 {
         for dr in -1..=1 {
             let (f, r) = (kf + df, kr + dr);
-            if on_board(f, r) && piece_attacks(&next, mv.to, sq(f, r)) {
+            if on_board(f, r) && piece_attacks(&next, mv.to(), sq(f, r)) {
                 return true;
             }
         }
@@ -58,7 +60,7 @@ pub(crate) fn attacker_score(
 ) -> i32 {
     let mut score = 0;
     if let Some(k) = king {
-        let discovered = match mv.from {
+        let discovered = match mv.from() {
             Some(from) => {
                 file_of(from) == file_of(k)
                     || rank_of(from) == rank_of(k)
@@ -66,19 +68,19 @@ pub(crate) fn attacker_score(
             }
             None => false,
         };
-        if piece_attacks(next, mv.to, k) || (discovered && is_attacked(next, k, SENTE)) {
+        if piece_attacks(next, mv.to(), k) || (discovered && is_attacked(next, k, SENTE)) {
             score += 1000;
         }
-        let dist = (file_of(mv.to) - file_of(k)).abs() + (rank_of(mv.to) - rank_of(k)).abs();
+        let dist = (file_of(mv.to()) - file_of(k)).abs() + (rank_of(mv.to()) - rank_of(k)).abs();
         score += (12 - dist) * 8;
     }
-    if pos.board[mv.to] != 0 {
-        score += 200 + cell_kind(pos.board[mv.to]) as i32 * 10;
+    if pos.board[mv.to()] != 0 {
+        score += 200 + cell_kind(pos.board[mv.to()]) as i32 * 10;
     }
-    if mv.promote {
+    if mv.promote() {
         score += 150;
     }
-    if mv.from.is_none() {
+    if mv.from().is_none() {
         score += 80;
     }
     score
@@ -93,14 +95,14 @@ pub(crate) fn defender_score(
     king: Option<usize>,
 ) -> i32 {
     let mut score = 0;
-    if pos.board[mv.to] != 0 {
-        score += 500 + cell_kind(pos.board[mv.to]) as i32 * 20;
+    if pos.board[mv.to()] != 0 {
+        score += 500 + cell_kind(pos.board[mv.to()]) as i32 * 20;
     }
     if let Some(k0) = king {
-        let k = if mv.kind == KING { mv.to } else { k0 };
+        let k = if mv.kind() == KING { mv.to() } else { k0 };
         let mut nearest = 18;
         for &s in sente_squares {
-            if s == mv.to {
+            if s == mv.to() {
                 continue;
             }
             let dist = (file_of(s) - file_of(k)).abs() + (rank_of(s) - rank_of(k)).abs();

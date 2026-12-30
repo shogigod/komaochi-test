@@ -208,18 +208,18 @@ impl MateSolver {
                     // promotion, drop, and king distance. The full
                     // attacker score cost more than it saved.
                     let mut score = 0;
-                    if pos.board[mv.to] != 0 {
+                    if pos.board[mv.to()] != 0 {
                         score += 200;
                     }
-                    if mv.promote {
+                    if mv.promote() {
                         score += 150;
                     }
-                    if mv.from.is_none() {
+                    if mv.from().is_none() {
                         score += 80;
                     }
                     if let Some(k) = king {
-                        let dist = (file_of(mv.to) - file_of(k)).abs()
-                            + (rank_of(mv.to) - rank_of(k)).abs();
+                        let dist = (file_of(mv.to()) - file_of(k)).abs()
+                            + (rank_of(mv.to()) - rank_of(k)).abs();
                         score += (12 - dist) * 8;
                     }
                     score

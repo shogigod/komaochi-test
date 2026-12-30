@@ -44,27 +44,12 @@ pub(crate) fn pseudo_moves_into(pos: &Position, moves: &mut Vec<Move>) {
             let can_promote =
                 !promoted && promotable(kind) && (in_zone(owner, s) || in_zone(owner, to));
             if can_promote {
-                moves.push(Move {
-                    from: Some(s),
-                    to,
-                    kind,
-                    promote: true,
-                });
+                moves.push(Move::new(Some(s), to, kind, true));
                 if !is_dead(kind, owner, to) {
-                    moves.push(Move {
-                        from: Some(s),
-                        to,
-                        kind,
-                        promote: false,
-                    });
+                    moves.push(Move::new(Some(s), to, kind, false));
                 }
             } else if promoted || !is_dead(kind, owner, to) {
-                moves.push(Move {
-                    from: Some(s),
-                    to,
-                    kind,
-                    promote: false,
-                });
+                moves.push(Move::new(Some(s), to, kind, false));
             }
         }
     }
@@ -86,12 +71,7 @@ pub(crate) fn pseudo_moves_into(pos: &Position, moves: &mut Vec<Move>) {
             if kind == PAWN && pawn_files[file_of(to) as usize] {
                 continue;
             }
-            moves.push(Move {
-                from: None,
-                to,
-                kind,
-                promote: false,
-            });
+            moves.push(Move::new(None, to, kind, false));
         }
     }
 }
@@ -125,7 +105,7 @@ pub(crate) fn legal_moves_depth_into(
     for i in 0..scratch.len() {
         let mv = scratch[i];
         let needs_check = checked
-            || match (mv.from, king) {
+            || match (mv.from(), king) {
                 (Some(from), Some(k)) => {
                     from == k
                         || file_of(from) == file_of(k)
@@ -134,7 +114,7 @@ pub(crate) fn legal_moves_depth_into(
                 }
                 _ => false,
             };
-        let pawn_drop = mv.from.is_none() && mv.kind == PAWN && depth < 2;
+        let pawn_drop = mv.from().is_none() && mv.kind() == PAWN && depth < 2;
         if needs_check || pawn_drop {
             let next = apply(pos, mv);
             if needs_check && in_check(&next, pos.turn) {

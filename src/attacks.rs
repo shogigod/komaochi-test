@@ -191,20 +191,20 @@ pub fn in_check(pos: &Position, owner: u8) -> bool {
 pub fn apply(pos: &Position, mv: Move) -> Position {
     let mut next = pos.clone();
     let owner = pos.turn;
-    if let Some(from) = mv.from {
+    if let Some(from) = mv.from() {
         next.board[from] = 0;
     } else {
-        next.hands[owner as usize][(mv.kind - 1) as usize] -= 1;
+        next.hands[owner as usize][(mv.kind() - 1) as usize] -= 1;
     }
-    let captured = pos.board[mv.to];
+    let captured = pos.board[mv.to()];
     if captured != 0 {
         next.hands[owner as usize][(cell_kind(captured) - 1) as usize] += 1;
     }
     let was_promoted = mv
-        .from
+        .from()
         .map(|f| cell_promoted(pos.board[f]))
         .unwrap_or(false);
-    next.board[mv.to] = cell(mv.kind, owner, was_promoted || mv.promote);
+    next.board[mv.to()] = cell(mv.kind(), owner, was_promoted || mv.promote());
     next.turn = 1 - owner;
     next
 }

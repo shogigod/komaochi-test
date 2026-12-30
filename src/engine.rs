@@ -41,20 +41,23 @@ impl Engine {
                 let score = attacker_score(pos, mv, &next, king);
                 // Attacker pruning: keep forcing and advancing
                 // moves, drop shuffling far from the king.
-                let northward = mv.from.is_some_and(|from| rank_of(mv.to) < rank_of(from));
+                let northward = mv
+                    .from()
+                    .is_some_and(|from| rank_of(mv.to()) < rank_of(from));
                 let near_king = king.is_some_and(|k| {
-                    (file_of(mv.to) - file_of(k)).abs() + (rank_of(mv.to) - rank_of(k)).abs() <= 4
+                    (file_of(mv.to()) - file_of(k)).abs() + (rank_of(mv.to()) - rank_of(k)).abs()
+                        <= 4
                 });
-                let opening_pawn = mv.kind == PAWN
-                    && mv.from.is_some_and(|from| rank_of(from) == 6)
-                    && matches!(file_of(mv.to), 2 | 7);
+                let opening_pawn = mv.kind() == PAWN
+                    && mv.from().is_some_and(|from| rank_of(from) == 6)
+                    && matches!(file_of(mv.to()), 2 | 7);
                 let keep = score >= 1000
-                    || mv.promote
-                    || mv.from.is_none()
-                    || pos.board[mv.to] != 0
-                    || matches!(mv.kind, BISHOP | ROOK)
-                    || rank_of(mv.to) <= 5
-                    || (northward && matches!(mv.kind, SILVER | GOLD | KNIGHT | LANCE))
+                    || mv.promote()
+                    || mv.from().is_none()
+                    || pos.board[mv.to()] != 0
+                    || matches!(mv.kind(), BISHOP | ROOK)
+                    || rank_of(mv.to()) <= 5
+                    || (northward && matches!(mv.kind(), SILVER | GOLD | KNIGHT | LANCE))
                     || (northward && near_king)
                     || opening_pawn;
                 keep.then_some((score, mv))

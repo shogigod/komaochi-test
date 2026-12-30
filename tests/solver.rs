@@ -48,12 +48,12 @@ fn uchifuzume() {
     assert!(
         !moves
             .iter()
-            .any(|m| m.from.is_none() && m.kind == PAWN && m.to == sq(8, 1))
+            .any(|m| m.from().is_none() && m.kind() == PAWN && m.to() == sq(8, 1))
     );
     assert!(
         moves
             .iter()
-            .any(|m| m.from.is_none() && m.kind == GOLD && m.to == sq(8, 1))
+            .any(|m| m.from().is_none() && m.kind() == GOLD && m.to() == sq(8, 1))
     );
 }
 
@@ -70,12 +70,12 @@ fn nifu_and_dead_drops() {
     assert!(
         !moves
             .iter()
-            .any(|m| m.from.is_none() && m.kind == PAWN && file_is(m.to, 4))
+            .any(|m| m.from().is_none() && m.kind() == PAWN && file_is(m.to(), 4))
     );
     assert!(
         !moves
             .iter()
-            .any(|m| m.from.is_none() && m.kind == KNIGHT && rank_is(m.to, 0))
+            .any(|m| m.from().is_none() && m.kind() == KNIGHT && rank_is(m.to(), 0))
     );
 }
 
@@ -225,4 +225,19 @@ fn is_attacked_fixtures() {
     assert!(is_attacked(&pos, sq(4, 3), SENTE));
     assert!(!is_attacked(&pos, sq(4, 2), SENTE));
     assert!(is_attacked(&pos, sq(1, 1), SENTE));
+}
+
+// Packed move round-trips and stays four bytes.
+#[test]
+fn packed_move() {
+    assert_eq!(std::mem::size_of::<Move>(), 4);
+    let mv = Move::new(Some(sq(1, 7)), sq(2, 2), BISHOP, true);
+    assert_eq!(mv.from(), Some(sq(1, 7)));
+    assert_eq!(mv.to(), sq(2, 2));
+    assert_eq!(mv.kind(), BISHOP);
+    assert!(mv.promote());
+    assert_eq!(mv.to_usi(), "8h7c+");
+    let drop = Move::new(None, sq(4, 1), GOLD, false);
+    assert_eq!(drop.from(), None);
+    assert_eq!(drop.to_usi(), "G*5b");
 }

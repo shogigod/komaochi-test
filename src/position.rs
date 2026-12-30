@@ -193,31 +193,49 @@ pub fn handicap(name: &str) -> Option<Position> {
     Some(pos)
 }
 
+// Packed move in one u32: from (7 bits, 127 = drop), to
+// (7 bits), kind (4 bits), promote (1 bit). Move lists are
+// built, scored, and sorted at every node, so the packed form
+// keeps those copies and swaps cheap.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Move {
-    // None for a drop.
-    pub from: Option<usize>,
-    pub to: usize,
-    pub kind: u8,
-    pub promote: bool,
-}
+pub struct Move(u32);
 
 impl Move {
+    pub fn new(from: Option<usize>, to: usize, kind: u8, promote: bool) -> Move {
+        let from_bits = from.map_or(127, |f| f as u32);
+        Move(from_bits | (to as u32) << 7 | (kind as u32) << 14 | (promote as u32) << 18)
+    }
+    // Origin square, None for a drop.
+    pub fn from(self) -> Option<usize> {
+        match self.0 & 127 {
+            127 => None,
+            f => Some(f as usize),
+        }
+    }
+    pub fn to(self) -> usize {
+        ((self.0 >> 7) & 127) as usize
+    }
+    pub fn kind(self) -> u8 {
+        ((self.0 >> 14) & 15) as u8
+    }
+    pub fn promote(self) -> bool {
+        self.0 >> 18 & 1 == 1
+    }
     // USI notation.
     pub fn to_usi(&self) -> String {
         let dest = format!(
             "{}{}",
-            9 - file_of(self.to),
-            (b'a' + rank_of(self.to) as u8) as char
+            9 - file_of(self.to()),
+            (b'a' + rank_of(self.to()) as u8) as char
         );
-        match self.from {
-            None => format!("{}*{}", b" PLNSGBR"[self.kind as usize] as char, dest),
+        match self.from() {
+            None => format!("{}*{}", b" PLNSGBR"[self.kind() as usize] as char, dest),
             Some(from) => format!(
                 "{}{}{}{}",
                 9 - file_of(from),
                 (b'a' + rank_of(from) as u8) as char,
                 dest,
-                if self.promote { "+" } else { "" }
+                if self.promote() { "+" } else { "" }
             ),
         }
     }

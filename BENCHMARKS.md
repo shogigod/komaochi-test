@@ -23,3 +23,6 @@ ordering changed; result agrees.
 | zobrist | 2026-12-30 | same (baseline same session: depth9 0.673, depth12 50.067) | 19-exact-depth12 | false | false | 50,255,097 | 31.559 (1 run) | 1,592,422 | n/m |
 | attacked | 2026-12-30 | outward is_attacked (rays + neighbour/knight) | 19-exact-depth9 | false | false | 391,866 | 0.318 | 1,233,254 | n/m |
 | attacked | 2026-12-30 | same | 19-exact-depth12 | false | false | 50,255,097 | 19.898 (1 run) | 2,525,623 | n/m |
+| no-sort (rejected) | 2026-12-30 | skip attacker sort in exact search | 19-exact-depth12 | false | false | 56,344,725 (+12%) | 19.434 (1 run) | 2,899,268 | n/m |
+| move-pack | 2026-12-30 | Move packed in u32 (equal-score sort order shifts nodes slightly) | 19-exact-depth9 | false | false | 389,739 | 0.312 | 1,249,014 | n/m |
+| move-pack | 2026-12-30 | same | 19-exact-depth12 | false | false | 50,173,318 | 18.179 (1 run) | 2,759,987 | n/m |

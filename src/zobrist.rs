@@ -107,20 +107,20 @@ pub fn hash_after(pos: &Position, mv: Move, hash: PosHash) -> PosHash {
             HAND[owner][(kind - 1) as usize][after],
         )
     };
-    if let Some(from) = mv.from {
+    if let Some(from) = mv.from() {
         let moving = pos.board[from];
         normal = xor_pair(normal, PIECE[moving as usize][from]);
         mirror = xor_pair(mirror, PIECE[moving as usize][mirror_square(from)]);
     } else {
-        let before = pos.hands[owner as usize][(mv.kind - 1) as usize] as usize;
-        let delta = hand_delta(owner as usize, mv.kind, before, before - 1);
+        let before = pos.hands[owner as usize][(mv.kind() - 1) as usize] as usize;
+        let delta = hand_delta(owner as usize, mv.kind(), before, before - 1);
         normal = xor_pair(normal, delta);
         mirror = xor_pair(mirror, delta);
     }
-    let captured = pos.board[mv.to];
+    let captured = pos.board[mv.to()];
     if captured != 0 {
-        normal = xor_pair(normal, PIECE[captured as usize][mv.to]);
-        mirror = xor_pair(mirror, PIECE[captured as usize][mirror_square(mv.to)]);
+        normal = xor_pair(normal, PIECE[captured as usize][mv.to()]);
+        mirror = xor_pair(mirror, PIECE[captured as usize][mirror_square(mv.to())]);
         let kind = cell_kind(captured);
         let before = pos.hands[owner as usize][(kind - 1) as usize] as usize;
         let delta = hand_delta(owner as usize, kind, before, before + 1);
@@ -128,12 +128,12 @@ pub fn hash_after(pos: &Position, mv: Move, hash: PosHash) -> PosHash {
         mirror = xor_pair(mirror, delta);
     }
     let was_promoted = mv
-        .from
+        .from()
         .map(|f| cell_promoted(pos.board[f]))
         .unwrap_or(false);
-    let placed = cell(mv.kind, owner, was_promoted || mv.promote);
-    normal = xor_pair(normal, PIECE[placed as usize][mv.to]);
-    mirror = xor_pair(mirror, PIECE[placed as usize][mirror_square(mv.to)]);
+    let placed = cell(mv.kind(), owner, was_promoted || mv.promote());
+    normal = xor_pair(normal, PIECE[placed as usize][mv.to()]);
+    mirror = xor_pair(mirror, PIECE[placed as usize][mirror_square(mv.to())]);
     PosHash { normal, mirror }
 }
 
