@@ -35,13 +35,6 @@ fn prove_within_and_node_cap() {
     assert_eq!(capped.table_len(), 0);
 }
 
-fn file_is(s: usize, file: usize) -> bool {
-    s % 9 == file
-}
-fn rank_is(s: usize, rank: usize) -> bool {
-    s / 9 == rank
-}
-
 #[test]
 fn checkpoint_resume() {
     // Bounds saved by one solver resume in another: a mate
