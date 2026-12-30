@@ -6,7 +6,13 @@ Standard handicap positions only, easiest first: 19-piece handicap
 (uwate king alone), 10-piece handicap (uwate king and nine pawns),
 fu-sanbyo (19-piece plus three pawns in hand). Uwate moves first.
 Solving means a proof that shitate mates, with exact distance to
-mate in plies against optimal defence.
+mate in plies against optimal defence. This is not tsume-shogi:
+the search covers all legal moves, and the shortest forced mate
+may include non-checking preparatory moves.
+
+Long searches checkpoint the transposition-table bounds:
+`CHECKPOINT=path CHECKPOINT_NODES=50000000` saves periodically
+and resumes from saved bounds on restart.
 
 Design follows the 3x3 solver: exact DTM, fixed-point verification
 of the claimed DTM, results recorded with node counts and

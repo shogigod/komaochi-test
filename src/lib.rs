@@ -684,7 +684,10 @@ impl MateSolver {
         self.mate_within(pos, depth, &mut path)
     }
 
-    // Mate within `depth` plies from this position?
+    // Mate within `depth` plies from this position? All legal
+    // moves are searched: this is not tsume-shogi, and the
+    // shortest forced mate may start with non-checking
+    // preparatory moves.
     fn mate_within(&mut self, pos: &Position, depth: u32, path: &mut Vec<Position>) -> bool {
         if self.aborted || (self.node_limit > 0 && self.nodes >= self.node_limit) {
             self.aborted = true;
