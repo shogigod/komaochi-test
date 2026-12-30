@@ -1,0 +1,20 @@
+# Benchmarks
+
+Formal benchmark: `cargo run --release --bin bench`.
+Fixed positions, expected results from rules and known
+values. Correctness mismatch is failure before speed.
+Techniques enter one at a time (ablation) and are measured
+on this same bench; regressions are recorded with numbers
+or reverted.
+
+| commit | date | techniques | case | expected | result | nodes | secs (median of 3) | nodes/s | peak mem |
+|---|---|---|---|---|---|---:|---:|---:|---|
+| 0d6f34a+bench | 2026-12-30 | baseline (cheap ordering, candidate, restrict) | 19-exact-depth9 | false | false | 391,866 | 0.665 | 588,894 | n/m |
+| 0d6f34a+bench | 2026-12-30 | baseline | 19-exact-depth12 | false | false | 50,255,097 | 46.697 | 1,076,205 | n/m |
+| 0d6f34a+bench | 2026-12-30 | baseline | 19-cand8-depth16 | false | false | 841,967 | 34.673 | 24,283 | n/m |
+| 0d6f34a+bench | 2026-12-30 | baseline | 19-restrict-depth16 | false | false | 46,547,634 | 103.392 (1 run, stopped for UI priority) | 450,206 | n/m |
+
+Known long value outside the bench: depth14 exact disproof
+1,828,256,838 nodes / 1721 s. Depth9 node count here
+(391,866) differs from the 407,346 in design notes because
+ordering changed; result agrees.

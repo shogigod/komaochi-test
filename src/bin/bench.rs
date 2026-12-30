@@ -1,0 +1,57 @@
+//! Formal benchmark: fixed positions, expected results from
+//! rules and known values. Prints one row per case per run.
+use komaochi_test::*;
+use std::time::Instant;
+
+fn run(name: &str, expected: bool, f: impl Fn() -> (bool, u64)) {
+    for i in 0..3 {
+        let start = Instant::now();
+        let (result, nodes) = f();
+        let secs = start.elapsed().as_secs_f64();
+        println!(
+            "{name} run{i} expected={expected} result={result} ok={} nodes={nodes} secs={secs:.3} nps={:.0}",
+            result == expected,
+            nodes as f64 / secs
+        );
+    }
+}
+
+fn main() {
+    // 19-piece exact disproof at depth 9 and 12.
+    for depth in [9u32, 12] {
+        run(&format!("19-exact-depth{depth}"), false, || {
+            let mut solver = MateSolver::new();
+            let pos = handicap("19").unwrap();
+            let result = solver.prove_within(&pos, depth);
+            (result, solver.nodes)
+        });
+    }
+    // Candidate strategy CAND=8 depth 16: known failure.
+    run("19-cand8-depth16", false, || {
+        let mut solver = MateSolver::new();
+        solver.candidate_limit = 8;
+        let pos = handicap("19").unwrap();
+        let result = solver.prove_within(&pos, 16);
+        (result, solver.nodes)
+    });
+    // Restricted strategy depth 16: known failure.
+    run("19-restrict-depth16", false, || {
+        let mut solver = MateSolver::new();
+        solver.restrict_attacker = true;
+        let pos = handicap("19").unwrap();
+        let result = solver.prove_within(&pos, 16);
+        (result, solver.nodes)
+    });
+    // Mate in one: gold drop mates, from the uchifuzume fixture.
+    run("mate1-gold-drop", true, || {
+        let mut pos = Position::empty();
+        pos.board[sq(8, 0)] = cell(KING, GOTE, false);
+        pos.board[sq(7, 2)] = cell(GOLD, SENTE, false);
+        pos.board[sq(6, 2)] = cell(KNIGHT, SENTE, false);
+        pos.board[sq(4, 8)] = cell(KING, SENTE, false);
+        pos.hands[SENTE as usize][(GOLD - 1) as usize] = 1;
+        let mut solver = MateSolver::new();
+        let result = solver.prove_within(&pos, 1);
+        (result, solver.nodes)
+    });
+}

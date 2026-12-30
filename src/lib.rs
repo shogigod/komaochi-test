@@ -619,13 +619,13 @@ fn attacker_relevant(pos: &Position, mv: Move, king: Option<usize>) -> bool {
     // silver/gold advance into the king half. Brinkmate
     // restriction alone admits no first move here.
     let advance = mv.from.is_some_and(|from| rank_of(mv.to) < rank_of(from));
-    if advance && matches!(mv.kind, PAWN | LANCE) && (file_of(mv.to) - kf).abs() <= 2 {
+    if advance && matches!(mv.kind, PAWN | LANCE) {
         return true;
     }
     if matches!(mv.kind, BISHOP | ROOK) && rank_of(mv.to) <= 5 {
         return true;
     }
-    if advance && matches!(mv.kind, SILVER | GOLD) && rank_of(mv.to) <= 5 {
+    if advance && matches!(mv.kind, SILVER | GOLD | KNIGHT) && rank_of(mv.to) <= 6 {
         return true;
     }
     if mv.from.is_none() && near(mv.to) {
