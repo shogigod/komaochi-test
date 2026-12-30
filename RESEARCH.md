@@ -207,19 +207,24 @@ candidate extraction (already wired) feeding the
 independent every-defence verifier. The verifier side is
 ready; candidate quality is the open problem.
 
-## Best/killer move in BoundTable (considered)
+## Best move in BoundTable (implemented)
 
-Entry currently holds key, proven, disproven, limited
-bound and class. Adding the proving/refuting move (packed
-u32) would let ordering try it first on revisit, and a
-per-depth killer would help defender refutations. Cost:
-entry grows, checkpoint format changes again. Exact sente
-nodes sort by a cheap score (guide, capture, promotion,
-drop, king distance; depth-1 leaves unsorted), and the
-defender axis shuttle {5a,5b} orders refutations, so a
-stored best move must beat those signals to pay.
-Measure on exact depth 12 and nocap depth 10 before
-adopting; do not adopt on theory.
+Entry holds key, proven, disproven, limited bound, class
+and the proving/refuting move as a u16 in mirror-canonical
+orientation (24 bytes; ordering tries it after the guide
+and axis-anchor signals). The checkpoint trailing u16,
+padding in early KOMAOCHI5 files, now carries that best
+move: format and size unchanged, old files read as no best
+move, old readers ignore the field, so ordering survives
+resume. Measured resume effect (checkpoint at one depth,
+exact search two plies deeper, best field intact vs zeroed):
+depth10 -> 12 nodes identical (1,814,416 both, 5,125 of
+5,474 saved entries carry a best move); depth12 -> 14
+14,421,332 vs 14,421,835 nodes (-503, -0.0035%; 47,366 of
+52,286). The gain is real but tiny against guide/anchor
+ordering; persistence is kept because it costs nothing,
+not as a speedup claim. A per-depth killer remains
+unimplemented.
 
 ## Candidate class bounds (2026-12-30)
 

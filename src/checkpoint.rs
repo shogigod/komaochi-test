@@ -58,10 +58,14 @@ impl MateSolver {
         // stored filter bits only in one byte. Version 3 has
         // no limited bound; version-2 files may contain
         // disproven bounds written by limited searches, which
-        // are not disproofs (see store()).
+        // are not disproofs (see store()). The trailing u16,
+        // padding in early version-5 files, now holds the
+        // entry's best move (0 = none, as old files read):
+        // ordering survives resume, format and size unchanged,
+        // and old readers ignore the field.
         out.write_all(b"KOMAOCHI5")?;
         out.write_all(&(count as u64).to_le_bytes())?;
-        for (key, bounds @ (proven, disproven, limited, _)) in self.table.iter() {
+        for (key, bounds @ (proven, disproven, limited, best)) in self.table.iter() {
             if !keep(&bounds) {
                 continue;
             }
@@ -71,7 +75,7 @@ impl MateSolver {
             out.write_all(&disproven.map_or(-1i32, |d| d as i32).to_le_bytes())?;
             out.write_all(&limited.map_or(-1i32, |(d, _)| d as i32).to_le_bytes())?;
             out.write_all(&limited.map_or(0u16, |(_, class)| class).to_le_bytes())?;
-            out.write_all(&[0; 2])?;
+            out.write_all(&best.to_le_bytes())?;
         }
         out.flush()?;
         drop(out);
@@ -146,6 +150,12 @@ impl MateSolver {
             if proven < 0 && disproven < 0 && limited.is_none() {
                 continue;
             }
+            // Best move: v5 trailing u16 (zero in old files).
+            let best = if version == 5 {
+                u16::from_le_bytes(buf[at + 30..at + 32].try_into().unwrap())
+            } else {
+                0
+            };
             // A full bucket may reject a weak bound under
             // capacity pressure; only held bounds count.
             if self.table.insert_bounds(
@@ -153,6 +163,7 @@ impl MateSolver {
                 (proven >= 0).then_some(proven as u32),
                 (disproven >= 0).then_some(disproven as u32),
                 limited,
+                best,
             ) {
                 loaded += 1;
             }

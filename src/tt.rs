@@ -5,8 +5,7 @@
 const BUCKET_SIZE: usize = 4;
 const INITIAL_BUCKETS: usize = 1 << 12;
 pub(crate) const DEFAULT_TABLE_CAPACITY: usize = 20_000_000;
-// (proven, disproven, limited class bound, best move) for
-// one key. Best move is a u16 encoding (see solver), 0=none.
+// (proven, disproven, limited class bound, best move u16, 0=none).
 pub(crate) type Bounds = (Option<u32>, Option<u32>, Option<(u32, u16)>, u16);
 // One bound entry, 24 bytes: depths are i8 (clamped at 127,
 // far beyond any searched depth), occupied is derivable
@@ -237,6 +236,7 @@ impl BoundTable {
         proven: Option<u32>,
         disproven: Option<u32>,
         limited: Option<(u32, u16)>,
+        best: u16,
     ) -> bool {
         self.upsert(Entry {
             key,
@@ -244,7 +244,7 @@ impl BoundTable {
             disproven: disproven.map_or(-1, clamp_depth),
             limited: limited.map_or(-1, |(d, _)| clamp_depth(d)),
             limited_class: limited.map_or(0, |(_, class)| class),
-            best: 0,
+            best,
         })
     }
     // Every held entry, for checkpoint saving.
