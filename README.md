@@ -75,6 +75,25 @@ cargo test --release
 | 19-piece | DTM = 20; >18 exact search, <=20 by the published 20-ply strategy certificate (`docs/strategy-20.json`, independently verified by `tools/verify_strategy.py`) | 639,469,883 for the depth-18 exact disproof | 1164.728 s |
 | 10-piece | unsolved | | |
 | fu-sanbyo | unsolved | | |
+## Quoted guide (10-piece)
+
+The only guide sequence is the quoted shitate procedure
+78R, 76P, 75P, capture on the same square if an uwate pawn
+has been pushed to rank 6 on any file, then 76R; the
+quotation ends there, so nothing after 76R is defined
+(`src/guide.rs`). The earlier eight-move guide is discarded
+as a guide; the 19-piece certificate sequence in
+`docs/strategy-20.json` is a proven strategy, not a guide.
+Applying the quoted guide against every uwate legal reply
+(uwate first) gives 44,100 branches: 44,083 reach the
+undefined point after 76R (5,436 with the conditional
+capture, 38,647 without; 2,614 distinct positions), 1 branch
+breaks at 75P (the straight 7-file pawn captures on 7f
+first), and 16 branches trigger the conditional capture
+only after the pawn has pushed past rank 6, so the quoted
+capture is unavailable there. No candidate expansion or
+search is involved in this enumeration.
+
 ## Strong versus weak solving
 
 The project goal is strong solving. Weak solving is only a

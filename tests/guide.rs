@@ -82,7 +82,12 @@ fn quoted_guide_frontier_all_uwate_replies() {
     // straight 7-file pawn branch above.
     assert_eq!(frontier.illegal_by_stage[0], 0);
     assert_eq!(frontier.illegal_by_stage[1], 0);
-    assert!(frontier.illegal_by_stage[2] > 0);
-    assert!(frontier.capture_unavailable > 0);
-    assert!(frontier.total_paths() > frontier.completed_paths);
+    // Exact exhaustive frontier over all uwate replies.
+    assert_eq!(frontier.illegal_by_stage, [0, 0, 1, 0, 0]);
+    assert_eq!(frontier.capture_unavailable, 16);
+    assert_eq!(frontier.completed_paths, 44_083);
+    assert_eq!(frontier.completed_with_capture, 5_436);
+    assert_eq!(frontier.completed_without_capture, 38_647);
+    assert_eq!(frontier.completed_positions, 2_614);
+    assert_eq!(frontier.total_paths(), 44_100);
 }
