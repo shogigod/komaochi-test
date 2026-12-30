@@ -151,3 +151,46 @@ fn file_line_limits() {
         }
     }
 }
+
+// Incremental hash equals from-scratch hash after every legal
+// move (board moves, drops, captures, promotions), and a
+// mirrored position shares the canonical key.
+#[test]
+fn zobrist_incremental_and_mirror() {
+    let mut starts = vec![
+        handicap("19").unwrap(),
+        handicap("10").unwrap(),
+        handicap("fu-sanbyo").unwrap(),
+    ];
+    // Capture and promotion fixture: sente bishop can capture
+    // the gote pawn and promote; gote king beside it.
+    let mut pos = Position::empty();
+    pos.board[sq(4, 0)] = cell(KING, GOTE, false);
+    pos.board[sq(3, 1)] = cell(PAWN, GOTE, false);
+    pos.board[sq(1, 3)] = cell(BISHOP, SENTE, false);
+    pos.board[sq(4, 8)] = cell(KING, SENTE, false);
+    starts.push(pos);
+    for start in &starts {
+        let hash = position_hash(start);
+        for mv in legal_moves(start) {
+            assert_eq!(
+                hash_after(start, mv, hash),
+                position_hash(&apply(start, mv)),
+                "move {} from {}",
+                mv.to_usi(),
+                start.to_sfen()
+            );
+        }
+        // Mirror image shares the canonical key.
+        let mut flipped = *start;
+        for rank in 0..9 {
+            for file in 0..9 {
+                flipped.board[sq(8 - file, rank)] = start.board[sq(file, rank)];
+            }
+        }
+        assert_eq!(
+            canonical_key(position_hash(start)),
+            canonical_key(position_hash(&flipped))
+        );
+    }
+}

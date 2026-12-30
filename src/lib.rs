@@ -21,6 +21,7 @@ mod position;
 mod proof;
 mod rollout;
 mod solver;
+mod zobrist;
 
 pub use attacks::*;
 pub use checkpoint::*;
@@ -32,3 +33,4 @@ pub use position::*;
 pub use proof::*;
 pub use rollout::*;
 pub use solver::*;
+pub use zobrist::*;

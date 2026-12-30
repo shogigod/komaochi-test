@@ -4,7 +4,14 @@ use komaochi_test::*;
 use std::time::Instant;
 
 fn run(name: &str, expected: bool, f: impl Fn() -> (bool, u64)) {
-    for i in 0..3 {
+    // Optional case filter and run count from argv, so one
+    // technique can be measured without the long cases.
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() > 1 && !name.contains(&args[1]) {
+        return;
+    }
+    let runs: u32 = args.get(2).and_then(|a| a.parse().ok()).unwrap_or(3);
+    for i in 0..runs {
         let start = Instant::now();
         let (result, nodes) = f();
         let secs = start.elapsed().as_secs_f64();

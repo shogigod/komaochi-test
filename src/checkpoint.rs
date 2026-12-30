@@ -5,15 +5,12 @@ impl MateSolver {
         let Some(path) = &self.checkpoint_path else {
             return Ok(());
         };
-        let mut buf = Vec::with_capacity(self.table.len() * 104 + 16);
-        buf.extend_from_slice(b"KOMAOCHI1");
+        let mut buf = Vec::with_capacity(self.table.len() * 24 + 17);
+        buf.extend_from_slice(b"KOMAOCHI2");
         buf.extend_from_slice(&(self.table.len() as u64).to_le_bytes());
-        for (pos, &(proven, disproven)) in &self.table {
-            buf.extend_from_slice(&pos.board);
-            for owner in 0..2 {
-                buf.extend_from_slice(&pos.hands[owner]);
-            }
-            buf.push(pos.turn);
+        for (key, &(proven, disproven)) in &self.table {
+            buf.extend_from_slice(&key.0.to_le_bytes());
+            buf.extend_from_slice(&key.1.to_le_bytes());
             buf.extend_from_slice(&proven.map_or(-1i32, |d| d as i32).to_le_bytes());
             buf.extend_from_slice(&disproven.map_or(-1i32, |d| d as i32).to_le_bytes());
         }
@@ -33,14 +30,14 @@ impl MateSolver {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
             Err(e) => return Err(e),
         };
-        if buf.len() < 17 || &buf[..9] != b"KOMAOCHI1" {
+        if buf.len() < 17 || &buf[..9] != b"KOMAOCHI2" {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
                 "bad checkpoint magic",
             ));
         }
         let count = u64::from_le_bytes(buf[9..17].try_into().unwrap()) as usize;
-        let entry = 81 + 14 + 1 + 4 + 4;
+        let entry = 16 + 4 + 4;
         if buf.len() != 17 + count * entry {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
@@ -49,14 +46,13 @@ impl MateSolver {
         }
         for i in 0..count {
             let at = 17 + i * entry;
-            let mut pos = Position::empty();
-            pos.board.copy_from_slice(&buf[at..at + 81]);
-            pos.hands[0].copy_from_slice(&buf[at + 81..at + 88]);
-            pos.hands[1].copy_from_slice(&buf[at + 88..at + 95]);
-            pos.turn = buf[at + 95];
-            let proven = i32::from_le_bytes(buf[at + 96..at + 100].try_into().unwrap());
-            let disproven = i32::from_le_bytes(buf[at + 100..at + 104].try_into().unwrap());
-            let slot = self.table.entry(pos).or_insert((None, None));
+            let key = (
+                u64::from_le_bytes(buf[at..at + 8].try_into().unwrap()),
+                u64::from_le_bytes(buf[at + 8..at + 16].try_into().unwrap()),
+            );
+            let proven = i32::from_le_bytes(buf[at + 16..at + 20].try_into().unwrap());
+            let disproven = i32::from_le_bytes(buf[at + 20..at + 24].try_into().unwrap());
+            let slot = self.table.entry(key).or_insert((None, None));
             if proven >= 0 {
                 slot.0 = Some(slot.0.map_or(proven as u32, |d| d.min(proven as u32)));
             }

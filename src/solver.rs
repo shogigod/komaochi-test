@@ -11,8 +11,9 @@ pub struct MateSolver {
     pub aborted: bool,
     // Proven depth (mate within) and disproven depth (no mate
     // within), kept as separate bounds per position.
+    // Keyed by mirror-canonical 128-bit Zobrist hash.
     pub(crate) table:
-        std::collections::HashMap<Position, (Option<u32>, Option<u32>), FastBuildHasher>,
+        std::collections::HashMap<(u64, u64), (Option<u32>, Option<u32>), FastBuildHasher>,
     // Repetition prunes in the current search; a disproof that
     // used one is path-dependent and must not enter the table.
     pub(crate) rep_prunes: u64,
@@ -86,7 +87,7 @@ impl MateSolver {
     // Mate within `depth` plies, fresh path.
     pub(crate) fn mate_within_root(&mut self, pos: &Position, depth: u32) -> bool {
         let mut path = Vec::new();
-        self.mate_within(pos, depth, &mut path)
+        self.mate_within(pos, position_hash(pos), depth, &mut path)
     }
 
     // Mate within `depth` plies from this position? All legal
@@ -96,8 +97,9 @@ impl MateSolver {
     pub(crate) fn mate_within(
         &mut self,
         pos: &Position,
+        hash: PosHash,
         depth: u32,
-        path: &mut Vec<Position>,
+        path: &mut Vec<(u64, u64)>,
     ) -> bool {
         if self.aborted || (self.node_limit > 0 && self.nodes >= self.node_limit) {
             self.aborted = true;
@@ -110,7 +112,7 @@ impl MateSolver {
             self.last_checkpoint_nodes = self.nodes;
             let _ = self.save_checkpoint();
         }
-        let key = mirror_canonical(pos);
+        let key = canonical_key(hash);
         // A repeated position can be cut from any mating line, so
         // it cannot help mate within the remaining depth.
         if path.contains(&key) {
@@ -190,7 +192,7 @@ impl MateSolver {
                         .unwrap_or(0);
                     worst + evaluate(&next) / 2 + entry.0 / 10
                 };
-                entry.0 = if path.contains(&mirror_canonical(&next)) {
+                entry.0 = if path.contains(&canonical_key(hash_after(pos, mv, hash))) {
                     greedy - 400
                 } else {
                     greedy
@@ -236,8 +238,9 @@ impl MateSolver {
             if self.aborted {
                 break;
             }
-            let next = apply(pos, children[i].1);
-            let child = self.mate_within(&next, depth - 1, path);
+            let mv = children[i].1;
+            let next = apply(pos, mv);
+            let child = self.mate_within(&next, hash_after(pos, mv, hash), depth - 1, path);
             if pos.turn == SENTE && child {
                 result = true;
                 break;
@@ -258,7 +261,7 @@ impl MateSolver {
 
     // Record a bound; disproofs using repetition pruning are
     // path-dependent and are not stored.
-    pub(crate) fn store(&mut self, key: Position, depth: u32, result: bool, clean: bool) {
+    pub(crate) fn store(&mut self, key: (u64, u64), depth: u32, result: bool, clean: bool) {
         if self.aborted || (!result && !clean) {
             return;
         }

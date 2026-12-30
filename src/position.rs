@@ -30,11 +30,31 @@ pub fn cell_promoted(c: u8) -> bool {
 pub fn sq(file: i32, rank: i32) -> usize {
     (rank * 9 + file) as usize
 }
+// Square coordinate tables: division and modulo by nine sat in
+// every hot loop (movegen, attacks, ordering).
+const FILE_OF: [i32; 81] = {
+    let mut table = [0; 81];
+    let mut s = 0;
+    while s < 81 {
+        table[s] = (s % 9) as i32;
+        s += 1;
+    }
+    table
+};
+const RANK_OF: [i32; 81] = {
+    let mut table = [0; 81];
+    let mut s = 0;
+    while s < 81 {
+        table[s] = (s / 9) as i32;
+        s += 1;
+    }
+    table
+};
 pub(crate) fn file_of(s: usize) -> i32 {
-    (s % 9) as i32
+    FILE_OF[s]
 }
 pub(crate) fn rank_of(s: usize) -> i32 {
-    (s / 9) as i32
+    RANK_OF[s]
 }
 pub(crate) fn on_board(file: i32, rank: i32) -> bool {
     (0..9).contains(&file) && (0..9).contains(&rank)

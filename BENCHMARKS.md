@@ -19,3 +19,5 @@ Known long value outside the bench: depth14 exact disproof
 (391,866) differs from the 407,346 in design notes because
 ordering changed; result agrees.
 | split | 2026-12-30 | file split only, behaviour unchanged | 19-exact-depth12 | false | false | 50,255,097 | 46.697 median pre-split; post-split single run recorded in commit | ~1.08M | n/m |
+| zobrist | 2026-12-30 | file/rank tables + 128-bit mirror Zobrist TT key, incremental | 19-exact-depth9 | false | false | 391,866 | 0.531 | 738,298 | n/m |
+| zobrist | 2026-12-30 | same (baseline same session: depth9 0.673, depth12 50.067) | 19-exact-depth12 | false | false | 50,255,097 | 31.559 (1 run) | 1,592,422 | n/m |
