@@ -243,4 +243,12 @@ fn packed_move() {
     let drop = Move::new(None, sq(4, 1), GOLD, false);
     assert_eq!(drop.from(), None);
     assert_eq!(drop.to_usi(), "G*5b");
+    // USI parsing for guide sequences: board move kind is
+    // absent from the notation, drop kind is present.
+    let parsed = Move::from_usi("8h7c+").unwrap();
+    assert_eq!(parsed.from(), mv.from());
+    assert_eq!(parsed.to(), mv.to());
+    assert!(parsed.promote());
+    assert_eq!(Move::from_usi("G*5b").unwrap(), drop);
+    assert!(Move::from_usi("zz").is_none());
 }

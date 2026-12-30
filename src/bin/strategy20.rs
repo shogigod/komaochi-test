@@ -1,7 +1,10 @@
-// 公開された20手手順 20-ply upper-bound certificate for the 19-piece handicap.
-// Fixed shitate moves on even plies 2..=16, then exhaustive search
-// for the last three plies against every uwate reply. Emits the
+// 公開された20手手順 upper-bound certificate for the 19-piece handicap.
+// Fixed shitate moves on even plies, then exhaustive search for
+// the remaining plies against every uwate reply. Emits the
 // complete strategy as JSON (SFEN -> USI) for independent checking.
+// Defaults reproduce the DTM <= 20 certificate; TARGET (total
+// plies), FIXED_COUNT (prefix length) and FIXED_SEQ (comma USI)
+// probe shorter bounds in the same fixed-prefix class.
 use komaochi_test::*;
 use std::collections::BTreeMap;
 
@@ -112,6 +115,24 @@ fn recount(
 }
 
 fn main() {
+    // Probe parameters; defaults are the published 20-ply form.
+    let target: u32 = std::env::var("TARGET")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(20);
+    let fixed: Vec<String> = match std::env::var("FIXED_SEQ") {
+        Ok(seq) => seq.split(',').map(str::to_string).collect(),
+        Err(_) => {
+            let count: usize = std::env::var("FIXED_COUNT")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(FIXED.len());
+            FIXED[..count].iter().map(|s| s.to_string()).collect()
+        }
+    };
+    // Plies left after the fixed prefix and one uwate reply.
+    let tail = target - (2 * fixed.len() as u32 + 1);
+    assert!(tail % 2 == 1, "tail must end on a shitate move");
     let start = handicap("19").expect("19-piece handicap");
     let mut cert = Cert {
         strategy: BTreeMap::new(),
@@ -123,18 +144,22 @@ fn main() {
     };
     // Expand every uwate reply through the fixed shitate moves.
     let mut frontier = vec![start];
-    for (i, usi) in FIXED.iter().enumerate() {
+    for (i, usi) in fixed.iter().enumerate() {
         let mut next_frontier = Vec::new();
         for pos in &frontier {
             for reply in legal_moves(pos) {
                 let after_reply = apply(pos, reply);
-                let mv = parse_usi(&after_reply, usi).unwrap_or_else(|| {
-                    panic!(
-                        "fixed move {usi} illegal at ply {}: {}",
+                // A probe sequence may be illegal against some
+                // reply (captured piece, blocked path): that
+                // sequence fails, it is not a program error.
+                let Some(mv) = parse_usi(&after_reply, usi) else {
+                    eprintln!(
+                        "FAIL: fixed move {usi} illegal at ply {}: {}",
                         2 * i + 2,
                         after_reply.to_sfen()
-                    )
-                });
+                    );
+                    std::process::exit(1);
+                };
                 cert.strategy.insert(after_reply.to_sfen(), usi.to_string());
                 next_frontier.push(apply(&after_reply, mv));
             }
@@ -147,7 +172,7 @@ fn main() {
             .collect();
         eprintln!("after ply {}: {} positions", 2 * i + 2, frontier.len());
     }
-    // Ply 17: every uwate move; then mate within plies 18..=20.
+    // Next uwate move: every reply; then mate within the tail.
     let mut ok = true;
     for pos in &frontier {
         for reply in legal_moves(pos) {
@@ -159,16 +184,19 @@ fn main() {
                     (b'a' + (k / 9) as u8) as char
                 ));
             }
-            if !solve_tail(&mut cert, &after, 3) {
-                eprintln!("FAIL: no mate in 3 after {}", after.to_sfen());
+            if !solve_tail(&mut cert, &after, tail) {
+                eprintln!("FAIL: no mate in {tail} after {}", after.to_sfen());
                 ok = false;
             }
         }
     }
-    // Recount terminals inside the chosen strategy tree only.
+    // Recount terminals inside the chosen strategy tree only,
+    // and only when a complete strategy exists to recount.
     cert.checkmate_terminals = 0;
     cert.stalemate_terminals = 0;
-    recount(&mut cert, &start, 20, &mut Default::default());
+    if ok {
+        recount(&mut cert, &start, target, &mut Default::default());
+    }
     eprintln!(
         "ok={ok} nodes={} strategy_entries={} checkmate_terminals={} stalemate_terminals={} king_squares_17={:?}",
         cert.nodes,
@@ -177,11 +205,16 @@ fn main() {
         cert.stalemate_terminals,
         cert.king_squares_17
     );
-    // Emit the certificate JSON on stdout.
+    emit(&cert, target, &fixed);
+    std::process::exit(if ok { 0 } else { 1 });
+}
+
+// Emit the certificate JSON on stdout.
+fn emit(cert: &Cert, target: u32, fixed: &[String]) {
     println!("{{");
     println!("  \"handicap\": \"19\",");
-    println!("  \"claim\": \"DTM <= 20\",");
-    println!("  \"fixed_shitate_moves\": {:?},", FIXED);
+    println!("  \"claim\": \"DTM <= {target}\",");
+    println!("  \"fixed_shitate_moves\": {:?},", fixed);
     println!("  \"checkmate_terminals\": {},", cert.checkmate_terminals);
     println!("  \"stalemate_terminals\": {},", cert.stalemate_terminals);
     println!("  \"strategy\": {{");
@@ -196,5 +229,4 @@ fn main() {
     }
     println!("  }}");
     println!("}}");
-    std::process::exit(if ok { 0 } else { 1 });
 }

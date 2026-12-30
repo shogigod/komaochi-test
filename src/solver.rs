@@ -31,6 +31,11 @@ pub struct MateSolver {
     pub no_defender_capture: bool,
     // Table capacity in entries (whole buckets); set first.
     pub table_capacity: usize,
+    // Guide sequence, one move per sente ply from the root,
+    // ordered first at its ply. Ordering only, never a
+    // restriction: exact outcomes stay exact, and a known
+    // near-optimal line backtracks only where it fails.
+    pub guide_moves: Vec<Move>,
     pub(crate) last_checkpoint_nodes: u64,
 }
 
@@ -50,6 +55,7 @@ impl MateSolver {
             restrict_attacker: false,
             no_defender_capture: false,
             table_capacity: DEFAULT_TABLE_CAPACITY,
+            guide_moves: Vec::new(),
             last_checkpoint_nodes: 0,
         }
     }
@@ -208,32 +214,6 @@ impl MateSolver {
         let clean = self.rep_prunes == prunes_before;
         self.store(key, depth, result, clean);
         result
-    }
-}
-
-// Outcome of a bounded mate search. Only an unrestricted,
-// unaborted failure is a disproof; a candidate-limited or
-// attacker-restricted failure, and any aborted search, is
-// unknown. A restricted success is still a complete strategy
-// proof (upper bound), because the defender kept every move.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SearchOutcome {
-    Proven,
-    Disproven,
-    Unknown,
-}
-impl SearchOutcome {
-    pub fn is_proven(self) -> bool {
-        self == SearchOutcome::Proven
-    }
-}
-impl std::fmt::Display for SearchOutcome {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            SearchOutcome::Proven => "proven",
-            SearchOutcome::Disproven => "disproven",
-            SearchOutcome::Unknown => "unknown",
-        })
     }
 }
 

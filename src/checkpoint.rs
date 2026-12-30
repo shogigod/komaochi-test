@@ -1,4 +1,31 @@
 use crate::*;
+
+// Outcome of a bounded mate search. Only an unrestricted,
+// unaborted failure is a disproof; a candidate-limited or
+// attacker-restricted failure, and any aborted search, is
+// unknown. A restricted success is still a complete strategy
+// proof (upper bound), because the defender kept every move.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SearchOutcome {
+    Proven,
+    Disproven,
+    Unknown,
+}
+impl SearchOutcome {
+    pub fn is_proven(self) -> bool {
+        self == SearchOutcome::Proven
+    }
+}
+impl std::fmt::Display for SearchOutcome {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            SearchOutcome::Proven => "proven",
+            SearchOutcome::Disproven => "disproven",
+            SearchOutcome::Unknown => "unknown",
+        })
+    }
+}
+
 impl MateSolver {
     // Save table bounds atomically: write temp, then rename.
     pub fn save_checkpoint(&self) -> std::io::Result<()> {

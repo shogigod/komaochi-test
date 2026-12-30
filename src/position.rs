@@ -236,6 +236,28 @@ impl Move {
     pub fn promote(self) -> bool {
         self.0 >> 18 & 1 == 1
     }
+    // Parse USI notation. A board move's kind is not in the
+    // notation, so kind is 0 there; compare from/to/promote
+    // (and kind for drops) against legal moves.
+    pub fn from_usi(usi: &str) -> Option<Move> {
+        let b = usi.as_bytes();
+        let square = |i: usize| -> Option<usize> {
+            let file = 9 - (b.get(i)? - b'0') as i32;
+            let rank = (b.get(i + 1)? - b'a') as i32;
+            on_board(file, rank).then(|| sq(file, rank))
+        };
+        if b.get(1) == Some(&b'*') {
+            let kind = b" PLNSGBR".iter().position(|&c| c == b[0])? as u8;
+            Some(Move::new(None, square(2)?, kind, false))
+        } else {
+            Some(Move::new(
+                Some(square(0)?),
+                square(2)?,
+                0,
+                b.get(4) == Some(&b'+'),
+            ))
+        }
+    }
     // USI notation.
     pub fn to_usi(&self) -> String {
         let dest = format!(

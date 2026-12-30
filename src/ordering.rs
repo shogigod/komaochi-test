@@ -186,7 +186,7 @@ impl MateSolver {
         hash: PosHash,
         kings: [Option<usize>; 2],
         depth: u32,
-        _path: &[(u64, u64)],
+        path: &[(u64, u64)],
         moves: &[Move],
         children: &mut Vec<(i32, Move)>,
     ) {
@@ -226,6 +226,20 @@ impl MateSolver {
                     // promotion, drop, and king distance. The full
                     // attacker score cost more than it saved.
                     let mut score = 0;
+                    // Guide move for this sente ply first
+                    // (path length = ply, root gote is ply 1).
+                    // Ordering only; see MateSolver::guide_moves.
+                    // Subtree re-searches reset the path, so the
+                    // guide may misalign there: still sound.
+                    let guide = path.len().saturating_sub(2) / 2;
+                    if self.guide_moves.get(guide).is_some_and(|&g| {
+                        g.from() == mv.from()
+                            && g.to() == mv.to()
+                            && g.promote() == mv.promote()
+                            && (g.from().is_some() || g.kind() == mv.kind())
+                    }) {
+                        score += 100_000;
+                    }
                     if pos.board[mv.to()] != 0 {
                         score += 200;
                     }

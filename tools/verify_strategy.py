@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# Independent verifier for the 公開された20手手順 DTM<=20 strategy certificate.
+# Independent verifier for a DTM<=N strategy certificate
+# (e.g. the 公開された20手手順); N is read from the claim.
 # Shares no code with src/: own SFEN parser, move generation, apply.
 # Usage: verify_strategy.py docs/strategy-20.json
 import json
@@ -268,9 +269,10 @@ def main():
         memo[key] = result
         return result
 
-    ok = verify(board, turn, hands, 20)
+    depth = int(cert["claim"].rsplit(" ", 1)[1])
+    ok = verify(board, turn, hands, depth)
     print(
-        f"{'PASS' if ok else 'FAIL'} DTM<=20 nodes={stats['nodes']} "
+        f"{'PASS' if ok else 'FAIL'} DTM<={depth} nodes={stats['nodes']} "
         f"checkmate_terminals={stats['checkmate']} "
         f"stalemate_terminals={stats['stalemate']} "
         f"strategy_entries={len(strategy)}"

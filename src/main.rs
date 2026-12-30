@@ -1,8 +1,8 @@
 //! CLI: solve one standard handicap, or all of them in order.
 
 use komaochi_test::{
-    Engine, MateSolver, SearchOutcome, apply, handicap, legal_moves, mate_within_parallel, rollout,
-    verify_dtm,
+    Engine, MateSolver, Move, SearchOutcome, apply, handicap, legal_moves, mate_within_parallel,
+    rollout, verify_dtm,
 };
 use std::time::Instant;
 
@@ -115,6 +115,15 @@ fn main() {
         if let Ok(nodes) = std::env::var("NODES") {
             solver.node_limit = nodes.parse().unwrap_or(0);
         }
+        // GUIDE=usi,usi,... orders the guide move first at
+        // each sente ply; exact search still tries every move.
+        let guide_usi: Vec<String> = std::env::var("GUIDE")
+            .map(|v| v.split(',').map(str::to_string).collect())
+            .unwrap_or_default();
+        solver.guide_moves = guide_usi
+            .iter()
+            .map(|usi| Move::from_usi(usi).expect("GUIDE move must be USI"))
+            .collect();
         // ONLY=1 seeks a proof directly at the target depth,
         // the only sane mode under a candidate limit or
         // restriction; limited searches never deepen, because
@@ -145,6 +154,27 @@ fn main() {
                     Some(map) => (map.len(), true),
                     None => (0, false),
                 };
+                // STRATEGY_JSON=path writes the verified
+                // strategy as a certificate for the independent
+                // verifier (tools/verify_strategy.py).
+                if let (Some(map), Ok(path)) = (&strategy, std::env::var("STRATEGY_JSON")) {
+                    let mut entries: Vec<(String, String)> = map
+                        .iter()
+                        .map(|(p, mv)| (p.to_sfen(), mv.to_usi()))
+                        .collect();
+                    entries.sort();
+                    let mut out = format!(
+                        "{{\n  \"handicap\": \"{name}\",\n  \"claim\": \"DTM <= {dtm}\",\n  \"guide_shitate_moves\": {guide_usi:?},\n  \"strategy\": {{\n"
+                    );
+                    for (i, (sfen, usi)) in entries.iter().enumerate() {
+                        out += &format!(
+                            "    {sfen:?}: {usi:?}{}\n",
+                            if i + 1 == entries.len() { "" } else { "," }
+                        );
+                    }
+                    out += "  }\n}\n";
+                    std::fs::write(&path, out).expect("write STRATEGY_JSON");
+                }
                 let pv = solver.principal_variation(&pos, dtm);
                 let line: Vec<String> = pv.iter().map(|mv| mv.to_usi()).collect();
                 // A limited proof is a strategy upper bound
