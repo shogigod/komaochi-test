@@ -592,3 +592,49 @@ second conditional step after `TcKb`. Exact counts for
 the target-3 `TcKb` row are pinned in
 `tests/cooperative.rs`. This is a solver-side candidate
 guide, not an exact procedure.
+
+## Cooperative enumeration, slide-first and second step (2026-12-31)
+
+Probed the two levers named above against every uwate
+reply, targets 1/3/5/6: slide-first `TcKc` (dragon slides
+along rank c to the king file) alone and with `KcKb` or
+`KcKa` after it, and a second conditional step after
+`TcKb` (`KbKa`, `KbKc`, `KbTb`). Mate paths within
+32 plies; capture-unavailable is 16 and stalemate 0 in
+every row:
+
+| Target | Finish | Mate paths | Undefined | Illegal | Total paths |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 1 | TcKc | 294 | 7,922,098 | 65,179,014 | 73,101,422 |
+| 1 | TcKc,KcKb | 8,310 | 181,374 | 83,226,268 | 83,415,968 |
+| 1 | TcKb,KbKc | 244,182 | 56,188 | 72,876,176 | 73,176,562 |
+| 3 | TcKc | 1,420 | 20,176,193 | 39,647,720 | 59,825,349 |
+| 3 | TcKc,KcKb | 32,100 | 793,210 | 84,743,474 | 85,568,800 |
+| 3 | TcKb,KbKc | 732,480 | 118,833 | 59,124,703 | 59,976,032 |
+| 5 | TcKc | 454 | 21,824,050 | 19,656,386 | 41,480,906 |
+| 5 | TcKc,KcKb | 454 | 1,032,584 | 66,314,515 | 67,347,569 |
+| 5 | TcKb,KbKc | 458 | 117,773 | 41,510,112 | 41,628,359 |
+| 6 | TcKc | 96 | 23,531,604 | 25,858,179 | 49,389,895 |
+| 6 | TcKc,KcKb | 96 | 1,036,246 | 77,423,450 | 78,459,808 |
+| 6 | TcKb,KbKc | 92 | 117,510 | 49,414,518 | 49,532,136 |
+
+`TcKc,KcKa` mates exactly the `TcKc` count at every
+target, and `TcKb,KbKa` / `TcKb,KbTb` add nothing over
+`TcKb` alone. Slide-first is decisively worse than the
+king-file step: at target 3 it mates 32,100 paths against
+`TcKb`'s 732,400, because the dragon on rank c does not
+close the king's rank-b escapes and uwate gets an extra
+move. The second step `KbKc` is the only addition that
+mates more: +80 paths at target 3 (732,480, mate plies
+14: 699,736; 16: 32,744), +458 at target 5 (its first
+nonzero king-file finish), +78 at target 6, and it cuts
+undefined from 7,734,402 to 118,833 at target 3, the
+rest becoming illegal where the king has left the file
+the template names. Exact counts for the target-3
+`TcKb,KbKc` row are pinned in `tests/cooperative.rs`.
+The remaining illegal mass says the template language,
+not the step choice, is the limit: a finish that names
+the dragon's own current square (so the second step
+follows the dragon wherever the king went), or a drop
+finish such as `P*Kb`, is the next lever. This is a
+solver-side candidate guide, not an exact procedure.

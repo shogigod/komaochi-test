@@ -139,3 +139,28 @@ fn sideways_guide_finish_target_3_king_file() {
     assert_eq!(e.stalemate_paths, 0);
     assert_eq!(e.total_paths(), 59_825_349);
 }
+
+// Second conditional step KbKc after TcKb: mates 80 more
+// paths than TcKb alone at target 3 and cuts undefined
+// from 7,734,402 to 118,833, the rest becoming illegal
+// where the king has left the file the template names.
+// Slide-first finishes (TcKc, TcKc+KcKb) mate far fewer
+// paths and are recorded in RESEARCH.md, not pinned here.
+#[test]
+fn sideways_guide_finish_target_3_king_file_second_step() {
+    let e = komaochi_test::enumerate_sideways_guide_finish(3, &["TcKb", "KbKc"]);
+    eprintln!("sideways target 3 finish TcKb,KbKc: {e:?}");
+    assert_eq!(e.mate_by_ply.values().sum::<u128>(), e.mate_paths);
+    assert_eq!(e.mate_by_first.values().sum::<u128>(), e.mate_paths);
+    assert_eq!(e.total_by_first.values().sum::<u128>(), e.total_paths());
+    assert!(e.mate_by_ply.keys().all(|&ply| ply <= 32));
+    assert_eq!(e.mate_paths, 732_480);
+    assert_eq!(e.mate_by_ply.get(&14), Some(&699_736));
+    assert_eq!(e.mate_by_ply.get(&16), Some(&32_744));
+    assert_eq!(e.mate_by_first.get("5a4b"), Some(&161_421));
+    assert_eq!(e.undefined_paths, 118_833);
+    assert_eq!(e.illegal_paths, 59_124_703);
+    assert_eq!(e.capture_unavailable_paths, 16);
+    assert_eq!(e.stalemate_paths, 0);
+    assert_eq!(e.total_paths(), 59_976_032);
+}
