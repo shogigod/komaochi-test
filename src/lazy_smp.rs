@@ -10,9 +10,7 @@
 //! bound one thread writes is sound for every other thread.
 //! The first thread to finish the full depth sets the stop
 //! flag; the rest unwind as aborted and store nothing more.
-//! Candidate ranking is never jittered: the candidate set
-//! must stay a deterministic function of the position, or
-//! class-relative bounds would be unsound to share.
+//! Candidate ranking is never jittered (class-bound soundness).
 
 use crate::{BoundTable, Bounds, MateSolver, Position, SearchOutcome};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -217,6 +215,7 @@ impl MateSolver {
                 solver.restrict_attacker = self.restrict_attacker;
                 solver.no_defender_capture = self.no_defender_capture;
                 solver.guide_moves = self.guide_moves.clone();
+                solver.guide_admit = self.guide_admit;
                 solver.mate1_analytic = self.mate1_analytic;
                 solver.store_depth1 = self.store_depth1;
                 solver.table_capacity = self.table_capacity;

@@ -131,6 +131,8 @@ pub fn run() {
             .iter()
             .map(|usi| Move::from_usi(usi).expect("GUIDE move must be USI"))
             .collect();
+        // GUIDE_ADMIT=1: guide move joins the candidate set.
+        solver.guide_admit = std::env::var("GUIDE_ADMIT").is_ok();
         if std::env::var("PAR").is_ok() {
             // Parallel root split with the same options as the
             // serial path; aborted threads report unknown,

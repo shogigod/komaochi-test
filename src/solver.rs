@@ -5,8 +5,7 @@ use crate::{
     canonical_key, class_usable, decode_best, has_king_escape, hash_after, legal_moves_into,
     mate_in_1, position_hash,
 };
-// Outcome of a bounded mate search. Only an unrestricted,
-// failure is unknown. Restricted success still proves.
+// Bounded-search outcome; restricted failure is unknown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SearchOutcome {
     Proven,
@@ -60,6 +59,10 @@ pub struct MateSolver {
     pub table_capacity: usize,
     // Guide ordered first per shitate ply (root_turn aligns it);
     pub guide_moves: Vec<Move>,
+    // Guide joins candidate set; class bounds off (ordering).
+    pub guide_admit: bool,
+    // Guide index of the current root (extraction re-search).
+    pub(crate) guide_offset: usize,
     pub(crate) root_turn: u8,
     // Defender axis shuttle: 0 off, 1/2 single, 3 multi-anchor.
     pub axis_mode: u8,
@@ -95,6 +98,8 @@ impl MateSolver {
             no_defender_capture: false,
             table_capacity: DEFAULT_TABLE_CAPACITY,
             guide_moves: Vec::new(),
+            guide_admit: false,
+            guide_offset: 0,
             root_turn: UWATE,
             axis_mode: 3,
             mate1_analytic: true,
@@ -152,15 +157,12 @@ impl MateSolver {
             self.last_checkpoint_nodes = self.nodes;
             let _ = self.save_checkpoint();
         }
-        // Depth exhausted is exact without the table: shitate to
-        // move is no mate, uwate to move is mate iff no legal
+        // Depth exhausted: mate iff uwate to move, no legal move.
         if depth == 0 {
             if pos.turn == SHITATE {
                 return (false, usize::MAX);
             }
-            // A king escape settles existence without full
-            // move generation; only a king with no escape
-            // needs the full list (other pieces, drops, mate).
+            // King escape settles it; else full move list decides.
             if kings[UWATE as usize].is_some_and(|k| has_king_escape(pos, k)) {
                 return (false, usize::MAX);
             }
@@ -182,7 +184,6 @@ impl MateSolver {
             return (result, usize::MAX);
         }
         let key = canonical_key(hash);
-        // Table first: stored bounds are path-independent
         let mirrored = hash.mirror < hash.normal;
         let mut best_code = 0u16;
         if let Some((proven, disproven, limited, best)) = self.table.get(key) {
@@ -193,10 +194,10 @@ impl MateSolver {
             if disproven.is_some_and(|d| d >= depth) {
                 return (false, usize::MAX);
             }
-            // Class-relative bound: usable only as class_usable
-            // allows; exact search (class 0) can never use one.
+            // Class bound: class_usable only; exact/guide-admit never.
             if let Some((d, class)) = limited
                 && d >= depth
+                && !self.guide_admit
                 && class_usable(class, self.strategy_class())
             {
                 return (false, usize::MAX);
@@ -228,9 +229,7 @@ impl MateSolver {
             return (result, usize::MAX);
         }
         if depth == 1 && pos.turn == SHITATE && !self.is_limited() && self.mate1_analytic {
-            // Analytic mate-in-1: no depth-0 child nodes, and
-            // no ordering either; the raw move list is the
-            // whole input, so children is never filled here.
+            // Analytic mate-in-1 on the raw list; children unfilled.
             let result = kings[UWATE as usize]
                 .is_some_and(|k| mate_in_1(pos, k, &moves, &mut self.mate1_stats));
             self.move_pool[2 * level] = moves;

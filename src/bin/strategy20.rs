@@ -142,6 +142,7 @@ fn main() {
         // CAND: limited tail proof is a complete strategy;
         // limited failure is unknown, never a refutation.
         solver.candidate_limit = env_num("CAND").unwrap_or(0);
+        solver.guide_admit = std::env::var("GUIDE_ADMIT").is_ok();
         if let Ok(path) = std::env::var("CHECKPOINT") {
             solver.checkpoint_path = Some(path.into());
             solver.checkpoint_interval = env_num("CHECKPOINT_NODES").unwrap_or(10_000_000);

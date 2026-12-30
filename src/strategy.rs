@@ -174,7 +174,14 @@ impl MateSolver {
                 if self.no_defender_capture && allows_defender_capture(&next) {
                     continue;
                 }
-                if self.mate_within_root(&next, depth - 1)
+                // Child re-proof starts at the next guide ply;
+                // without the offset guide_admit would admit
+                // the wrong ply's move and miss the proof.
+                let saved_offset = self.guide_offset;
+                self.guide_offset = guide_idx + 1;
+                let child_proven = self.mate_within_root(&next, depth - 1);
+                self.guide_offset = saved_offset;
+                if child_proven
                     && !self.aborted
                     && self.collect_strategy(&next, depth - 1, guide_idx + 1, strategy, expanded)
                 {

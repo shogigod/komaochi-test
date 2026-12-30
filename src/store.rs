@@ -67,7 +67,8 @@ impl MateSolver {
             self.table.store_bound(key, depth, true, 0, best);
         } else if !self.is_limited() {
             self.table.store_bound(key, depth, false, 0, best);
-        } else if self.strategy_class() != 0 && self.candidate_limit <= 0x3fff {
+        } else if self.strategy_class() != 0 && self.candidate_limit <= 0x3fff && !self.guide_admit
+        {
             // Class-relative failure bound: memoisation inside
             // the class without ever claiming a disproof.
             // Without it a limited search stores nothing and

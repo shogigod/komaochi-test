@@ -14,7 +14,7 @@ use komaochi_test::{
 #[test]
 fn limited_failure_stores_no_disproof() {
     let pos = handicap("19").unwrap();
-    for limited in ["candidate", "restrict", "nocap"] {
+    for limited in ["candidate", "restrict", "nocap", "guide"] {
         let dir =
             std::env::temp_dir().join(format!("komaochi-sound-{limited}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -25,7 +25,13 @@ fn limited_failure_stores_no_disproof() {
             "candidate" => solver.candidate_limit = 1,
             "restrict" => solver.restrict_attacker = true,
             "nocap" => solver.no_defender_capture = true,
-            _ => solver.no_defender_capture = true,
+            // Guide admission is path-dependent: its failure
+            // must store neither disproof nor class bound.
+            _ => {
+                solver.candidate_limit = 1;
+                solver.guide_admit = true;
+                solver.guide_moves = vec![komaochi_test::Move::from_usi("2h7h").unwrap()];
+            }
         }
         solver.checkpoint_path = Some(path.clone());
         // Failure under a limit is unknown, and no disproven
@@ -43,8 +49,12 @@ fn limited_failure_stores_no_disproof() {
             "nocap" => 2,
             _ => 1 << 2,
         };
-        assert!(!class_bounds.is_empty(), "{limited} stored no bound");
-        assert!(class_bounds.iter().all(|b| b.3 == expected_class));
+        if limited == "guide" {
+            assert!(class_bounds.is_empty(), "guide stored a class bound");
+        } else {
+            assert!(!class_bounds.is_empty(), "{limited} stored no bound");
+            assert!(class_bounds.iter().all(|b| b.3 == expected_class));
+        }
         // Reusing the same table exactly must really search:
         // a poisoned root disproof would answer in one node.
         solver.candidate_limit = 0;
