@@ -19,7 +19,8 @@ transposition proves exactness, proof-number search is available.
 
 ```
 cargo run --release -- 19 15        # exact DTM up to depth 15
-ENGINE=1 cargo run --release -- 19 10   # heuristic mate line
+ROLLOUT=1 SEEDS=200 cargo run --release -- 19 99  # mate lines
+ENGINE=1 cargo run --release -- 19 10   # heuristic search
 PROVE=1 cargo run --release -- 19       # proof-number search
 cargo test --release
 ```
@@ -28,6 +29,6 @@ cargo test --release
 
 | handicap | DTM (plies) | nodes | time |
 |---|---:|---:|---:|
-| 19-piece | >12 (exact search), mate line not yet found | 52,575,609 up to depth 12 | 102 s |
+| 19-piece | >12 (exact search); shortest rollout mate line 18 plies (not a proof) | 52,575,609 up to depth 12 | 102 s |
 | 10-piece | unsolved | | |
 | fu-sanbyo | unsolved | | |

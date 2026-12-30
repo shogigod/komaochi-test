@@ -1,6 +1,6 @@
 //! CLI: solve one standard handicap, or all of them in order.
 
-use komaochi_test::{Engine, MateSolver, ProofSearch, handicap, verify_dtm};
+use komaochi_test::{Engine, MateSolver, ProofSearch, handicap, rollout, verify_dtm};
 use std::time::Instant;
 
 fn main() {
@@ -15,6 +15,39 @@ fn main() {
             eprintln!("unknown handicap: {name}");
             std::process::exit(2);
         };
+        if std::env::var("ROLLOUT").is_ok() {
+            let seeds: u64 = std::env::var("SEEDS")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(200);
+            let start = Instant::now();
+            let mut best: Option<Vec<komaochi_test::Move>> = None;
+            let mut successes = 0u64;
+            for seed in 0..seeds {
+                if let Some(line) = rollout(&pos, seed, max_depth) {
+                    successes += 1;
+                    if best.as_ref().is_none_or(|b| line.len() < b.len()) {
+                        best = Some(line);
+                    }
+                }
+            }
+            match best {
+                Some(line) => {
+                    let moves: Vec<String> = line.iter().map(|mv| mv.to_usi()).collect();
+                    println!(
+                        "handicap {name} rollout mate {} plies successes {successes}/{seeds} time {:.3}s pv {}",
+                        line.len(),
+                        start.elapsed().as_secs_f64(),
+                        moves.join(" ")
+                    );
+                }
+                None => println!(
+                    "handicap {name} rollout no mate successes 0/{seeds} time {:.3}s",
+                    start.elapsed().as_secs_f64()
+                ),
+            }
+            continue;
+        }
         if std::env::var("ENGINE").is_ok() {
             let start = Instant::now();
             let mut engine = Engine::new();

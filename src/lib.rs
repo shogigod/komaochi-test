@@ -926,9 +926,11 @@ impl Default for ProofSearch {
     }
 }
 
-// Heuristic evaluation from sente's perspective: material, king
-// mobility, and attacker pieces near the gote king. Guidance for
-// finding a mate line; exactness comes from bounded proof search.
+// Heuristic evaluation from sente's perspective: material, gote
+// king confinement (covered or off-board neighbour squares, edge
+// and corner proximity), and attacker pieces near the gote king.
+// Guidance for finding a mate line; exactness comes from the
+// bounded proof search, never from this score.
 pub fn evaluate(pos: &Position) -> i32 {
     let values = [0, 100, 300, 300, 400, 500, 800, 1000, 0];
     let mut score = 0;
@@ -944,10 +946,24 @@ pub fn evaluate(pos: &Position) -> i32 {
         }
         if cell_owner(c) == SENTE {
             score += value;
+            // Advancement into or toward the promotion zone.
+            if kind != KING {
+                score += match rank_of(s) {
+                    0..=2 => 30,
+                    3..=5 => 10,
+                    _ => 0,
+                };
+            }
             if let Some(k) = gote_king {
                 let dist = (file_of(s) - file_of(k)).abs() + (rank_of(s) - rank_of(k)).abs();
-                if dist <= 3 {
-                    score += (4 - dist) * 30;
+                if dist <= 4 && kind != KING {
+                    // Close-range pieces confine the king most.
+                    let weight = match kind {
+                        SILVER | GOLD => 35,
+                        BISHOP | ROOK => 25,
+                        _ => 10,
+                    } + if cell_promoted(c) { 20 } else { 0 };
+                    score += (5 - dist) * weight;
                 }
             }
         } else {
@@ -965,21 +981,119 @@ pub fn evaluate(pos: &Position) -> i32 {
             };
         }
     }
-    if in_check(pos, GOTE) {
-        score += 300;
+    if let Some(k) = gote_king {
+        // Edge and corner proximity: fewer squares to flee to.
+        let (kf, kr) = (file_of(k), rank_of(k));
+        score += match kr {
+            0 => 120,
+            1 => 40,
+            _ => 0,
+        };
+        score += match kf {
+            0 | 8 => 120,
+            1 | 7 => 40,
+            _ => 0,
+        };
+        // Neighbour squares: covered or off-board confines, an
+        // uncovered empty square is an escape hatch.
+        for df in -1..=1 {
+            for dr in -1..=1 {
+                if (df, dr) == (0, 0) {
+                    continue;
+                }
+                let (f, r) = (kf + df, kr + dr);
+                if !on_board(f, r) {
+                    score += 60;
+                } else {
+                    let s = sq(f, r);
+                    if pos.board[s] != 0 && cell_owner(pos.board[s]) == SENTE {
+                        score += 40;
+                    } else if is_attacked(pos, s, SENTE) {
+                        score += 70;
+                    } else {
+                        score -= 90;
+                    }
+                }
+            }
+        }
+        if in_check(pos, GOTE) {
+            score += 300;
+        }
     }
     score
 }
 
-// Alpha-beta search returning score and principal variation.
-// Mate scores are near +/-1_000_000, preferring faster mate.
+// Alpha-beta search with a transposition table and iterative
+// deepening. Mate scores are near +/-1_000_000, preferring the
+// faster mate. Attacker candidates are pruned to checks,
+// promotions, captures, drops, major-piece moves, and advances
+// toward the king; this is guidance only, and the exact proof
+// search always uses every legal move.
 pub struct Engine {
     pub nodes: u64,
+    // Depth, score, bound flag (0 exact, 1 lower, 2 upper), and
+    // the best move in the orientation that stored the entry.
+    table: std::collections::HashMap<Position, (u32, i32, u8, Option<Move>), FastBuildHasher>,
+    path: Vec<Position>,
 }
 
 impl Engine {
     pub fn new() -> Engine {
-        Engine { nodes: 0 }
+        Engine {
+            nodes: 0,
+            table: std::collections::HashMap::default(),
+            path: Vec::new(),
+        }
+    }
+
+    // Ordered candidate moves, best first for the mover.
+    fn candidates(&self, pos: &Position, moves: &[Move]) -> Vec<Move> {
+        let king = pos.king_square(GOTE);
+        let mut sente_squares = [0usize; 81];
+        let mut n_sente = 0;
+        if pos.turn == GOTE {
+            for (sq_idx, &c) in pos.board.iter().enumerate() {
+                if c != 0 && cell_owner(c) == SENTE {
+                    sente_squares[n_sente] = sq_idx;
+                    n_sente += 1;
+                }
+            }
+        }
+        let mut scored: Vec<(i32, Move)> = moves
+            .iter()
+            .filter_map(|&mv| {
+                if pos.turn == GOTE {
+                    let score = defender_score(pos, mv, &sente_squares[..n_sente], king);
+                    return Some((score, mv));
+                }
+                let next = apply(pos, mv);
+                let score = attacker_score(pos, mv, &next, king);
+                // Attacker pruning: keep forcing and advancing
+                // moves, drop shuffling far from the king.
+                let northward = mv.from.is_some_and(|from| rank_of(mv.to) < rank_of(from));
+                let near_king = king.is_some_and(|k| {
+                    (file_of(mv.to) - file_of(k)).abs() + (rank_of(mv.to) - rank_of(k)).abs() <= 4
+                });
+                let opening_pawn = mv.kind == PAWN
+                    && mv.from.is_some_and(|from| rank_of(from) == 6)
+                    && matches!(file_of(mv.to), 2 | 7);
+                let keep = score >= 1000
+                    || mv.promote
+                    || mv.from.is_none()
+                    || pos.board[mv.to] != 0
+                    || matches!(mv.kind, BISHOP | ROOK)
+                    || rank_of(mv.to) <= 5
+                    || (northward && matches!(mv.kind, SILVER | GOLD | KNIGHT | LANCE))
+                    || (northward && near_king)
+                    || opening_pawn;
+                keep.then_some((score, mv))
+            })
+            .collect();
+        if scored.is_empty() {
+            scored = moves.iter().map(|&mv| (0, mv)).collect();
+        }
+        scored.sort_by_key(|c| -c.0);
+        scored.into_iter().map(|c| c.1).collect()
     }
 
     fn search(
@@ -988,92 +1102,137 @@ impl Engine {
         depth: u32,
         mut alpha: i32,
         mut beta: i32,
-    ) -> (i32, Vec<Move>) {
+        ply: u32,
+    ) -> i32 {
         self.nodes += 1;
+        let key = mirror_canonical(pos);
+        // A repeated position is not progress toward mate.
+        if self.path.contains(&key) {
+            return 0;
+        }
+        if let Some(&(stored_depth, stored_score, flag, _)) = self.table.get(&key) {
+            if stored_depth >= depth {
+                match flag {
+                    0 => return stored_score,
+                    1 => alpha = alpha.max(stored_score),
+                    _ => beta = beta.min(stored_score),
+                }
+                if alpha >= beta {
+                    return stored_score;
+                }
+            }
+        }
         let moves = legal_moves(pos);
         if moves.is_empty() {
-            return (
-                if pos.turn == GOTE {
-                    1_000_000 + depth as i32
-                } else {
-                    -1_000_000 - depth as i32
-                },
-                Vec::new(),
-            );
+            return if pos.turn == GOTE {
+                1_000_000 - ply as i32
+            } else {
+                -1_000_000 + ply as i32
+            };
         }
         if depth == 0 {
-            return (evaluate(pos), Vec::new());
+            return evaluate(pos);
         }
-        // Attacker candidates: checks, captures, promotions,
-        // drops, and advances toward the gote king. Guidance only;
-        // exact proof uses all legal moves.
-        let moves: Vec<Move> = if pos.turn == SENTE {
-            let king = pos.king_square(GOTE).unwrap_or(4);
-            moves
-                .into_iter()
-                .filter(|&mv| {
-                    let next = apply(pos, mv);
-                    in_check(&next, GOTE)
-                        || mv.from.is_none()
-                        || mv.promote
-                        || pos.board[mv.to] != 0
-                        || rank_of(mv.to) <= 5
-                        || matches!(mv.kind, BISHOP | ROOK)
-                        || (file_of(mv.to) - file_of(king)).abs()
-                            + (rank_of(mv.to) - rank_of(king)).abs()
-                            <= 3
-                })
-                .collect()
+        let (alpha0, beta0) = (alpha, beta);
+        let candidates = self.candidates(pos, &moves);
+        self.path.push(key);
+        let mut best_move = None;
+        let best = if pos.turn == SENTE {
+            let mut best = -2_000_000;
+            for mv in candidates {
+                let score = self.search(&apply(pos, mv), depth - 1, alpha, beta, ply + 1);
+                if score > best {
+                    best = score;
+                    best_move = Some(mv);
+                }
+                alpha = alpha.max(best);
+                if alpha >= beta {
+                    break;
+                }
+            }
+            best
         } else {
-            moves
+            let mut best = 2_000_000;
+            for mv in candidates {
+                let score = self.search(&apply(pos, mv), depth - 1, alpha, beta, ply + 1);
+                if score < best {
+                    best = score;
+                    best_move = Some(mv);
+                }
+                beta = beta.min(best);
+                if alpha >= beta {
+                    break;
+                }
+            }
+            best
         };
-        let mut ordered: Vec<(i32, Move, Position)> = moves
-            .iter()
-            .map(|&mv| {
-                let next = apply(pos, mv);
-                let mut key = evaluate(&next);
-                if in_check(&next, next.turn) {
-                    key += if pos.turn == SENTE { 500 } else { -500 };
-                }
-                (key, mv, next)
-            })
-            .collect();
-        if pos.turn == SENTE {
-            ordered.sort_by_key(|c| -c.0);
-            let mut best = (-2_000_000, Vec::new());
-            for (_, mv, next) in ordered {
-                let (score, mut pv) = self.search(&next, depth - 1, alpha, beta);
-                if score > best.0 {
-                    pv.insert(0, mv);
-                    best = (score, pv);
-                }
-                alpha = alpha.max(best.0);
-                if alpha >= beta {
-                    break;
-                }
-            }
-            best
+        self.path.pop();
+        let flag = if best <= alpha0 {
+            2
+        } else if best >= beta0 {
+            1
         } else {
-            ordered.sort_by_key(|c| c.0);
-            let mut best = (2_000_000, Vec::new());
-            for (_, mv, next) in ordered {
-                let (score, mut pv) = self.search(&next, depth - 1, alpha, beta);
-                if score < best.0 {
-                    pv.insert(0, mv);
-                    best = (score, pv);
-                }
-                beta = beta.min(best.0);
-                if alpha >= beta {
-                    break;
-                }
-            }
-            best
-        }
+            0
+        };
+        self.table.insert(key, (depth, best, flag, best_move));
+        best
     }
 
-    // Iterative deepening to the given depth.
+    // Iterative deepening to the given depth, then principal
+    // variation extraction by re-scoring children with a warm
+    // table (stored best moves may be in mirrored orientation).
     pub fn analyse(&mut self, pos: &Position, depth: u32) -> (i32, Vec<Move>) {
-        self.search(pos, depth, -2_000_000, 2_000_000)
+        let mut score = evaluate(pos);
+        let mut reached = 0;
+        for d in 1..=depth {
+            score = self.search(pos, d, -2_000_000, 2_000_000, 0);
+            reached = d;
+            if score.abs() > 900_000 {
+                break;
+            }
+        }
+        let mut pv = Vec::new();
+        let mut current = pos.clone();
+        let mut remaining = reached;
+        while remaining > 0 {
+            let legal = legal_moves(&current);
+            let candidates = self.candidates(&current, &legal);
+            if candidates.is_empty() {
+                break;
+            }
+            let mut chosen = None;
+            let mut chosen_score = if current.turn == SENTE {
+                -2_000_000
+            } else {
+                2_000_000
+            };
+            for mv in candidates {
+                let child = self.search(
+                    &apply(&current, mv),
+                    remaining - 1,
+                    -2_000_000,
+                    2_000_000,
+                    (reached - remaining + 1) as u32,
+                );
+                let better = if current.turn == SENTE {
+                    child > chosen_score
+                } else {
+                    child < chosen_score
+                };
+                if better {
+                    chosen_score = child;
+                    chosen = Some(mv);
+                }
+            }
+            let Some(mv) = chosen else { break };
+            pv.push(mv);
+            current = apply(&current, mv);
+            remaining -= 1;
+            if legal_moves(&current).is_empty() {
+                break;
+            }
+        }
+        (score, pv)
     }
 }
 
@@ -1081,4 +1240,96 @@ impl Default for Engine {
     fn default() -> Self {
         Self::new()
     }
+}
+
+// Guided rollout: sente picks the move whose worst king reply
+// evaluates best (two-ply greedy confinement), the king picks a
+// near-best escape, both with seeded exploration. Finds mate
+// lines (upper bounds) cheaply; a line is not a proof, and the
+// exact solver must still verify a strategy against every
+// defence. Returns the move line if gote is mated.
+pub fn rollout(pos: &Position, seed: u64, max_plies: u32) -> Option<Vec<Move>> {
+    // Xorshift64* deterministic generator.
+    let mut state = seed.wrapping_add(0x9e3779b97f4a7c15);
+    let mut next_rand = move || {
+        state ^= state >> 12;
+        state ^= state << 25;
+        state ^= state >> 27;
+        state.wrapping_mul(0x2545f4914f6cdd1d)
+    };
+    let mut current = pos.clone();
+    let mut line = Vec::new();
+    let mut visited: std::collections::HashSet<Position, FastBuildHasher> =
+        std::collections::HashSet::default();
+    visited.insert(mirror_canonical(&current));
+    for _ in 0..max_plies {
+        let moves = legal_moves(&current);
+        if moves.is_empty() {
+            return (current.turn == GOTE).then_some(line);
+        }
+        let chosen = if current.turn == GOTE {
+            // King escape: minimise sente's evaluation, exploring
+            // among replies within a small margin of the best.
+            let scored: Vec<(i32, Move)> = moves
+                .iter()
+                .map(|&mv| {
+                    let child = apply(&current, mv);
+                    let mut score = evaluate(&child);
+                    if visited.contains(&mirror_canonical(&child)) {
+                        score -= 400;
+                    }
+                    (score, mv)
+                })
+                .collect();
+            let best = scored.iter().map(|c| c.0).min().unwrap_or(0);
+            let pool: Vec<Move> = scored
+                .iter()
+                .filter(|c| c.0 <= best + 60)
+                .map(|c| c.1)
+                .collect();
+            pool[(next_rand() % pool.len() as u64) as usize]
+        } else {
+            // Attacker: worst king reply dominates, immediate
+            // confinement and forcing character break ties.
+            let king = current.king_square(GOTE);
+            let mut scored: Vec<(i32, Move)> = moves
+                .iter()
+                .map(|&mv| {
+                    let child = apply(&current, mv);
+                    let replies = legal_moves(&child);
+                    let score = if replies.is_empty() {
+                        1_000_000
+                    } else {
+                        let worst = replies
+                            .iter()
+                            .map(|&reply| evaluate(&apply(&child, reply)))
+                            .min()
+                            .unwrap_or(0);
+                        worst
+                            + evaluate(&child) / 2
+                            + attacker_score(&current, mv, &child, king) / 10
+                    };
+                    let score = if visited.contains(&mirror_canonical(&child)) {
+                        score - 400
+                    } else {
+                        score
+                    };
+                    (score, mv)
+                })
+                .collect();
+            scored.sort_by_key(|c| -c.0);
+            if next_rand() % 100 < 15 && scored.len() > 1 {
+                // Exploration among the leading candidates.
+                let pool = scored.len().min(8);
+                scored[(next_rand() % pool as u64) as usize].1
+            } else {
+                scored[0].1
+            }
+        };
+        line.push(chosen);
+        current = apply(&current, chosen);
+        visited.insert(mirror_canonical(&current));
+    }
+    // Mate exactly on the final ply still counts.
+    (legal_moves(&current).is_empty() && current.turn == GOTE).then_some(line)
 }
