@@ -46,6 +46,7 @@ pub struct MateSolver {
     // a Pareto dominance table is considered only if frequent).
     pub hand_stats: bool,
     pub hand_variant_nodes: u64,
+    pub hand_stats_nodes: u64,
     pub(crate) board_hands_seen: std::collections::HashMap<(u64, u64), u128>,
     // Reusable move buffers per recursion depth, plus scored moves.
     pub(crate) move_pool: Vec<Vec<Move>>,
@@ -82,6 +83,7 @@ impl MateSolver {
             uwate_hand_nodes: 0,
             hand_stats: false,
             hand_variant_nodes: 0,
+            hand_stats_nodes: 0,
             board_hands_seen: std::collections::HashMap::new(),
             move_pool: Vec::new(),
             scored_pool: Vec::new(),

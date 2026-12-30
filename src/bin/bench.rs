@@ -59,13 +59,18 @@ fn main() {
                 if std::env::var("NOSTORE1").is_ok() {
                     solver.store_depth1 = false;
                 }
+                if std::env::var("HAND_STATS").is_ok() {
+                    solver.hand_stats = true;
+                }
                 let pos = handicap("19").unwrap();
                 let result = solver.prove_within(&pos, depth);
                 eprintln!(
-                    "stats depth{depth} rep_prunes={} dirty_dropped_ge4={} uwate_hand_nodes={} mate1={:?}",
+                    "stats depth{depth} rep_prunes={} dirty_dropped_ge4={} uwate_hand_nodes={} hand_variant_nodes={} hand_stats_nodes={} mate1={:?}",
                     solver.rep_prunes,
                     solver.dirty_dropped_ge4,
                     solver.uwate_hand_nodes,
+                    solver.hand_variant_nodes,
+                    solver.hand_stats_nodes,
                     solver.mate1_stats
                 );
                 (result, solver.nodes, solver.table_len())

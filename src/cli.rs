@@ -237,13 +237,14 @@ pub fn run() {
             // Only a disproven outcome licenses "dtm > depth";
             // unknown (limited failure or abort) says nothing.
             None => println!(
-                "handicap {name} sfen {} outcome {outcome} depth {max_depth} nodes {} table {} aborted {} uwate_hand_nodes {} hand_variant_nodes {} time {elapsed:.3}s",
+                "handicap {name} sfen {} outcome {outcome} depth {max_depth} nodes {} table {} aborted {} uwate_hand_nodes {} hand_variant_nodes {} hand_stats_nodes {} time {elapsed:.3}s",
                 pos.to_sfen(),
                 solver.nodes,
                 solver.table_len(),
                 solver.aborted,
                 solver.uwate_hand_nodes,
-                solver.hand_variant_nodes
+                solver.hand_variant_nodes,
+                solver.hand_stats_nodes
             ),
         }
     }

@@ -407,7 +407,7 @@ only by formal-bench ablation, nodes primary.
 
 | technique | verdict here |
 |---|---|
-| proof/disproof pieces, hand dominance | promising, unmeasured; hand-variant frequency first |
+| proof/disproof pieces, hand dominance | measured, rejected: 0 same-board/different-hands nodes of 1,957,682 at depth12 exact, so such a table can never hit here (BENCHMARKS.md) |
 | TT entry shrink, cluster, two-tier replacement | entry already 24B with 128-bit key; bucket 2/8 measured, 4 kept |
 | killer/history ordering | measured, rejected (+0.43% nodes) |
 | analytic mate-in-3 | measured, rejected (6x slower, TT reuse lost) |
