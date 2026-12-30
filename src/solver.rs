@@ -14,8 +14,6 @@ pub struct MateSolver {
     // Repetition prunes in the current search; a disproof that
     // used one is path-dependent and must not enter the table.
     pub rep_prunes: u64,
-    // Measurement: disproof stores dropped as path-dirty at
-    // depth >= 4, and nodes with a non-empty gote hand.
     pub dirty_dropped_ge4: u64,
     pub gote_hand_nodes: u64,
     // Reusable move buffers per recursion depth (two per level:
@@ -35,11 +33,11 @@ pub struct MateSolver {
     pub no_defender_capture: bool,
     // Table capacity in entries (whole buckets); set first.
     pub table_capacity: usize,
-    // Guide sequence, one move per sente ply from the root,
-    // ordered first at its ply. Ordering only, never a
-    // restriction: exact outcomes stay exact, and a known
-    // near-optimal line backtracks only where it fails.
+    // Guide sequence ordered first per sente ply; ordering
+    // only, never a restriction.
     pub guide_moves: Vec<Move>,
+    // Defender axis shuttle: 0 off, 1={5a,5b}, 2={5b,5c}.
+    pub axis_mode: u8,
     pub(crate) last_checkpoint_nodes: u64,
 }
 
@@ -62,6 +60,7 @@ impl MateSolver {
             no_defender_capture: false,
             table_capacity: DEFAULT_TABLE_CAPACITY,
             guide_moves: Vec::new(),
+            axis_mode: 1,
             last_checkpoint_nodes: 0,
         }
     }

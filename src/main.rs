@@ -105,6 +105,14 @@ fn main() {
         if let Ok(cand) = std::env::var("CAND") {
             solver.candidate_limit = cand.parse().unwrap_or(0);
         }
+        if let Ok(axis) = std::env::var("AXIS") {
+            solver.axis_mode = axis.parse().unwrap_or(1);
+        }
+        // TABLE_CAP is rounded down to a power-of-two bucket
+        // count: the 20,000,000 default holds 16,777,216.
+        if let Ok(cap) = std::env::var("TABLE_CAP") {
+            solver.table_capacity = cap.parse().unwrap_or(solver.table_capacity);
+        }
         if let Ok(path) = std::env::var("CHECKPOINT") {
             solver.checkpoint_path = Some(path.into());
             solver.checkpoint_interval = std::env::var("CHECKPOINT_NODES")

@@ -255,7 +255,24 @@ impl MateSolver {
                     }
                     score
                 } else {
-                    defender_score(pos, mv, &sente_squares[..n_sente], king)
+                    let mut score = defender_score(pos, mv, &sente_squares[..n_sente], king);
+                    // Fixed-axis shuttle first: the king
+                    // returns to the same squares regardless
+                    // of sente move order, so transpositions
+                    // of commutative sente sequences merge.
+                    let axis = match self.axis_mode {
+                        1 => Some((sq(4, 0), sq(4, 1))),
+                        2 => Some((sq(4, 1), sq(4, 2))),
+                        _ => None,
+                    };
+                    if let Some((a, b)) = axis
+                        && mv.kind() == KING
+                        && ((mv.from() == Some(a) && mv.to() == b)
+                            || (mv.from() == Some(b) && mv.to() == a))
+                    {
+                        score += 100_000;
+                    }
+                    score
                 };
                 children.push((score, mv));
             }

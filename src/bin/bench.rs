@@ -31,6 +31,7 @@ fn main() {
             SearchOutcome::Disproven,
             || {
                 let mut solver = MateSolver::new();
+                if let Ok(v) = std::env::var("AXIS") { solver.axis_mode = v.parse().unwrap_or(1); }
                 let pos = handicap("19").unwrap();
                 let result = solver.prove_within(&pos, depth);
                 eprintln!(
