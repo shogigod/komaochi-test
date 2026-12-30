@@ -111,3 +111,31 @@ fn sideways_guide_finish_target_3_step_to_b() {
     assert_eq!(e.stalemate_paths, 0);
     assert_eq!(e.total_paths(), 59_825_349);
 }
+
+// King-file conditional finish TcKb (K = uwate king file):
+// the 3-file guide mates in 732,400 paths, x6.08 the fixed
+// TcTb finish, because the promoted rook steps onto the
+// king's file on rank b instead of its own file. Branches
+// where the king is more than one file away make TcKb
+// illegal (a promoted rook steps one square diagonally),
+// so illegal absorbs most of the former undefined mass.
+#[test]
+fn sideways_guide_finish_target_3_king_file() {
+    let e = komaochi_test::enumerate_sideways_guide_finish(3, &["TcKb"]);
+    eprintln!("sideways target 3 finish TcKb: {e:?}");
+    assert_eq!(e.mate_by_ply.values().sum::<u128>(), e.mate_paths);
+    assert_eq!(e.mate_by_first.values().sum::<u128>(), e.mate_paths);
+    assert_eq!(e.total_by_first.values().sum::<u128>(), e.total_paths());
+    assert!(e.mate_by_ply.keys().all(|&ply| ply <= 32));
+    assert_eq!(e.mate_paths, 732_400);
+    assert_eq!(e.mate_by_ply.get(&14), Some(&699_736));
+    assert_eq!(e.mate_by_ply.get(&16), Some(&32_664));
+    assert_eq!(e.mate_by_first.get("5a4a"), Some(&161_157));
+    assert_eq!(e.mate_by_first.get("5a4b"), Some(&161_421));
+    assert_eq!(e.mate_by_first.len(), 14);
+    assert_eq!(e.undefined_paths, 7_734_402);
+    assert_eq!(e.illegal_paths, 51_358_531);
+    assert_eq!(e.capture_unavailable_paths, 16);
+    assert_eq!(e.stalemate_paths, 0);
+    assert_eq!(e.total_paths(), 59_825_349);
+}

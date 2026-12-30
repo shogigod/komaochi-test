@@ -553,3 +553,42 @@ still about 94% of paths even in the best row, so a
 conditional finishing guide (king-file dependent) is the
 next lever, not another fixed step. Exact counts for the
 3-file `TcTb` row are pinned in `tests/cooperative.rs`.
+
+## Cooperative enumeration, king-file finish (2026-12-31)
+
+Finishing templates now admit `K`, the uwate king's file
+at that stage, beside `T`. The conditional finish `TcKb`
+steps the promoted rook onto the king's file on rank b
+(diagonal one square, or vertical when `K = T`); where
+the king is more than one file away the step is illegal
+and the branch stops there, so illegal absorbs most of
+the former undefined mass. Complete enumeration against
+every uwate reply, mate paths within 32 plies:
+
+| Target | Finish | Mate paths | Mate plies | Undefined | Illegal | Total paths |
+| ---: | --- | ---: | --- | ---: | ---: | ---: |
+| 1 | TcKb | 244,182 | 14: 240,150; 16: 4,032 | 824,462 | 72,032,762 | 73,101,422 |
+| 2 | TcKb | 192 | 14: 192 | 3,656,681 | 65,848,854 | 69,505,743 |
+| 3 | TcKb | 732,400 | 14: 699,736; 16: 32,664 | 7,734,402 | 51,358,531 | 59,825,349 |
+| 4 | TcKb | 0 | | 13,784,382 | 34,328,629 | 48,113,027 |
+| 5 | TcKb | 0 | | 15,197,437 | 26,283,453 | 41,480,906 |
+| 6 | TcKb | 14 | 12: 14 | 14,415,051 | 34,974,814 | 49,389,895 |
+| 8 | TcKb | 0 | | 3,964,265 | 69,564,470 | 73,528,751 |
+| 9 | TcKb | 0 | | 1,144,536 | 76,839,840 | 77,984,392 |
+
+Capture-unavailable is 16 and stalemate 0 in every row.
+The king-file condition is the lever the fixed templates
+lacked: target 3 mates in 732,400 paths (1.22% of paths,
+x6.08 the fixed `TcTb` row's 120,524), first-move led by
+5a4b: 161,421 and 5a4a: 161,157, all 14 first moves
+represented; target 1, which mated in zero paths under
+every fixed finish probed, mates in 244,182. Targets
+4/5/8/9 still mate in zero, and target 6 keeps only its
+14 promotion mates. The remaining mass is now illegal,
+not undefined: a finish that first slides along rank c
+or b toward the king file (instead of demanding the king
+already be within one file) is the next lever, as is a
+second conditional step after `TcKb`. Exact counts for
+the target-3 `TcKb` row are pinned in
+`tests/cooperative.rs`. This is a solver-side candidate
+guide, not an exact procedure.
