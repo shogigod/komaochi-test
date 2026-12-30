@@ -13,7 +13,11 @@ pub struct MateSolver {
     pub(crate) table: BoundTable,
     // Repetition prunes in the current search; a disproof that
     // used one is path-dependent and must not enter the table.
-    pub(crate) rep_prunes: u64,
+    pub rep_prunes: u64,
+    // Measurement: disproof stores dropped as path-dirty at
+    // depth >= 4, and nodes with a non-empty gote hand.
+    pub dirty_dropped_ge4: u64,
+    pub gote_hand_nodes: u64,
     // Reusable move buffers per recursion depth (two per level:
     // legal moves and pseudo-legal scratch), plus scored moves.
     pub(crate) move_pool: Vec<Vec<Move>>,
@@ -48,6 +52,8 @@ impl MateSolver {
             aborted: false,
             table: BoundTable::new(),
             rep_prunes: 0,
+            dirty_dropped_ge4: 0,
+            gote_hand_nodes: 0,
             move_pool: Vec::new(),
             scored_pool: Vec::new(),
             checkpoint_path: None,
@@ -94,6 +100,9 @@ impl MateSolver {
             return false;
         }
         self.nodes += 1;
+        if depth >= 1 && pos.hands[GOTE as usize].iter().any(|&n| n > 0) {
+            self.gote_hand_nodes += 1;
+        }
         if self.checkpoint_interval > 0
             && self.nodes - self.last_checkpoint_nodes >= self.checkpoint_interval
         {
@@ -260,6 +269,9 @@ impl MateSolver {
     // disproofs: they enter the table only as class-relative
     // bounds, which exact search never reads.
     pub(crate) fn store(&mut self, key: (u64, u64), depth: u32, result: bool, clean: bool) {
+        if !result && !clean && depth >= 4 {
+            self.dirty_dropped_ge4 += 1;
+        }
         if self.aborted || (!result && !clean) {
             return;
         }

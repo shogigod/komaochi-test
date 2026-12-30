@@ -33,6 +33,10 @@ fn main() {
                 let mut solver = MateSolver::new();
                 let pos = handicap("19").unwrap();
                 let result = solver.prove_within(&pos, depth);
+                eprintln!(
+                    "stats depth{depth} rep_prunes={} dirty_dropped_ge4={} gote_hand_nodes={}",
+                    solver.rep_prunes, solver.dirty_dropped_ge4, solver.gote_hand_nodes
+                );
                 (result, solver.nodes, solver.table_len())
             },
         );
