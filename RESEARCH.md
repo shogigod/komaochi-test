@@ -459,3 +459,24 @@ exhaustive-defence mate-32 question under the quoted guide
 and candidate width 2 remains unknown, as the bench rows
 record; closing it needs the guide or ranking improved,
 not this line repeated.
+
+## 10-piece sideways-to-5-file guide (2026-12-31)
+
+Admitting 56R then 53R+ after the quoted 76R, with no 74P
+intervening (`GUIDE=2h7h,7g7f,7f7e,7h7f,7h7f,7f5f,5f5c+`,
+the duplicated 76R aligning 56R/53R+ whether or not the
+conditional capture consumed a shitate ply), is the
+cheapest mate-32 candidate class measured: cand2 completes
+unknown in 785,536 nodes / 45.028 s, -42.5% against the
+quoted guide alone (1,366,129) and -57.7% against the
+6-file sideways class (1,858,837). The same class at
+depth 34 also completes unknown, 1,740,586 nodes /
+99.148 s (x2.22 for +2 plies), so it mates neither within
+32 nor within 34; both are limited-class failures, never
+disproofs, and no strategy certificate exists yet. Next
+levers in order: cand3 at depth 32 in this class (the
+quoted-guide cand3 class aborted at 4M nodes, this class
+starts 42.5% cheaper), a guide extension past 53R+, and
+depth 36 (extrapolated near 3.9M nodes at cand2).
+Checkpoints retained under ~/workspace/komaochi-checkpoints/
+(`10-quoted-sideways5-cand2-d32.ckpt`, `-d34.ckpt`).
