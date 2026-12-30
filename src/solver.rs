@@ -228,6 +228,18 @@ impl MateSolver {
             self.store(key, depth, result, true);
             return (result, usize::MAX);
         }
+        if depth == 1 && pos.turn == SHITATE && !self.is_limited() && self.mate1_analytic {
+            // Analytic mate-in-1: no depth-0 child nodes, and
+            // no ordering either; the raw move list is the
+            // whole input, so children is never filled here.
+            let result = kings[UWATE as usize]
+                .is_some_and(|k| mate_in_1(pos, k, &moves, &mut self.mate1_stats));
+            self.move_pool[2 * level] = moves;
+            self.move_pool[2 * level + 1] = scratch;
+            self.scored_pool[level] = children;
+            self.store(key, depth, result, true);
+            return (result, usize::MAX);
+        }
         path.push(key);
         self.order_children(
             pos,
@@ -243,17 +255,6 @@ impl MateSolver {
                 None
             },
         );
-        if depth == 1 && pos.turn == SHITATE && !self.is_limited() && self.mate1_analytic {
-            // Analytic mate-in-1: no depth-0 child nodes.
-            let result = kings[UWATE as usize]
-                .is_some_and(|k| mate_in_1(pos, k, &moves, &mut self.mate1_stats));
-            path.pop();
-            self.move_pool[2 * level] = moves;
-            self.move_pool[2 * level + 1] = scratch;
-            self.scored_pool[level] = children;
-            self.store(key, depth, result, true);
-            return (result, usize::MAX);
-        }
         let mut result = pos.turn == UWATE;
         let mut dirty = usize::MAX;
         let mut best_mv: Option<Move> = None;
