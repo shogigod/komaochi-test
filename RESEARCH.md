@@ -289,8 +289,19 @@ fails for k = 7, 6, 5 (1,241 / 52,346 / 830,903 nodes).
 Failing tail positions have the king escaped to the far
 side (files 1-2) while the attack is built on the 7-file;
 the fixed class is exhausted at these depths, which says
-nothing about DTM itself. k = 4 at 18 (tail 9) is unmeasured:
-`strategy20` has no checkpoint, so it is not run long.
+nothing about DTM itself. The solver tail
+(`probe_fixed_prefix`, hardest frontier root first, exact
+MateSolver tail with checkpoint and node cap) then closed
+the remaining prefix lengths cheaply: k = 5 at 18 refutes
+at root 4/32 (king 3b, tail 7 disproven) in 138,667 nodes,
+0.776 s median of 3, against 10,515,096 nodes / 81.126 s
+for the SFEN-memo tail; k = 4 at 18 refutes at root 1/37
+(king 5a, tail 9 disproven) in 1,598,863 nodes, ~5.3 s,
+checkpoint retained at ~/workspace/tmp/komaochi/fixed4-d18.ckpt.
+So no prefix of the published sequence of length >= 4
+forces mate within 18; a DTM <= 18 strategy, if one
+exists, must depart from the published moves by ply 8 at
+the latest.
 Guided exact search (`ONLY=1`, GUIDE = the published eight
 moves, ordering only, node cap 100M, checkpoint every 10M
 nodes on disk) at depth 18 aborted unknown: 100,000,000
