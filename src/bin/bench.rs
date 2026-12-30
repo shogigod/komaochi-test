@@ -8,10 +8,19 @@ use std::time::Instant;
 
 fn run(name: &str, expected: SearchOutcome, f: impl Fn() -> (SearchOutcome, u64, usize)) {
     // Optional case filter and run count from argv, so one
-    // technique can be measured without the long cases.
+    // technique can be measured without the long cases. A
+    // leading `=` means exact match: substring alone cannot
+    // select 19-exact-depth12 without its -cap256k sibling.
     let args: Vec<String> = std::env::args().collect();
-    if args.len() > 1 && name != args[1] {
-        return;
+    if args.len() > 1 {
+        let filter = &args[1];
+        let selected = match filter.strip_prefix('=') {
+            Some(exact) => name == exact,
+            None => name.contains(filter.as_str()),
+        };
+        if !selected {
+            return;
+        }
     }
     let runs: u32 = args.get(2).and_then(|a| a.parse().ok()).unwrap_or(3);
     let mut times = Vec::new();
