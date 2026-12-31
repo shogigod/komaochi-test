@@ -894,3 +894,39 @@ pinned in `tests/cooperative.rs`, replacing the dragon-
 file pin (the `D` placeholder stays covered by the
 fallback pin). This is a solver-side candidate guide, not
 an exact procedure.
+
+## Cooperative enumeration, second stage after TcTr (2026-12-31)
+
+Probed second finishing stages after `TcKb|TcKc|TcTr` at
+target 1, against every uwate reply; capture-unavailable
+is 16 and stalemate 0 in every row, total paths
+226,442,782 and states expanded 376,942 in every row:
+
+| Stage 8 | Mate paths | Undefined | Illegal stage 8 |
+| --- | ---: | ---: | ---: |
+| DbDc\|DcKb | 2,049,852 | 130,144,164 | 86,086,369 |
+| DdKb\|DdKd | 2,056,755 | 212,468,327 | 3,755,303 |
+| DdKd | 252,027 | 214,134,279 | 3,894,079 |
+| DdKb\|DdKd\|DbDc\|DcKb | 2,056,755 | 212,550,320 | 3,673,310 |
+
+The dragon-relative stage `DdKb|DdKd` (dragon onto the
+king's file on rank b, else along its own rank to the
+king's file) converts the mass `TcTr` rescued: two
+finishing stages mate 2,056,755 paths (plies 14: 241,002;
+16: 1,772,489; 18: 43,264; first move led by 5a4b:
+337,088), within 4,415 of the five-stage fallback's
+2,061,170, and stage-8 illegal falls from 86,086,369
+under the standard `DbDc|DcKb` to 3,755,303. `DdKd`
+alone mates only 252,027, so `DdKb` is the converting
+alternative; appending `DbDc|DcKb` after it adds zero
+mates and only rescues 81,993 illegal paths into
+undefined. The remaining undefined mass (212,468,327)
+is branches where the dragon step to rank b is legal
+but does not mate; a third dragon-relative stage
+(alternating `DdKb`/`DdKd` by where the dragon stands,
+or naming the king's rank again) is the next probe, and
+it will branch over that mass, so it needs the
+checkpointed enumeration. Exact counts for the
+`DdKb|DdKd` row are pinned in `tests/cooperative.rs`,
+replacing the single-stage `TcTr` pin. This is a
+solver-side candidate guide, not an exact procedure.
