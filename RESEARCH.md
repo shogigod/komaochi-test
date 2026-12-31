@@ -1069,3 +1069,30 @@ rank-a slide. Exact counts for the `DdKc|DdKd` fourth-stage
 row are pinned in `tests/cooperative.rs`, replacing the
 three-stage pin. This is a solver-side candidate guide, not
 an exact procedure.
+
+## Cooperative enumeration, fifth stage DdKc (2026-12-31)
+
+Probed a fifth finishing stage repeating `DdKc|DdKd`
+after `TcKb|TcKc|TcTr|TcTa`, `DdKb|DdKd`, `DdKc|DdKd`,
+`DdKc|DdKd` (mate 6,758,408, undefined 1,140,826,992 at
+target 1), against every uwate reply; capture-unavailable
+is 16 and stalemate 0:
+
+| Variant | Mate paths | Undefined | Illegal stage 11 | Total paths | States |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| baseline (four stages) | 6,758,408 | 1,140,826,992 | - | 1,516,189,526 | 1,555,285 |
+| fifth stage `DdKc\|DdKd` | 22,247,107 | 4,570,119,252 | 2,119,001,690 | 7,079,972,175 | 2,967,615 |
+
+The third rank-c repetition converts again, and more
+than the second: five finishing stages mate 22,247,107
+paths (plies 14: 241,002; 16: 1,772,489; 18: 367,260;
+20: 4,340,865; 22: 15,381,295; 24: 144,196; first move
+led by 6c6d: 2,491,009), 15,488,699 over four stages.
+Each repetition roughly triples mate paths while
+undefined mass quadruples, so a sixth repetition is the
+next probe; its enumeration will expand well over
+2,967,615 states, so it needs the slot reserved for it
+alone. Exact counts for the fifth-stage row are pinned
+in `tests/cooperative.rs`, replacing the four-stage pin.
+This is a solver-side candidate guide, not an exact
+procedure.
