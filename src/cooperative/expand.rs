@@ -56,13 +56,13 @@ pub(crate) fn merge_counts(out: &mut CoopEnumeration, part: ChunkCounts) {
 
 // Expand one frontier chunk: every uwate reply, then guide.
 pub(crate) fn expand_chunk(
-    chunk: Vec<(State, u128)>,
+    chunk: Vec<(State, u64)>,
     ply: usize,
     target_file: u8,
     finish: &[&str],
-) -> (FastMap<State, u128>, ChunkCounts) {
+) -> (FastMap<State, u64>, ChunkCounts) {
     let mut out = ChunkCounts::default();
-    let mut next: FastMap<State, u128> = FastMap::default();
+    let mut next: FastMap<State, u64> = FastMap::default();
     next.reserve(chunk.len());
     // Reusable move buffers: one allocation per chunk, not
     // per state or per reply.
@@ -76,13 +76,13 @@ pub(crate) fn expand_chunk(
             // Uwate to move with no reply: mate only if in
             // check; normally caught after the guide move.
             if in_check(&pos, UWATE) {
-                out.mate_paths += paths;
-                *out.mate_by_ply.entry(ply).or_default() += paths;
-                *out.mate_by_first.entry(first).or_default() += paths;
+                out.mate_paths += paths as u128;
+                *out.mate_by_ply.entry(ply).or_default() += paths as u128;
+                *out.mate_by_first.entry(first).or_default() += paths as u128;
             } else {
-                out.stalemate_paths += paths;
+                out.stalemate_paths += paths as u128;
             }
-            *out.total_by_first.entry(first).or_default() += paths;
+            *out.total_by_first.entry(first).or_default() += paths as u128;
             continue;
         }
         for &reply in &replies {
@@ -115,12 +115,12 @@ fn play_guide(
     mut stage: usize,
     reached: bool,
     first: u32,
-    paths: u128,
+    paths: u64,
     ply: usize,
     target_file: u8,
     finish: &[&str],
     out: &mut ChunkCounts,
-    next: &mut FastMap<State, u128>,
+    next: &mut FastMap<State, u64>,
     guide_scratch: &mut Vec<Move>,
 ) {
     loop {
@@ -131,38 +131,39 @@ fn play_guide(
                 let ply = ply + 1;
                 if !has_any_legal_move(&after) {
                     if in_check(&after, UWATE) {
-                        out.mate_paths += paths;
-                        *out.mate_by_ply.entry(ply).or_default() += paths;
-                        *out.mate_by_first.entry(first).or_default() += paths;
+                        out.mate_paths += paths as u128;
+                        *out.mate_by_ply.entry(ply).or_default() += paths as u128;
+                        *out.mate_by_first.entry(first).or_default() += paths as u128;
                     } else {
-                        out.stalemate_paths += paths;
+                        out.stalemate_paths += paths as u128;
                     }
-                    *out.total_by_first.entry(first).or_default() += paths;
+                    *out.total_by_first.entry(first).or_default() += paths as u128;
                 } else if stage + 1 >= 7 + finish.len() {
                     // Guide exhausted without mate: undefined.
-                    out.undefined_paths += paths;
-                    *out.total_by_first.entry(first).or_default() += paths;
+                    out.undefined_paths += paths as u128;
+                    *out.total_by_first.entry(first).or_default() += paths as u128;
                 } else {
-                    *next
+                    let slot = next
                         .entry(State::pack(&after, (stage + 1) as u8, reached, first))
-                        .or_default() += paths;
+                        .or_default();
+                    *slot = slot.checked_add(paths).expect("frontier paths fit u64");
                 }
                 return;
             }
             GuideDecision::Illegal { stage } => {
-                out.illegal_paths += paths;
-                *out.illegal_by_stage.entry(stage).or_default() += paths;
-                *out.total_by_first.entry(first).or_default() += paths;
+                out.illegal_paths += paths as u128;
+                *out.illegal_by_stage.entry(stage).or_default() += paths as u128;
+                *out.total_by_first.entry(first).or_default() += paths as u128;
                 return;
             }
             GuideDecision::CaptureUnavailable => {
-                out.capture_unavailable_paths += paths;
-                *out.total_by_first.entry(first).or_default() += paths;
+                out.capture_unavailable_paths += paths as u128;
+                *out.total_by_first.entry(first).or_default() += paths as u128;
                 return;
             }
             GuideDecision::Undefined => {
-                out.undefined_paths += paths;
-                *out.total_by_first.entry(first).or_default() += paths;
+                out.undefined_paths += paths as u128;
+                *out.total_by_first.entry(first).or_default() += paths as u128;
                 return;
             }
         }

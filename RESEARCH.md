@@ -2116,3 +2116,40 @@ checkpoint, not another guide variant. Full
 `cargo test` was not run in this slot (docs only, no
 code changed). This is a solver-side candidate guide,
 not an exact procedure.
+
+## Cooperative enumeration, frontier memory reduction (2026-12-31)
+
+The ply-22 frontier of the bishop-insertion extension
+(18,737,217 states) OOM-killed with an 88-byte frontier
+entry (72-byte dense-board key + `u128` path count) in
+every hash-map bucket, beside the collected state vector
+and the next frontier map. The board is sparse (30 pieces
+at the start, captures only move pieces to hand), so the
+key now stores an 81-bit occupancy bitmap plus one 6-bit
+cell per occupied square: six words, 48 bytes, with
+hands, stage, flag, turn and first move in the remaining
+bits. Frontier path counts narrow from `u128` to checked
+`u64` (terminal accumulators stay `u128`), so an entry is
+56 bytes against 88, and chunks per wave shrink
+(`threads * 64`) so the per-thread chunk maps coexisting
+with the state vector and next map are smaller. The
+checkpoint format is now version 2 (`KCOOPCK2`, six-word
+keys, `u64` counts); version-1 checkpoints convert on
+load, so the saved ply-22 frontier
+(`~/workspace/komaochi-checkpoints/coop-s7bishop-insert9.ckpt`,
+guide `8h3c+`, `TcKb|TcKc|TcTr|TcTa`, `DdKb|DdKd`, then
+six `DdKc|DdKd`) resumes in place instead of restarting.
+At 18,737,217 states the state vector is about 1.05 GB
+against 1.65 GB before, and a 33.5M-bucket frontier map
+about 1.9 GB against 3.0 GB. Verification: the inserted
+four-template guide (`8h3c+|TcKb|TcKc|TcTr|TcTa`,
+`TcKb|TcKc|TcTr|TcTa`, `DdKb|DdKd`, `DdKc|DdKd`)
+reproduced the recorded counts exactly in 25.39 s (mate
+169,704,706, undefined 2,362,127,305, illegal
+1,263,324,271, states 2,978,795), and the cooperative
+unit tests including a version-1 key conversion test are
+green. Full `cargo test` was not run in this slot. Next
+slot resumes the ply-22 checkpoint for one stage and
+reports the frontier size and peak memory before going
+further. This is a solver-side candidate guide, not an
+exact procedure.

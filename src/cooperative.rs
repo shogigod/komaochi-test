@@ -249,8 +249,8 @@ pub(crate) fn guide_decision(
 }
 
 // DP state key: position, guide stage, rank-6 flag and
-// first move packed into nine words (see packed.rs), so
-// the frontier hash map holds 72-byte keys, not 112.
+// first move packed into six words (see packed.rs), so
+// the frontier hash map holds 48-byte keys, not 112.
 pub(crate) use packed::PackedState as State;
 
 // Enumerate every uwate reply against the sideways guide

@@ -23,11 +23,11 @@ fn king_rank_d_is_not_rewritten_as_dragon_rank() {
 
 // Packed frontier key round-trips exactly, including the
 // no-first-move sentinel and maximal hand counts, and is
-// 72 bytes against 112 for the unpacked tuple key.
+// 48 bytes against 112 for the unpacked tuple key.
 #[test]
 fn packed_state_round_trips() {
     use super::State;
-    assert_eq!(std::mem::size_of::<State>(), 72);
+    assert_eq!(std::mem::size_of::<State>(), 48);
     let mut pos = crate::handicap("10").expect("10-piece handicap");
     pos.hands = [[18, 4, 4, 4, 4, 2, 2], [0, 1, 2, 3, 4, 1, 0]];
     for (stage, reached, first) in [(0, false, u32::MAX), (14, true, 0), (7, true, 0x4_3210)] {
@@ -73,4 +73,41 @@ fn conditional_sideways_targets_follow_king_file() {
             other => panic!("expected 9f9c+, got {other:?}"),
         }
     }
+}
+
+// Version-1 checkpoint keys (dense 6-bit board in nine
+// words, stage/flag/turn/first in word 7 spare bits, hands
+// in word 8) convert to the sparse key without loss, so a
+// frontier saved before the shrink resumes in place. The
+// legacy words here are built from the version-1 layout
+// directly, not by the current packer.
+#[test]
+fn legacy_packed_state_converts() {
+    use super::State;
+    let mut pos = crate::handicap("10").expect("10-piece handicap");
+    pos.hands = [[3, 0, 1, 0, 2, 0, 0], [5, 1, 0, 0, 0, 1, 0]];
+    let mut words = [0u64; 9];
+    for (square, &cell) in pos.board.iter().enumerate() {
+        let bit = 6 * square;
+        words[bit / 64] |= (cell as u64) << (bit % 64);
+        if bit % 64 > 58 {
+            words[bit / 64 + 1] |= (cell as u64) >> (64 - bit % 64);
+        }
+    }
+    words[7] |= (11u64 << 38) | (1u64 << 42) | ((pos.turn as u64) << 43) | (0x12345u64 << 44);
+    let widths = [5u32, 3, 3, 3, 3, 2, 2];
+    let mut shift = 0;
+    for hand in &pos.hands {
+        for (kind, &count) in hand.iter().enumerate() {
+            words[8] |= (count as u64) << shift;
+            shift += widths[kind];
+        }
+    }
+    let (back, stage, reached, first) = State::from_legacy_words(words).unpack();
+    assert_eq!(back, pos);
+    assert_eq!((stage, reached, first), (11, true, 0x12345));
+    assert_eq!(
+        State::from_legacy_words(words),
+        State::pack(&pos, 11, true, 0x12345)
+    );
 }

@@ -39,7 +39,8 @@ pub struct CoopCheckpointOutcome {
     pub frontier_states: usize,
 }
 
-const MAGIC: &[u8; 8] = b"KCOOPCK1";
+const MAGIC: &[u8; 8] = b"KCOOPCK2";
+const LEGACY_MAGIC: &[u8; 8] = b"KCOOPCK1";
 
 // Run the enumeration, checkpointing after each stage.
 // `max_stages` bounds stages expanded in this call, so a
@@ -64,8 +65,8 @@ pub(crate) fn run_enumeration(
         Some((path, _)) if path.exists() => load(path, target_file, finish)?,
         _ => {
             let start = handicap("10").expect("10-piece handicap");
-            let mut frontier: FastMap<State, u128> = FastMap::default();
-            frontier.insert(State::pack(&start, 0, false, u32::MAX), 1);
+            let mut frontier: FastMap<State, u64> = FastMap::default();
+            frontier.insert(State::pack(&start, 0, false, u32::MAX), 1u64);
             (
                 CoopEnumeration {
                     target_file,
@@ -84,16 +85,19 @@ pub(crate) fn run_enumeration(
     let mut stages_done = 0usize;
     while !frontier.is_empty() && ply < 32 && stages_done < max_stages {
         out.states_expanded += frontier.len();
-        let mut states: Vec<(State, u128)> = frontier.into_iter().collect();
+        let mut states: Vec<(State, u64)> = frontier.into_iter().collect();
         // Waves of one chunk per thread, merged before the
         // next wave: holding every chunk map at once
         // OOM-killed the eighth-stage enumeration.
-        let chunks = if states.len() > 4096 { threads * 16 } else { 1 };
+        // Many small chunks: a wave holds one chunk map per
+        // thread, so smaller chunks shrink the chunk maps
+        // coexisting with the state vector and next map.
+        let chunks = if states.len() > 4096 { threads * 64 } else { 1 };
         let size = states.len().div_ceil(chunks).max(1);
-        let mut next: FastMap<State, u128> = FastMap::default();
+        let mut next: FastMap<State, u64> = FastMap::default();
         next.reserve(states.len());
         while !states.is_empty() {
-            let mut parts: Vec<Vec<(State, u128)>> = Vec::new();
+            let mut parts: Vec<Vec<(State, u64)>> = Vec::new();
             while parts.len() < threads && !states.is_empty() {
                 let split = states.len().saturating_sub(size);
                 parts.push(states.split_off(split));
@@ -114,7 +118,8 @@ pub(crate) fn run_enumeration(
             for (part_next, part_counts) in results {
                 merge_counts(&mut out, part_counts);
                 for (state, paths) in part_next {
-                    *next.entry(state).or_default() += paths;
+                    let slot = next.entry(state).or_default();
+                    *slot = slot.checked_add(paths).expect("frontier paths fit u64");
                 }
             }
             if states.len() * 2 < states.capacity() {
@@ -142,7 +147,7 @@ fn save(
     target_file: u8,
     finish: &[&str],
     out: &CoopEnumeration,
-    frontier: &FastMap<State, u128>,
+    frontier: &FastMap<State, u64>,
     ply: usize,
 ) -> io::Result<()> {
     let mut tmp = path.as_os_str().to_owned();
@@ -176,7 +181,7 @@ fn save(
             for word in state.words() {
                 put_u64(&mut w, word)?;
             }
-            put_u128(&mut w, *paths)?;
+            put_u64(&mut w, *paths)?;
         }
         w.flush()?;
     }
@@ -188,13 +193,18 @@ fn load(
     path: &Path,
     target_file: u8,
     finish: &[&str],
-) -> io::Result<(CoopEnumeration, FastMap<State, u128>, usize)> {
+) -> io::Result<(CoopEnumeration, FastMap<State, u64>, usize)> {
     // Streaming load: the ninth-stage checkpoint is 1.8 GiB,
     // so the whole file must not sit beside the frontier map.
     let mut r = Reader::open(path)?;
-    if &r.array::<8>()? != MAGIC {
+    let magic = r.array::<8>()?;
+    let legacy = if &magic == MAGIC {
+        false
+    } else if &magic == LEGACY_MAGIC {
+        true
+    } else {
         return Err(invalid("cooperative checkpoint magic mismatch"));
-    }
+    };
     if r.u8()? != target_file {
         return Err(invalid("cooperative checkpoint target mismatch"));
     }
@@ -220,15 +230,32 @@ fn load(
     out.mate_by_first = r.str_map()?;
     out.total_by_first = r.str_map()?;
     let count = r.u64()? as usize;
-    let mut frontier: FastMap<State, u128> = FastMap::default();
+    let mut frontier: FastMap<State, u64> = FastMap::default();
     frontier.reserve(count);
     for _ in 0..count {
-        let mut words = [0u64; 9];
-        for word in &mut words {
-            *word = r.u64()?;
-        }
-        let paths = r.u128()?;
-        *frontier.entry(State::from_words(words)).or_default() += paths;
+        // Version 1 stored nine-word dense keys and u128
+        // path counts; version 2 stores six-word sparse
+        // keys and u64 counts. Legacy entries convert on
+        // load, so a saved frontier resumes in place.
+        let (state, paths) = if legacy {
+            let mut words = [0u64; 9];
+            for word in &mut words {
+                *word = r.u64()?;
+            }
+            let paths = u64::try_from(r.u128()?)
+                .map_err(|_| invalid("cooperative checkpoint paths exceed u64"))?;
+            (State::from_legacy_words(words), paths)
+        } else {
+            let mut words = [0u64; 6];
+            for word in &mut words {
+                *word = r.u64()?;
+            }
+            (State::from_words(words), r.u64()?)
+        };
+        let slot = frontier.entry(state).or_default();
+        *slot = slot
+            .checked_add(paths)
+            .ok_or_else(|| invalid("cooperative checkpoint paths exceed u64"))?;
     }
     if r.has_more()? {
         return Err(invalid("cooperative checkpoint trailing bytes"));
