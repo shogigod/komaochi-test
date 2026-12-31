@@ -41,3 +41,43 @@ fn optimal_lines_smp_time_box_aborts_cleanly() {
     assert!(solver.optimal_lines(&pos, 20).is_none());
     assert!(solver.aborted);
 }
+
+// Strategy-fixed enumeration: shitate plays the published
+// 241-entry certificate strategy, uwate branches over every
+// legal reply. Every branch mates within 20 (undefined and
+// unfinished are zero, as the certificate requires), and the
+// line-length distribution is pinned: most defences last the
+// full 20 plies against this strategy, none ends at 14 or 16.
+// A 20-ply line here is longest resistance against the known
+// strategy; both-sides-optimal in the exact per-position DTM
+// sense is the separate optimal_lines definition above.
+#[test]
+fn strategy_lines_19_piece_distribution() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/docs/strategy-20.json");
+    let json = std::fs::read_to_string(path).unwrap();
+    let quoted: Vec<&str> = json.split('"').skip(1).step_by(2).collect();
+    let mut strategy = komaochi_test::Strategy::default();
+    for pair in quoted.windows(2) {
+        if pair[0].contains('/') && (pair[0].contains(" b ") || pair[0].contains(" w ")) {
+            let pos = Position::from_sfen(pair[0]).expect("certificate SFEN");
+            // The header initial_sfen is followed by a key,
+            // not a move; only SFEN/USI pairs are entries.
+            if let Some(mv) = komaochi_test::Move::from_usi(pair[1]) {
+                strategy.insert(pos, mv);
+            }
+        }
+    }
+    assert_eq!(strategy.len(), 241);
+    let start = komaochi_test::handicap("19").unwrap();
+    let result = komaochi_test::enumerate_strategy_lines(&start, 20, &strategy);
+    assert_eq!(result.undefined, 0);
+    assert_eq!(result.unfinished, 0);
+    let mut by_len = std::collections::BTreeMap::new();
+    for line in &result.lines {
+        *by_len.entry(line.len()).or_insert(0usize) += 1;
+    }
+    assert_eq!(
+        by_len,
+        std::collections::BTreeMap::from([(12, 1_944), (18, 38_478), (20, 1_619_897)])
+    );
+}

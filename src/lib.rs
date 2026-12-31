@@ -82,7 +82,9 @@ pub use probe::FixedPrefixProbe;
 pub use proof::ProofSearch;
 pub use rollout::{ParallelConfig, mate_within_parallel, rollout};
 pub use solver::{MateSolver, SearchOutcome};
-pub use strategy::{Strategy, verify_strategy, verify_strategy_map};
+pub use strategy::{
+    Strategy, StrategyLines, enumerate_strategy_lines, verify_strategy, verify_strategy_map,
+};
 pub(crate) use table::Table;
 pub(crate) use tt::{BoundTable, Bounds, DEFAULT_TABLE_CAPACITY, class_usable};
 pub use zobrist::{

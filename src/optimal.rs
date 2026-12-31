@@ -197,7 +197,7 @@ impl MateSolver {
         if disproven.is_some_and(|d| d + 1 >= remaining) {
             return (Some(false), bounds.0, bounds.1); // Escapes.
         }
-        let upper = proven.is_some_and(|d| d + 1 <= remaining);
+        let upper = proven.is_some_and(|d| d < remaining);
         let lower = remaining < 3 || disproven.is_some_and(|d| d + 3 >= remaining);
         ((upper && lower).then_some(true), bounds.0, bounds.1)
     }

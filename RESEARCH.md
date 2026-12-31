@@ -73,6 +73,20 @@ with exact DTM.
 Uwate moves first in handicap shogi (the standard
 rule); code and docs use UWATE/SHITATE throughout.
 
+Strategy-fixed line enumeration (2026-12-31): shitate plays
+the 241-entry certificate strategy at every shitate node and
+uwate branches over every legal reply
+(`enumerate_strategy_lines`, `STRATEGY_LINES=1` in the optimal
+binary). All 1,660,319 lines mate, none undefined or
+unfinished: 1,944 end at 12 plies, 38,478 at 18, and
+1,619,897 at the full 20 (by first move: 5a4a 251,287;
+5a4b 407,815; 5a5b 397,572; 5a6a 217,571; 5a6b 345,652).
+A 20-ply line here is longest resistance against the known
+strategy, not yet both-sides-optimal in the exact
+per-position DTM sense: the certificate move is not fastest
+at every node it reaches, so filtering these lines to exact
+optimality still needs the per-position DTM classification.
+
 ## Methods surveyed
 
 - Retrograde / tablebases (chess 7-piece, xiangqi cloud
