@@ -2405,3 +2405,29 @@ next. `cargo fmt --check`, clippy with `-D warnings`,
 and the cooperative_lines and architecture tests are
 green; full `cargo test` was not run in this slot. No
 line is a strategy; uwate cooperates on every move.
+
+## Optimal 20-ply line enumeration, resumed (2026-12-31)
+
+Definition unchanged: a line is both-sides-optimal iff
+every successor's exact DTM is `remaining - 1` (shitate
+fastest, uwate longest-resisting at every position).
+Resumed the enumeration from
+`~/workspace/komaochi-optimal20.ckpt` (16,998,301
+entries) with the certificate strategy hint (241
+entries), the fixed guide ordering, and
+`TABLE_CAP=40000000`, time-boxed to 260 s. The root
+lower bound again answered from the table, and the
+whole run went into classifying the first root
+successor 5a6b: mate-within-17 is still undecided
+after roughly 105M further nodes (21 checkpoint saves
+at the 5M-node interval). The checkpoint grew to
+18,102,052 persisted entries (553 MiB), so the next
+slot resumes from strictly more exact bounds; it must
+not restart from the depth-18 checkpoint. No optimal
+lines are obtained yet, so count, full line record,
+and Pages replay remain pending; nothing here claims
+5a6b is or is not optimal. If further slots still do
+not classify 5a6b, the ordering inside the
+within-17 disproof (uwate escape moves first at AND
+nodes) is the lever, not a larger node cap alone.
+Docs only in this slot; full `cargo test` was not run.
