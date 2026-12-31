@@ -2327,3 +2327,30 @@ frontier passes the threshold instead of OOM-killing.
 Full `cargo test` was not run in this slot (docs only, no
 code changed). This is a solver-side candidate guide, not
 an exact procedure.
+
+## Cooperative lines stored as procedures (2026-12-31)
+
+Counts alone do not record a mate, so the shortest
+cooperative lines are now stored as procedures in
+`tests/cooperative_lines.rs`: all 14 distinct 12-ply
+lines of the 10-piece handicap under the 6-file
+sideways guide (shitate 2h7h, 7g7f, 7f7e, 7h7f, 7f6f,
+6f6c+; uwate first). Representative:
+`5a5b 2h7h 4c4d 7g7f 5b4c 7f7e 4c5d 7h7f 4d4e 7f6f 5d5e 6f6c+`.
+The test replays every line against the legal moves
+of its position, requires checkmate (in check, no
+legal reply; not stalemate), and ties the set to the
+exhaustive enumeration: 14 mate paths, all at ply 12,
+first-move distribution 4c4d: 8, 5a4b: 3, 5a5b: 3,
+identical for the stored lines, so the set is
+complete for this guide, not a sample. No line is a
+strategy; uwate cooperates on every move. The next
+step for longer guides is the same treatment per ply
+and first move: retain a representative USI line (or
+parent references that reconstruct one) during
+enumeration instead of counts only, starting with the
+14-ply mates. Separately, the code-11 nine-template
+checkpoint at ply 24 still needs a sharded resume,
+and a fresh checkpointed run must shard or stop once
+the frontier passes the threshold rather than
+OOM-killing, pinned by a lowered-threshold test.
