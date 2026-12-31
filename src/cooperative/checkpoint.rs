@@ -1,0 +1,301 @@
+//! Stage-boundary checkpoint for cooperative enumeration.
+//!
+//! The eighth finishing stage took 298.53 s in one process
+//! and a ninth extrapolates past one 10-minute slot, so the
+//! frontier plus accumulators are saved after every stage
+//! (one uwate reply and guide move, two plies) and a later
+//! process resumes from the saved frontier. A crash or slot
+//! end loses at most the stage in flight. Writes go to a
+//! sibling temp file and rename over the checkpoint, so a
+//! crash mid-write leaves the old checkpoint or the new
+//! one, never a torn file. The guide (target file and
+//! finishing templates) is stored and checked on resume:
+//! resuming a different guide from a saved frontier would
+//! silently mix two enumerations.
+
+use super::expand::{expand_chunk, merge_counts};
+use super::{CoopEnumeration, FastMap, State};
+use crate::handicap;
+use std::collections::BTreeMap;
+use std::io::{self, BufWriter, Write};
+use std::path::Path;
+
+// Outcome of one checkpointed run: the counts so far,
+// whether the enumeration is complete, and where the
+// saved frontier resumes (next ply, frontier size).
+#[derive(Clone, Debug)]
+pub struct CoopCheckpointOutcome {
+    // Counts accumulated up to the saved frontier.
+    pub enumeration: CoopEnumeration,
+    // True when the frontier is exhausted.
+    pub complete: bool,
+    // Ply the next run resumes at.
+    pub next_ply: usize,
+    // Distinct states in the saved frontier.
+    pub frontier_states: usize,
+}
+
+const MAGIC: &[u8; 8] = b"KCOOPCK1";
+
+// Run the enumeration, checkpointing after each stage.
+// `max_stages` bounds stages expanded in this call, so a
+// caller with a time budget stops at a stage boundary
+// with the checkpoint already saved; `None` runs to the
+// end. Without a checkpoint path this is the plain
+// enumeration and `max_stages` must be `None`.
+pub(crate) fn run_enumeration(
+    target_file: u8,
+    finish: &[&str],
+    checkpoint: Option<(&Path, Option<usize>)>,
+) -> io::Result<CoopCheckpointOutcome> {
+    assert!((1..=9).contains(&target_file) && target_file != 7);
+    assert!(finish.len() <= 9, "guide must end within 32 plies");
+    let (mut out, mut frontier, mut ply) = match checkpoint {
+        Some((path, _)) if path.exists() => load(path, target_file, finish)?,
+        _ => {
+            let start = handicap("10").expect("10-piece handicap");
+            let mut frontier: FastMap<State, u128> = FastMap::default();
+            frontier.insert(State::pack(&start, 0, false, u32::MAX), 1);
+            (
+                CoopEnumeration {
+                    target_file,
+                    ..CoopEnumeration::default()
+                },
+                frontier,
+                0usize,
+            )
+        }
+    };
+    let max_stages = checkpoint.and_then(|(_, max)| max).unwrap_or(usize::MAX);
+    assert!(max_stages > 0, "stage budget must be positive");
+    let threads = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1);
+    let mut stages_done = 0usize;
+    while !frontier.is_empty() && ply < 32 && stages_done < max_stages {
+        out.states_expanded += frontier.len();
+        let mut states: Vec<(State, u128)> = frontier.into_iter().collect();
+        // Waves of one chunk per thread, merged before the
+        // next wave: holding every chunk map at once
+        // OOM-killed the eighth-stage enumeration.
+        let chunks = if states.len() > 4096 { threads * 16 } else { 1 };
+        let size = states.len().div_ceil(chunks).max(1);
+        let mut next: FastMap<State, u128> = FastMap::default();
+        next.reserve(states.len());
+        while !states.is_empty() {
+            let mut parts: Vec<Vec<(State, u128)>> = Vec::new();
+            while parts.len() < threads && !states.is_empty() {
+                let split = states.len().saturating_sub(size);
+                parts.push(states.split_off(split));
+            }
+            let results: Vec<_> = if parts.len() == 1 {
+                vec![expand_chunk(parts.pop().unwrap(), ply, target_file, finish)]
+            } else {
+                std::thread::scope(|scope| {
+                    let handles: Vec<_> = parts
+                        .into_iter()
+                        .map(|part| {
+                            scope.spawn(move || expand_chunk(part, ply, target_file, finish))
+                        })
+                        .collect();
+                    handles.into_iter().map(|h| h.join().unwrap()).collect()
+                })
+            };
+            for (part_next, part_counts) in results {
+                merge_counts(&mut out, part_counts);
+                for (state, paths) in part_next {
+                    *next.entry(state).or_default() += paths;
+                }
+            }
+            if states.len() * 2 < states.capacity() {
+                states.shrink_to_fit();
+            }
+        }
+        frontier = next;
+        ply += 2;
+        stages_done += 1;
+        if let Some((path, _)) = checkpoint {
+            save(path, target_file, finish, &out, &frontier, ply)?;
+        }
+    }
+    Ok(CoopCheckpointOutcome {
+        complete: frontier.is_empty() || ply >= 32,
+        next_ply: ply,
+        frontier_states: frontier.len(),
+        enumeration: out,
+    })
+}
+
+// Save frontier and accumulators atomically (temp+rename).
+fn save(
+    path: &Path,
+    target_file: u8,
+    finish: &[&str],
+    out: &CoopEnumeration,
+    frontier: &FastMap<State, u128>,
+    ply: usize,
+) -> io::Result<()> {
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".tmp");
+    let tmp = std::path::PathBuf::from(tmp);
+    {
+        let mut w = BufWriter::new(std::fs::File::create(&tmp)?);
+        w.write_all(MAGIC)?;
+        w.write_all(&[target_file])?;
+        put_u64(&mut w, ply as u64)?;
+        put_u64(&mut w, finish.len() as u64)?;
+        for template in finish {
+            put_str(&mut w, template)?;
+        }
+        for value in [
+            out.mate_paths,
+            out.undefined_paths,
+            out.illegal_paths,
+            out.capture_unavailable_paths,
+            out.stalemate_paths,
+        ] {
+            put_u128(&mut w, value)?;
+        }
+        put_u64(&mut w, out.states_expanded as u64)?;
+        put_usize_map(&mut w, &out.mate_by_ply)?;
+        put_usize_map(&mut w, &out.illegal_by_stage)?;
+        put_str_map(&mut w, &out.mate_by_first)?;
+        put_str_map(&mut w, &out.total_by_first)?;
+        put_u64(&mut w, frontier.len() as u64)?;
+        for (state, paths) in frontier {
+            for word in state.words() {
+                put_u64(&mut w, word)?;
+            }
+            put_u128(&mut w, *paths)?;
+        }
+        w.flush()?;
+    }
+    std::fs::rename(&tmp, path)
+}
+
+// Load and validate a saved frontier for this exact guide.
+fn load(
+    path: &Path,
+    target_file: u8,
+    finish: &[&str],
+) -> io::Result<(CoopEnumeration, FastMap<State, u128>, usize)> {
+    let bytes = std::fs::read(path)?;
+    let mut r = Reader {
+        bytes: &bytes,
+        at: 0,
+    };
+    if r.take(8)? != MAGIC {
+        return Err(invalid("cooperative checkpoint magic mismatch"));
+    }
+    if r.u8()? != target_file {
+        return Err(invalid("cooperative checkpoint target mismatch"));
+    }
+    let ply = r.u64()? as usize;
+    let saved_finish: Vec<String> = (0..r.u64()?)
+        .map(|_| r.string())
+        .collect::<io::Result<_>>()?;
+    if saved_finish.iter().map(String::as_str).collect::<Vec<_>>() != finish {
+        return Err(invalid("cooperative checkpoint guide mismatch"));
+    }
+    let mut out = CoopEnumeration {
+        target_file,
+        mate_paths: r.u128()?,
+        undefined_paths: r.u128()?,
+        illegal_paths: r.u128()?,
+        capture_unavailable_paths: r.u128()?,
+        stalemate_paths: r.u128()?,
+        ..CoopEnumeration::default()
+    };
+    out.states_expanded = r.u64()? as usize;
+    out.mate_by_ply = r.usize_map()?;
+    out.illegal_by_stage = r.usize_map()?;
+    out.mate_by_first = r.str_map()?;
+    out.total_by_first = r.str_map()?;
+    let count = r.u64()? as usize;
+    let mut frontier: FastMap<State, u128> = FastMap::default();
+    frontier.reserve(count);
+    for _ in 0..count {
+        let mut words = [0u64; 9];
+        for word in &mut words {
+            *word = r.u64()?;
+        }
+        let paths = r.u128()?;
+        *frontier.entry(State::from_words(words)).or_default() += paths;
+    }
+    if r.at != bytes.len() {
+        return Err(invalid("cooperative checkpoint trailing bytes"));
+    }
+    Ok((out, frontier, ply))
+}
+
+fn invalid(message: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, message.to_string())
+}
+
+fn put_u64(w: &mut impl Write, value: u64) -> io::Result<()> {
+    w.write_all(&value.to_le_bytes())
+}
+fn put_u128(w: &mut impl Write, value: u128) -> io::Result<()> {
+    w.write_all(&value.to_le_bytes())
+}
+fn put_str(w: &mut impl Write, value: &str) -> io::Result<()> {
+    put_u64(w, value.len() as u64)?;
+    w.write_all(value.as_bytes())
+}
+fn put_usize_map(w: &mut impl Write, map: &BTreeMap<usize, u128>) -> io::Result<()> {
+    put_u64(w, map.len() as u64)?;
+    for (key, value) in map {
+        put_u64(w, *key as u64)?;
+        put_u128(w, *value)?;
+    }
+    Ok(())
+}
+fn put_str_map(w: &mut impl Write, map: &BTreeMap<String, u128>) -> io::Result<()> {
+    put_u64(w, map.len() as u64)?;
+    for (key, value) in map {
+        put_str(w, key)?;
+        put_u128(w, *value)?;
+    }
+    Ok(())
+}
+
+// Cursor over the checkpoint bytes; every read is bounded.
+struct Reader<'a> {
+    bytes: &'a [u8],
+    at: usize,
+}
+
+impl Reader<'_> {
+    fn take(&mut self, n: usize) -> io::Result<&[u8]> {
+        let slice = self
+            .bytes
+            .get(self.at..self.at + n)
+            .ok_or_else(|| invalid("cooperative checkpoint truncated"))?;
+        self.at += n;
+        Ok(slice)
+    }
+    fn u8(&mut self) -> io::Result<u8> {
+        Ok(self.take(1)?[0])
+    }
+    fn u64(&mut self) -> io::Result<u64> {
+        Ok(u64::from_le_bytes(self.take(8)?.try_into().unwrap()))
+    }
+    fn u128(&mut self) -> io::Result<u128> {
+        Ok(u128::from_le_bytes(self.take(16)?.try_into().unwrap()))
+    }
+    fn string(&mut self) -> io::Result<String> {
+        let len = self.u64()? as usize;
+        String::from_utf8(self.take(len)?.to_vec())
+            .map_err(|_| invalid("cooperative checkpoint bad string"))
+    }
+    fn usize_map(&mut self) -> io::Result<BTreeMap<usize, u128>> {
+        (0..self.u64()?)
+            .map(|_| Ok((self.u64()? as usize, self.u128()?)))
+            .collect()
+    }
+    fn str_map(&mut self) -> io::Result<BTreeMap<String, u128>> {
+        (0..self.u64()?)
+            .map(|_| Ok((self.string()?, self.u128()?)))
+            .collect()
+    }
+}

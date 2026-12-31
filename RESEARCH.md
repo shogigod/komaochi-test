@@ -1391,3 +1391,37 @@ stage, resume in the next slot) is the next lever
 before a ninth repetition is attempted. Full
 `cargo test` was not run in this slot. This is a
 solver-side candidate guide, not an exact procedure.
+
+## Cooperative enumeration checkpointed across slots (2026-12-31)
+
+Implemented the stage-boundary checkpoint the eighth-pin
+rerun called for, instead of starting a ninth `DdKc|DdKd`
+repetition blind: `enumerate_sideways_guide_finish_checkpointed`
+(`src/cooperative/checkpoint.rs`) saves the packed frontier
+(72-byte key plus `u128` path count per state) and all
+accumulators after every stage, atomically by temp-file
+rename, and resumes an existing checkpoint only when the
+stored target file and finishing templates match the
+requested guide exactly; a mismatch is an error, never a
+silent restart or a mixed frontier. `max_stages` bounds
+stages expanded per call, so a time-budgeted caller stops
+at a stage boundary with the checkpoint already saved.
+The gated binary `src/bin/cooperative.rs`
+(`CHECKPOINT=<path> cooperative <target> <max-stages|->
+<template,...>`) is the entry point; the architecture test
+pins it to the checkpoint gate. Verified: a new test stops
+target 6 after three stages (`next_ply=6`, frontier
+non-empty), resumes in a fresh call, and reproduces the
+plain enumeration exactly (mate 14, total 8,760,659), and
+refuses a different guide; the binary smoke run did the
+same across two processes (complete, mate 14, 0.72 s
+resume). Clippy and the architecture gate are green; the
+target-1 fallback pin reproduces exactly. Full
+`cargo test` was not run in this slot. Next slot runs the
+ninth repetition checkpointed in two calls (15 stages,
+then resume for the last stage) with the eighth-stage
+templates plus one more `DdKc|DdKd`, target 1; per-stage
+save cost on the large frontier is unmeasured, so watch
+the first call's elapsed time against the 298.53 s
+eighth-stage baseline. This is a solver-side candidate
+guide, not an exact procedure.

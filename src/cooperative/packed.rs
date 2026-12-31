@@ -64,6 +64,16 @@ impl PackedState {
         PackedState(words)
     }
 
+    // Raw words, for checkpoint serialisation.
+    pub(crate) fn words(self) -> [u64; 9] {
+        self.0
+    }
+
+    // Rebuild from checkpoint words.
+    pub(crate) fn from_words(words: [u64; 9]) -> PackedState {
+        PackedState(words)
+    }
+
     // Unpack back to the DP state tuple.
     pub(crate) fn unpack(self) -> (Position, u8, bool, u32) {
         let words = self.0;

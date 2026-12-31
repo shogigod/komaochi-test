@@ -29,7 +29,7 @@ use crate::guide::{GuideDecision, quoted_guide_move};
 use crate::position::{
     ROOK, SHITATE, UWATE, cell_kind, cell_owner, cell_promoted, file_of, rank_of,
 };
-use crate::{Move, Position, handicap, is_legal_move, pseudo_moves_into};
+use crate::{Move, Position, is_legal_move, pseudo_moves_into};
 use std::collections::{BTreeMap, HashMap};
 use std::hash::{BuildHasherDefault, Hasher};
 
@@ -75,11 +75,13 @@ impl Hasher for FxHasher {
 // Frontier map with the fast hasher.
 pub(crate) type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<FxHasher>>;
 
+mod checkpoint;
 mod expand;
 mod packed;
 #[cfg(test)]
 mod tests;
-use expand::{expand_chunk, merge_counts};
+pub use checkpoint::CoopCheckpointOutcome;
+use checkpoint::run_enumeration;
 
 // Terminal path counts for one sideways target file.
 #[derive(Clone, Default, PartialEq, Eq, Debug)]
@@ -240,69 +242,25 @@ pub fn enumerate_sideways_guide(target_file: u8) -> CoopEnumeration {
 // (scoped threads, counts merged exactly); small ones run
 // sequentially, so results are identical either way.
 pub fn enumerate_sideways_guide_finish(target_file: u8, finish: &[&str]) -> CoopEnumeration {
-    assert!((1..=9).contains(&target_file) && target_file != 7);
-    assert!(finish.len() <= 9, "guide must end within 32 plies");
-    let mut out = CoopEnumeration {
-        target_file,
-        ..CoopEnumeration::default()
-    };
-    let start = handicap("10").expect("10-piece handicap");
-    let mut frontier: FastMap<State, u128> = FastMap::default();
-    frontier.insert(State::pack(&start, 0, false, u32::MAX), 1);
-    let threads = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(1);
-    let mut ply = 0usize;
-    while !frontier.is_empty() && ply < 32 {
-        out.states_expanded += frontier.len();
-        let mut states: Vec<(State, u128)> = frontier.into_iter().collect();
-        // Expand in waves of one chunk per thread and merge
-        // each wave before expanding the next: holding every
-        // chunk map plus the merged frontier at once OOM-killed
-        // the eighth-stage enumeration (frontier ~10M states,
-        // 6 GiB limit), while a wave bounds the duplicate
-        // chunk maps to 1/16 of the frontier.
-        let chunks = if states.len() > 4096 { threads * 16 } else { 1 };
-        let size = states.len().div_ceil(chunks).max(1);
-        let mut next: FastMap<State, u128> = FastMap::default();
-        // Reserve the next frontier up front: growing by
-        // doubling holds the old and new tables together at
-        // the largest frontier, on top of the states vector.
-        next.reserve(states.len());
-        while !states.is_empty() {
-            let mut parts: Vec<Vec<(State, u128)>> = Vec::new();
-            while parts.len() < threads && !states.is_empty() {
-                let split = states.len().saturating_sub(size);
-                parts.push(states.split_off(split));
-            }
-            let results: Vec<_> = if parts.len() == 1 {
-                vec![expand_chunk(parts.pop().unwrap(), ply, target_file, finish)]
-            } else {
-                std::thread::scope(|scope| {
-                    let handles: Vec<_> = parts
-                        .into_iter()
-                        .map(|part| {
-                            scope.spawn(move || expand_chunk(part, ply, target_file, finish))
-                        })
-                        .collect();
-                    handles.into_iter().map(|h| h.join().unwrap()).collect()
-                })
-            };
-            for (part_next, part_counts) in results {
-                merge_counts(&mut out, part_counts);
-                for (state, paths) in part_next {
-                    *next.entry(state).or_default() += paths;
-                }
-            }
-            // Release the drained half of the states vector:
-            // split_off keeps the full capacity alive beside
-            // the growing next frontier for the whole stage.
-            if states.len() * 2 < states.capacity() {
-                states.shrink_to_fit();
-            }
-        }
-        frontier = next;
-        ply += 2;
-    }
-    out
+    run_enumeration(target_file, finish, None)
+        .expect("plain enumeration does no checkpoint I/O")
+        .enumeration
+}
+
+// Checkpointed enumeration spanning processes: after every
+// stage the frontier and accumulators are saved atomically
+// to `checkpoint` (outside the repo), and an existing
+// checkpoint for the same guide resumes instead of starting
+// over. `max_stages` bounds stages expanded in this call,
+// so a time-budgeted caller stops at a stage boundary with
+// the checkpoint saved; the outcome says whether the
+// enumeration is complete and where it resumes. A guide
+// mismatch on resume is an error, never a silent restart.
+pub fn enumerate_sideways_guide_finish_checkpointed(
+    target_file: u8,
+    finish: &[&str],
+    checkpoint: &std::path::Path,
+    max_stages: Option<usize>,
+) -> std::io::Result<CoopCheckpointOutcome> {
+    run_enumeration(target_file, finish, Some((checkpoint, max_stages)))
 }
