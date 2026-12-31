@@ -754,3 +754,39 @@ five-stage row are pinned in `tests/cooperative.rs`,
 replacing the three-stage pin so the suite does not
 grow another full enumeration. This is a solver-side
 candidate guide, not an exact procedure.
+
+## Cooperative enumeration, illegal paths by stage (2026-12-31)
+
+`CoopEnumeration` now also counts illegal paths by guide
+stage (0-4 quoted guide, 5 sideways, 6 promotion, 7+
+finishing templates). Probed every target file with the
+three-stage fallback finish (`TcKb|TcKc`, `DbDc|DcKb`,
+`DcKb|DbDc`) against every uwate reply; capture-unavailable
+is 16 and stalemate 0 in every row:
+
+| Target | Mate | Undefined | Illegal stage 5 | 6 | 7 | 8 | 9 | Total |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 2,049,948 | 1,097,730 | 59,798 | 2,816,028 | 62,303,091 | 3,277,372 | 11,987,138 | 83,591,122 |
+| 2 | 276 | 1,221,373 | 49,916 | 2,858,904 | 52,194,089 | 8,926,632 | 21,702,529 | 86,953,736 |
+| 3 | 842,564 | 3,811,814 | 40,018 | 2,872,776 | 36,724,701 | 13,452,548 | 23,302,027 | 81,046,465 |
+| 4 | 24,331 | 3,554,241 | 30,118 | 3,027,465 | 23,042,871 | 17,891,817 | 15,976,162 | 63,547,022 |
+| 5 | 684,301 | 3,620,117 | 19,949 | 3,078,609 | 16,493,414 | 18,320,673 | 12,651,472 | 54,868,552 |
+| 6 | 191,660 | 3,872,094 | 9,677 | 3,092,813 | 22,721,365 | 19,062,726 | 18,162,841 | 67,113,193 |
+| 8 | 13,919 | 4,996,497 | 9,425 | 3,001,278 | 54,521,437 | 9,868,669 | 24,662,665 | 97,073,907 |
+| 9 | 840 | 1,370,224 | 19,339 | 2,958,535 | 66,500,524 | 4,755,285 | 14,935,890 | 90,540,654 |
+
+Stage 2 contributes exactly 1 illegal path at every
+target. The sideways stage 5 and promotion stage 6 are
+small (under 3.1M each); branches die overwhelmingly at
+stage 7, the first finishing template, even with the
+`TcKb|TcKc` fallback: 62,303,091 of target 1's
+80,443,428 illegal paths never get a legal first finish,
+so in those branches the dragon is gone, off rank c, or
+blocked from both named squares. Target choice by king
+file cannot recover stage-7 mass at the best target
+unless the first finish itself gains alternatives that
+do not assume the dragon on rank c (for example a drop
+or a bishop/horse move). Targets 2 and 9 mate almost
+nothing (276 and 840) despite similar totals, so mate
+mass is concentrated at targets 1, 3, 5. This is a
+solver-side candidate guide, not an exact procedure.

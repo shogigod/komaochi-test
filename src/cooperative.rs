@@ -49,6 +49,10 @@ pub struct CoopEnumeration {
     pub undefined_paths: u128,
     // Paths where a fixed guide move is illegal.
     pub illegal_paths: u128,
+    // Illegal paths by guide stage (0-4 quoted guide,
+    // 5 sideways, 6 promotion, 7+ finishing templates),
+    // so the stage where branches die is visible.
+    pub illegal_by_stage: BTreeMap<usize, u128>,
     // Paths where the quoted capture is unavailable.
     pub capture_unavailable_paths: u128,
     // Paths where uwate has no legal move but is not in
@@ -241,8 +245,9 @@ fn play_guide(
                 }
                 return;
             }
-            GuideDecision::Illegal { .. } => {
+            GuideDecision::Illegal { stage } => {
                 out.illegal_paths += paths;
+                *out.illegal_by_stage.entry(stage).or_default() += paths;
                 *out.total_by_first.entry(first).or_default() += paths;
                 return;
             }

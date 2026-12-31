@@ -215,6 +215,7 @@ fn sideways_guide_fallback_finish_target_1() {
     assert_eq!(e.mate_by_ply.values().sum::<u128>(), e.mate_paths);
     assert_eq!(e.mate_by_first.values().sum::<u128>(), e.mate_paths);
     assert_eq!(e.total_by_first.values().sum::<u128>(), e.total_paths());
+    assert_eq!(e.illegal_by_stage.values().sum::<u128>(), e.illegal_paths);
     assert!(e.mate_by_ply.keys().all(|&ply| ply <= 32));
     assert_eq!(e.mate_paths, 2_061_170);
     assert_eq!(e.mate_by_ply.get(&14), Some(&240_444));
