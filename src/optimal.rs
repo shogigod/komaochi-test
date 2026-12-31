@@ -1,0 +1,142 @@
+//! Enumeration of every both-sides-optimal mate line.
+//!
+//! Definition, fixed before counting: at a position whose
+//! exact DTM is `remaining`, a move is optimal iff the
+//! successor's exact DTM is `remaining - 1`. Shitate moves
+//! are therefore fastest and uwate moves longest-resisting
+//! at every position on the line, not only in total length.
+//! A successor is pinned to exactly `remaining - 1` by two
+//! exact bounded searches: mate within `remaining - 1` and
+//! no mate within `remaining - 3` (mate parity is fixed by
+//! the side to move, so `remaining - 2` cannot be the DTM
+//! of a mated successor). Bounds already in the table answer
+//! either search without re-searching, so a checkpoint from
+//! the depth-18 disproof is the resume state: re-running
+//! re-walks only what the table cannot already decide.
+
+use crate::{FastBuildHasher, MateSolver, Move, Position, SearchOutcome, apply, legal_moves};
+use std::collections::HashMap;
+use std::rc::Rc;
+
+// Suffix lines from one position, shared across the DAG:
+// king shuttles converge, and cloning suffixes per parent
+// would multiply memory by the number of parents.
+type Suffixes = Rc<Vec<Vec<Move>>>;
+
+impl MateSolver {
+    // Every optimal line of exactly `dtm` plies from `pos`,
+    // whose exact DTM the caller asserts is `dtm`. None when
+    // the search aborted (node cap) or a position on an
+    // optimal path has no optimal move, which would refute
+    // the asserted DTM; a partial enumeration is never
+    // returned as if complete.
+    pub fn optimal_lines(&mut self, pos: &Position, dtm: u32) -> Option<Vec<Vec<Move>>> {
+        assert!(!self.is_limited(), "optimal lines are exact-only");
+        self.sync_table_capacity();
+        if let Err(e) = self.load_checkpoint() {
+            eprintln!("checkpoint load failed, ignoring file: {e}");
+        }
+        // Lower bound is checked, not asserted: no mate
+        // within dtm - 2. The upper bound (mate within dtm)
+        // is the caller's assertion, e.g. the 20-ply
+        // strategy certificate; re-proving it by search is
+        // exactly what the certificate exists to avoid.
+        if dtm >= 2 && self.prove_within_loaded(pos, dtm - 2) != SearchOutcome::Disproven {
+            if let Err(e) = self.save_checkpoint() {
+                eprintln!("checkpoint save failed: {e}");
+            }
+            return None;
+        }
+        let mut memo: HashMap<(Position, u32), Suffixes, FastBuildHasher> = HashMap::default();
+        let lines = self.optimal_suffixes(pos, dtm, &mut memo);
+        if let Err(e) = self.save_checkpoint() {
+            eprintln!("checkpoint save failed: {e}");
+        }
+        lines.map(|suffixes| (*suffixes).clone())
+    }
+
+    // Optimal suffixes from `pos` with exact DTM `remaining`.
+    fn optimal_suffixes(
+        &mut self,
+        pos: &Position,
+        remaining: u32,
+        memo: &mut HashMap<(Position, u32), Suffixes, FastBuildHasher>,
+    ) -> Option<Suffixes> {
+        if remaining == 0 {
+            // Terminal: uwate to move with no legal move.
+            return legal_moves(pos)
+                .is_empty()
+                .then(|| Rc::new(vec![Vec::new()]));
+        }
+        if let Some(hit) = memo.get(&(*pos, remaining)) {
+            return Some(Rc::clone(hit));
+        }
+        let mut lines: Vec<Vec<Move>> = Vec::new();
+        for mv in legal_moves(pos) {
+            if remaining >= 12 {
+                eprintln!(
+                    "optimal: checking remaining={} move {} nodes={}",
+                    remaining,
+                    mv.to_usi(),
+                    self.nodes
+                );
+            }
+            let next = apply(pos, mv);
+            if !self.successor_is_optimal(&next, remaining) {
+                if self.aborted {
+                    return None;
+                }
+                continue;
+            }
+            let suffixes = self.optimal_suffixes(&next, remaining - 1, memo)?;
+            for suffix in suffixes.iter() {
+                let mut line = Vec::with_capacity(remaining as usize);
+                line.push(mv);
+                line.extend_from_slice(suffix);
+                lines.push(line);
+            }
+            if remaining >= 4 {
+                eprintln!(
+                    "optimal: remaining={} move {} lines_so_far={} nodes={}",
+                    remaining,
+                    mv.to_usi(),
+                    lines.len(),
+                    self.nodes
+                );
+            }
+        }
+        if lines.is_empty() {
+            return None;
+        }
+        let shared = Rc::new(lines);
+        memo.insert((*pos, remaining), Rc::clone(&shared));
+        Some(shared)
+    }
+
+    // Successor exact DTM is `remaining - 1`: proven within
+    // it, disproven within `remaining - 3`. The cheaper
+    // refutation runs first for the side that usually fails
+    // it: uwate successors are usually mated faster (proven
+    // within `remaining - 3` excludes), shitate successors
+    // usually escape (disproven within `remaining - 1`
+    // excludes); either way both bounds are exact searches
+    // against the shared table.
+    fn successor_is_optimal(&mut self, next: &Position, remaining: u32) -> bool {
+        if remaining >= 3 && next.turn == crate::SHITATE {
+            // Uwate just moved: optimal only if no faster mate.
+            if self.prove_within_loaded(next, remaining - 3) == SearchOutcome::Proven {
+                return false;
+            }
+            if self.aborted {
+                return false;
+            }
+        }
+        if self.prove_within_loaded(next, remaining - 1) != SearchOutcome::Proven {
+            return false;
+        }
+        if remaining < 3 {
+            return true;
+        }
+        self.prove_within_loaded(next, remaining - 3) == SearchOutcome::Disproven
+    }
+}

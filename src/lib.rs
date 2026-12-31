@@ -26,6 +26,7 @@ mod lazy_smp;
 mod mate1;
 mod movegen;
 mod movetype;
+mod optimal;
 mod ordering;
 mod position;
 mod probe;
