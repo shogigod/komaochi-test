@@ -2296,3 +2296,34 @@ judging the tie-break. `cargo fmt --check`, clippy with
 `-D warnings`, and the cooperative unit tests are green;
 full `cargo test` was not run in this slot. This is a
 solver-side candidate guide, not an exact procedure.
+
+## Cooperative enumeration, code 11 nine-template OOM (2026-12-31)
+
+Started the nine-template extension of code 11 (the
+per-position undefendable sideways target: `TcKb|TcKc|TcTr|TcTa`,
+`DdKb|DdKd`, then seven `DdKc|DdKd`) from a fresh checkpoint.
+The process was OOM-killed (exit 137) during the stage after
+the ply-24 checkpoint save, so no complete counts exist and
+the same unbounded command must not simply be rerun: the
+sharded expansion only engages when resuming a saved frontier
+above 2,000,000 states, while a fresh in-memory run keeps
+expanding in memory past that threshold. The saved checkpoint
+(`~/workspace/komaochi-checkpoints/coop-cond11-ninth.ckpt`,
+948 MiB, version 2) header records next ply 24, frontier
+17,742,132 states, states expanded 15,116,751, mate so far
+57,952,966 (by ply 14: 131,098; 16: 1,409,579; 18: 317,285;
+20: 3,116,326; 22: 10,963,850; 24: 42,014,828, summing to
+the mate total), undefined 0 (tallied only at guide end),
+illegal 10,163,147,302 (illegal by stage sums to this,
+ending at stage 12: 8,425,286,659), capture-unavailable 16,
+stalemate 0. First move led by 8c8d: 6,333,318. Against
+fixed target 1 at ply 24 in its nine-template run the mate
+mass was already far larger, so code 11 is not obviously
+converting more; the exact comparison needs completion.
+Next slot resumes this checkpoint one stage at a time (the
+resume engages the sharded path) toward ply 32, and should
+also make a fresh checkpointed run stop or shard once the
+frontier passes the threshold instead of OOM-killing.
+Full `cargo test` was not run in this slot (docs only, no
+code changed). This is a solver-side candidate guide, not
+an exact procedure.
