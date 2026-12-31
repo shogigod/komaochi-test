@@ -1004,3 +1004,36 @@ next lever is earlier in the guide (the sideways target
 or the stage-7/8 choice), not a later finish. The pinned
 counts in `tests/cooperative.rs` are unchanged. This is
 a solver-side candidate guide, not an exact procedure.
+
+## Cooperative enumeration, stage-7 rank-a alternative (2026-12-31)
+
+Probed stage-7/8/9 alternatives around the three-stage
+finish (`TcKb|TcKc|TcTr`, `DdKb|DdKd`, `DdKc|DdKd`,
+mate 2,125,833 at target 1), against every uwate reply;
+capture-unavailable is 16 and stalemate 0 in every row:
+
+| Variant | Mate paths | Undefined | Illegal stage 7 | 8 | 9 | Total paths | States |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| stage 8 `DdKc` first | 320,199 | 125,645,205 | 5,286,554 | 3,699,115 | 201,312,084 | 339,139,000 | 920,466 |
+| stage 8 `DdKa` first | 2,125,833 | 101,565,613 | 5,286,554 | 3,699,115 | 212,353,756 | 327,906,714 | 916,140 |
+| stage 8 `DdKr` first | 2,125,833 | 100,852,727 | 5,286,554 | 3,755,303 | 212,353,516 | 327,249,776 | 914,740 |
+| stage 9 `DdKr` second | 2,125,833 | 100,852,727 | 5,286,554 | 3,755,303 | 212,353,516 | 327,249,776 | 914,740 |
+| stage 7 `TcTa` fourth | 2,382,263 | 303,297,624 | 213,907 | 3,764,096 | 226,177,843 | 538,711,576 | 1,057,589 |
+
+`TcTa` is the converting alternative the saturation
+result missed: sliding the dragon along the target file
+to rank a, where no earlier alternative is legal, cuts
+stage-7 illegal from 5,286,554 to 213,907 and mates
+256,430 more paths (plies 14: 241,002; 16: 1,772,489;
+18: 367,260; 20: 1,512), all of the gain at ply 18 or
+later through the existing `DdKb`/`DdKc` stages. By
+contrast `DdKc` ahead of `DdKb` at stage 8 collapses
+mate to 320,199 (rank b must come first), `DdKa` first
+mates no more, and `DdKr` is never the first legal
+alternative at either stage (counts identical to
+baseline). Exact counts for the `TcTa` row are pinned in
+`tests/cooperative.rs`, replacing the previous pin. The
+next probe is a fifth stage-7 alternative or a fourth
+finishing stage after `TcTa`, since undefined mass is
+now 303,297,624. This is a solver-side candidate guide,
+not an exact procedure.
