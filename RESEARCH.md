@@ -817,3 +817,41 @@ first finish needs an alternative that mates or
 checks in far-king branches (for example a drop or
 bishop/horse move), not another dragon step. This is
 a solver-side candidate guide, not an exact procedure.
+
+## Cooperative enumeration, stage-7 checking alternatives (2026-12-31)
+
+Probed the checking alternatives named above as the third
+alternative at the first finishing stage (target 1, single
+finishing stage), and also ahead of the slide
+(`TcKb|P*Kb|TcKc`, `TcKb|8hKa+|TcKc`), against every uwate
+reply. The single-stage baseline `TcKb|TcKc` already mates
+244,476 paths (ply 14: 240,444; ply 16: 4,032), so the
++294 over `TcKb` alone (244,182) comes from the slide
+itself, not from a third alternative. Capture-unavailable
+is 16 and stalemate 0 in every row:
+
+| Finish | Mate paths | Undefined | Illegal stage 7 | Total paths |
+| --- | ---: | ---: | ---: | ---: |
+| TcKb\|TcKc | 244,476 | 7,678,012 | 62,303,091 | 73,101,422 |
+| TcKb\|TcKc\|P*Kb | 244,476 | 8,153,038 | 61,828,065 | 73,101,422 |
+| TcKb\|TcKc\|P*Kc | 244,476 | 8,318,893 | 61,662,210 | 73,101,422 |
+| TcKb\|TcKc\|8hKa+ | 244,476 | 7,680,344 | 62,300,759 | 73,101,422 |
+| TcKb\|TcKc\|TcTb | 244,476 | 69,914,326 | 66,777 | 73,101,422 |
+
+Pawn drops on the king file (`P*Kb`, `P*Kc`) and the
+bishop promotion `8hKa+` mate in zero additional paths,
+whether placed after the slide or ahead of it (the
+ahead-of-slide rows give identical counts to the
+after-slide rows), and they rescue under 0.7M of the
+62,303,091 stage-7 illegal paths into undefined, against
+62,236,314 rescued by the dragon step `TcTb`. Shitate's
+hand in these branches holds at most pawns (uwate has
+only king and pawns), so no gold/silver drop exists to
+try, and the bishop diagonal to 1a is blocked or
+non-checking wherever the slide is blocked. The stage-7
+mass is therefore not recoverable by a checking
+alternative in the current template language; the next
+lever is a template that names the king's rank as well as
+its file, or a target chosen by the king's file before
+the sideways stage. This is a solver-side candidate
+guide, not an exact procedure.
