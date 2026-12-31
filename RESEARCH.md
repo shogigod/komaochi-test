@@ -2082,3 +2082,37 @@ extension decides whether this shape is kept); full
 `cargo test` was not run in this slot (docs only, no code
 changed). This is a solver-side candidate guide, not an
 exact procedure.
+
+## Cooperative enumeration, bishop insertion extension OOM (2026-12-31)
+
+Started the nine-template extension of the inserted
+`8h3c+` guide at target 1 (`8h3c+`,
+`TcKb|TcKc|TcTr|TcTa`, `DdKb|DdKd`, then six
+`DdKc|DdKd`) from a fresh checkpoint, stage-bounded to
+12 stages. The run was OOM-killed during the stage after
+the ply-22 checkpoint save, so no complete counts exist
+for the extension and the same command must not simply
+be rerun. The saved checkpoint
+(`~/workspace/komaochi-checkpoints/coop-s7bishop-insert9.ckpt`,
+1.6 GiB) header records next ply 22, frontier
+18,737,217 states, states expanded 6,060,606, mate so
+far 198,862,648, undefined 0 (tallied only at guide
+end), illegal 2,826,881,312, capture-unavailable 16,
+stalemate 0. Mate by ply: 16: 37,026,088;
+18: 127,262,553; 20: 5,413,633; 22: 29,160,374 (sums
+to the mate total; the ply-14 and ply-22 small mates
+of the four-template guide come from branches skipping
+the conditional capture, which reach each stage two
+plies earlier and are not yet tallied here). First move
+led by 8c8d: 20,330,816. Illegal by stage ends at
+stage 11: 1,658,212,171 (stage 10: 1,017,591,011).
+The frontier at ply 22 is already 18.7M states against
+6.77M states expanded for the whole five-template
+guide, so the extension's cost is memory, not time:
+the next step is reducing peak memory in frontier
+expansion (the frontier map, the collected state vector,
+and the next map coexist) before resuming this
+checkpoint, not another guide variant. Full
+`cargo test` was not run in this slot (docs only, no
+code changed). This is a solver-side candidate guide,
+not an exact procedure.
