@@ -790,3 +790,30 @@ or a bishop/horse move). Targets 2 and 9 mate almost
 nothing (276 and 840) despite similar totals, so mate
 mass is concentrated at targets 1, 3, 5. This is a
 solver-side candidate guide, not an exact procedure.
+
+## Cooperative enumeration, stage-7 third alternative (2026-12-31)
+
+Probed a third alternative at the first finishing stage
+(target 1, single finishing stage so the counts are
+immediate): `TcKb|TcKc|TcTb` and `TcKb|TcKc|1c2b`,
+against every uwate reply. Both give identical counts:
+mate 244,476 paths (ply 14: 240,444; ply 16: 4,032),
+undefined 69,914,326, illegal 2,942,604 (stage 7:
+66,777), capture-unavailable 16, stalemate 0, total
+73,101,422. Against `TcKb` alone (mate 244,182,
+undefined 824,462, illegal 72,032,762) the fallback
+alternatives rescue almost all stage-7 illegal mass
+into undefined, but mate only 294 more paths: the
+rescued branches are far-king branches where a dragon
+step to rank b does not mate. Adding the usual
+follow-up stages (`DbDc|DcKb`, `DcKb|DbDc`) after
+`TcKb|TcKc|TcTb` did not finish within about
+3.5 minutes in this slot and was killed, consistent
+with the undefined explosion seen at target 3
+(343,389,893 undefined with a `TcTb` third
+alternative). A third alternative that merely keeps
+the dragon alive is therefore not the lever; the
+first finish needs an alternative that mates or
+checks in far-king branches (for example a drop or
+bishop/horse move), not another dragon step. This is
+a solver-side candidate guide, not an exact procedure.
