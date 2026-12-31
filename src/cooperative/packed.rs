@@ -53,7 +53,7 @@ fn get_bits(words: &[u64; 6], offset: usize, width: u32) -> u64 {
 }
 
 // Frontier key: packed position, stage, flag, first move.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub(crate) struct PackedState([u64; 6]);
 
 impl PackedState {

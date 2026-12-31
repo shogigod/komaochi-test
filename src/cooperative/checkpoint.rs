@@ -16,12 +16,14 @@
 use super::expand::{expand_chunk, merge_counts};
 use super::{CoopEnumeration, FastMap, State};
 use crate::handicap;
-use std::collections::BTreeMap;
 use std::io::{self, BufWriter, Write};
 use std::path::Path;
 
+mod format;
 mod reader;
+mod sharded;
 
+use format::{put_u64, write_header};
 use reader::{Reader, invalid};
 
 // Outcome of one checkpointed run: the counts so far,
@@ -41,6 +43,8 @@ pub struct CoopCheckpointOutcome {
 
 const MAGIC: &[u8; 8] = b"KCOOPCK2";
 const LEGACY_MAGIC: &[u8; 8] = b"KCOOPCK1";
+// Saved frontiers above this many states expand sharded.
+const SHARD_THRESHOLD: usize = 2_000_000;
 
 // Run the enumeration, checkpointing after each stage.
 // `max_stages` bounds stages expanded in this call, so a
@@ -61,6 +65,28 @@ pub(crate) fn run_enumeration(
             || ((1..=9).contains(&target_file) && target_file != 7)
     );
     assert!(finish.len() <= 9, "guide must end within 32 plies");
+    // Large saved frontiers expand sharded (streaming input,
+    // successors spilled to disk shards) instead of loading
+    // both frontier maps (the ply-22 OOM), one stage per
+    // iteration; a shrunken frontier continues in memory.
+    let mut stage_budget = checkpoint.and_then(|(_, max)| max).unwrap_or(usize::MAX);
+    assert!(stage_budget > 0, "stage budget must be positive");
+    if let Some((path, _)) = checkpoint {
+        while path.exists() {
+            let header = load_header(path, target_file, finish)?;
+            if header.count <= SHARD_THRESHOLD {
+                break;
+            }
+            let threads = std::thread::available_parallelism()
+                .map(|n| n.get())
+                .unwrap_or(1);
+            let outcome = sharded::sharded_stage(path, target_file, finish, header, threads)?;
+            stage_budget -= 1;
+            if outcome.complete || stage_budget == 0 {
+                return Ok(outcome);
+            }
+        }
+    }
     let (mut out, mut frontier, mut ply) = match checkpoint {
         Some((path, _)) if path.exists() => load(path, target_file, finish)?,
         _ => {
@@ -77,8 +103,7 @@ pub(crate) fn run_enumeration(
             )
         }
     };
-    let max_stages = checkpoint.and_then(|(_, max)| max).unwrap_or(usize::MAX);
-    assert!(max_stages > 0, "stage budget must be positive");
+    let max_stages = stage_budget;
     let threads = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(1);
@@ -155,27 +180,7 @@ fn save(
     let tmp = std::path::PathBuf::from(tmp);
     {
         let mut w = BufWriter::with_capacity(1 << 20, std::fs::File::create(&tmp)?);
-        w.write_all(MAGIC)?;
-        w.write_all(&[target_file])?;
-        put_u64(&mut w, ply as u64)?;
-        put_u64(&mut w, finish.len() as u64)?;
-        for template in finish {
-            put_str(&mut w, template)?;
-        }
-        for value in [
-            out.mate_paths,
-            out.undefined_paths,
-            out.illegal_paths,
-            out.capture_unavailable_paths,
-            out.stalemate_paths,
-        ] {
-            put_u128(&mut w, value)?;
-        }
-        put_u64(&mut w, out.states_expanded as u64)?;
-        put_usize_map(&mut w, &out.mate_by_ply)?;
-        put_usize_map(&mut w, &out.illegal_by_stage)?;
-        put_str_map(&mut w, &out.mate_by_first)?;
-        put_str_map(&mut w, &out.total_by_first)?;
+        write_header(&mut w, target_file, finish, out, ply)?;
         put_u64(&mut w, frontier.len() as u64)?;
         for (state, paths) in frontier {
             for word in state.words() {
@@ -188,12 +193,19 @@ fn save(
     std::fs::rename(&tmp, path)
 }
 
-// Load and validate a saved frontier for this exact guide.
-fn load(
-    path: &Path,
-    target_file: u8,
-    finish: &[&str],
-) -> io::Result<(CoopEnumeration, FastMap<State, u64>, usize)> {
+// Saved checkpoint header with the reader positioned at
+// the frontier entries, for streaming expansion.
+struct Header {
+    out: CoopEnumeration,
+    ply: usize,
+    count: usize,
+    legacy: bool,
+    reader: Reader,
+}
+
+// Load and validate the header for this exact guide,
+// leaving the frontier unread for the caller.
+fn load_header(path: &Path, target_file: u8, finish: &[&str]) -> io::Result<Header> {
     // Streaming load: the ninth-stage checkpoint is 1.8 GiB,
     // so the whole file must not sit beside the frontier map.
     let mut r = Reader::open(path)?;
@@ -230,62 +242,55 @@ fn load(
     out.mate_by_first = r.str_map()?;
     out.total_by_first = r.str_map()?;
     let count = r.u64()? as usize;
+    Ok(Header {
+        out,
+        ply,
+        count,
+        legacy,
+        reader: r,
+    })
+}
+
+// Read one frontier entry. Version 1 stored nine-word dense
+// keys and u128 path counts; version 2 stores six-word
+// sparse keys and u64 counts. Legacy entries convert on
+// load, so a saved frontier resumes in place.
+fn read_entry(r: &mut Reader, legacy: bool) -> io::Result<(State, u64)> {
+    if legacy {
+        let mut words = [0u64; 9];
+        for word in &mut words {
+            *word = r.u64()?;
+        }
+        let paths = u64::try_from(r.u128()?)
+            .map_err(|_| invalid("cooperative checkpoint paths exceed u64"))?;
+        Ok((State::from_legacy_words(words), paths))
+    } else {
+        let mut words = [0u64; 6];
+        for word in &mut words {
+            *word = r.u64()?;
+        }
+        Ok((State::from_words(words), r.u64()?))
+    }
+}
+
+// Load and validate a saved frontier for this exact guide.
+fn load(
+    path: &Path,
+    target_file: u8,
+    finish: &[&str],
+) -> io::Result<(CoopEnumeration, FastMap<State, u64>, usize)> {
+    let mut header = load_header(path, target_file, finish)?;
     let mut frontier: FastMap<State, u64> = FastMap::default();
-    frontier.reserve(count);
-    for _ in 0..count {
-        // Version 1 stored nine-word dense keys and u128
-        // path counts; version 2 stores six-word sparse
-        // keys and u64 counts. Legacy entries convert on
-        // load, so a saved frontier resumes in place.
-        let (state, paths) = if legacy {
-            let mut words = [0u64; 9];
-            for word in &mut words {
-                *word = r.u64()?;
-            }
-            let paths = u64::try_from(r.u128()?)
-                .map_err(|_| invalid("cooperative checkpoint paths exceed u64"))?;
-            (State::from_legacy_words(words), paths)
-        } else {
-            let mut words = [0u64; 6];
-            for word in &mut words {
-                *word = r.u64()?;
-            }
-            (State::from_words(words), r.u64()?)
-        };
+    frontier.reserve(header.count);
+    for _ in 0..header.count {
+        let (state, paths) = read_entry(&mut header.reader, header.legacy)?;
         let slot = frontier.entry(state).or_default();
         *slot = slot
             .checked_add(paths)
             .ok_or_else(|| invalid("cooperative checkpoint paths exceed u64"))?;
     }
-    if r.has_more()? {
+    if header.reader.has_more()? {
         return Err(invalid("cooperative checkpoint trailing bytes"));
     }
-    Ok((out, frontier, ply))
-}
-
-fn put_u64(w: &mut impl Write, value: u64) -> io::Result<()> {
-    w.write_all(&value.to_le_bytes())
-}
-fn put_u128(w: &mut impl Write, value: u128) -> io::Result<()> {
-    w.write_all(&value.to_le_bytes())
-}
-fn put_str(w: &mut impl Write, value: &str) -> io::Result<()> {
-    put_u64(w, value.len() as u64)?;
-    w.write_all(value.as_bytes())
-}
-fn put_usize_map(w: &mut impl Write, map: &BTreeMap<usize, u128>) -> io::Result<()> {
-    put_u64(w, map.len() as u64)?;
-    for (key, value) in map {
-        put_u64(w, *key as u64)?;
-        put_u128(w, *value)?;
-    }
-    Ok(())
-}
-fn put_str_map(w: &mut impl Write, map: &BTreeMap<String, u128>) -> io::Result<()> {
-    put_u64(w, map.len() as u64)?;
-    for (key, value) in map {
-        put_str(w, key)?;
-        put_u128(w, *value)?;
-    }
-    Ok(())
+    Ok((header.out, frontier, header.ply))
 }

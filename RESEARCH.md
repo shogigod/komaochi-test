@@ -2181,3 +2181,37 @@ instead of two full frontier maps. Full `cargo test`
 was not run in this slot (docs only, no code changed).
 This is a solver-side candidate guide, not an exact
 procedure.
+
+## Cooperative enumeration, sharded frontier expansion (2026-12-31)
+
+Implemented the sharded expansion the ply-22 OOM called
+for. A saved frontier above 2,000,000 states now streams
+from the checkpoint in 131,072-state chunks (one wave per
+thread), each chunk deduplicates in its own map as before,
+and successor entries (56 bytes) append to 64 on-disk
+shard files beside the checkpoint, chosen by successor
+hash so duplicates share a shard. Then one shard at a
+time is read, sorted, deduplicated with path counts
+summed, and streamed into the next version-2 checkpoint;
+the frontier count is patched into a placeholder before
+the atomic rename, so a crash mid-stage leaves the old
+checkpoint intact and leftover shards truncate on rerun.
+Peak memory is one wave of chunk maps plus one shard,
+independent of frontier size; the stage budget and
+run-to-end both hold across sharded stages, and a
+frontier that shrinks to the threshold continues on the
+in-memory path. Plain (uncheckpointed) enumeration is
+unchanged and still holds its frontier in memory.
+Verification: unit test for shard dedup summing duplicate
+states, and the checkpoint resume integration test run
+with the threshold temporarily lowered to 10 so the
+sharded path produced the resumed counts exactly against
+the plain enumeration (threshold restored to 2,000,000);
+`cargo fmt --check` and clippy with `-D warnings` green.
+Full `cargo test` was not run in this slot. The ply-22
+bishop-insertion checkpoint
+(`~/workspace/komaochi-checkpoints/coop-s7bishop-insert9.ckpt`,
+18,737,217 states) was not resumed in this slot; the next
+slot resumes it for one stage and reports frontier size,
+shard volume and peak memory. This is a solver-side
+candidate guide, not an exact procedure.
