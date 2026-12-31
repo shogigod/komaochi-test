@@ -930,3 +930,41 @@ checkpointed enumeration. Exact counts for the
 `DdKb|DdKd` row are pinned in `tests/cooperative.rs`,
 replacing the single-stage `TcTr` pin. This is a
 solver-side candidate guide, not an exact procedure.
+
+## Cooperative enumeration, third stage DdKc (2026-12-31)
+
+Probed third finishing stages after
+`TcKb|TcKc|TcTr`, `DdKb|DdKd`, against every uwate
+reply; capture-unavailable is 16 and stalemate 0 in
+every row. Target 1 total paths 327,249,776 and states
+expanded 914,740 in every target-1 row:
+
+| Target | Stage 9 | Mate paths | Undefined | Illegal stage 9 |
+| ---: | --- | ---: | ---: | ---: |
+| 1 | DdKb\|DdKd | 2,068,827 | 100,290,897 | 212,972,352 |
+| 1 | DbDc\|DcKb | 2,057,661 | 35,838,237 | 277,436,178 |
+| 1 | DdKa\|DdKd | 2,068,839 | 100,909,721 | 212,353,516 |
+| 1 | DdKc\|DdKd | 2,125,833 | 100,852,727 | 212,353,516 |
+| 3 | (none, two stages) | 1,025,024 | 129,380,682 | - |
+| 3 | DdKb\|DdKd | 1,037,516 | 52,120,952 | 131,490,608 |
+
+`DdKc|DdKd` is the converting third stage: three
+finishing stages mate 2,125,833 paths at target 1
+(plies 14: 241,002; 16: 1,772,489; 18: 111,822;
+20: 520; first move led by 2c2d: 342,709), 64,663
+over the five-stage fallback's 2,061,170 and 69,078
+over the two-stage finish, while repeating
+`DdKb|DdKd` or stepping to rank a adds only about
+12,000 and the standard `DbDc|DcKb` under 1,000.
+Rank c works because the dragon, having stepped to
+rank b at stage 8 without mating, checks along rank
+c's file coverage one step back; rank a overshoots.
+At target 3 the same two-stage finish mates only
+1,025,024, so target 1 stays the mass centre. The
+stage-9 illegal mass (212,353,516) is branches where
+the dragon is captured or off the named ranks; a
+fourth stage naming the bishop or a pawn drop is the
+next probe. Exact counts for the `DdKc|DdKd` row are
+pinned in `tests/cooperative.rs`, replacing the
+two-stage pin. This is a solver-side candidate guide,
+not an exact procedure.
