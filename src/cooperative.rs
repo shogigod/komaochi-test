@@ -91,7 +91,7 @@ fn guide_decision(
             Some(template) => {
                 // King conditional: K is the uwate king's
                 // shogi file (9 - file index) and r its rank
-                // letter, so `TcKr` slides the dragon along
+                // letter, so `TcTr` slides the dragon along
                 // the target file onto the king's rank and
                 // checks along that rank. D is the shitate
                 // dragon's file and d its rank letter, so a

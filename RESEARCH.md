@@ -855,3 +855,42 @@ lever is a template that names the king's rank as well as
 its file, or a target chosen by the king's file before
 the sideways stage. This is a solver-side candidate
 guide, not an exact procedure.
+
+## Cooperative enumeration, king-rank alternative (2026-12-31)
+
+Finishing templates now admit `r`, the uwate king's rank
+letter at that stage, and `d`, the shitate dragon's rank
+letter, beside `T`, `K`, and `D`. The king-rank step is
+`TcTr`: the dragon slides along the target file onto the
+king's rank and checks along that rank (naming the king's
+square itself, `TcKr`, is not a legal move). Probed as the
+third alternative at the first finishing stage, single
+stage, against every uwate reply; capture-unavailable is
+16 and stalemate 0 in every row:
+
+| Target | Finish | Mate paths | Undefined | Illegal stage 7 | Total paths |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 1 | TcKb\|TcKc | 244,476 | 7,678,012 | 62,303,091 | 73,101,422 |
+| 1 | TcKb\|TcKc\|TcTr | 245,034 | 64,693,991 | 5,286,554 | 73,101,422 |
+| 1 | TcTr | 558 | 64,889,860 | 5,335,161 | 73,101,422 |
+| 3 | TcKb\|TcKc\|TcTr | 802,380 | 52,483,325 | 3,626,833 | 59,825,349 |
+
+`TcTr` is the first stage-7 alternative that both mates
+more and rescues most of the illegal mass: at target 1 it
+adds exactly the 558 mates `TcTr` alone mates (all at ply
+14; total mate plies 14: 241,002, 16: 4,032) and cuts
+stage-7 illegal by 57,016,537 paths, which become
+undefined rather than illegal. Priority ahead of the
+slide (`TcKb|TcTr|TcKc`) gives identical counts. At
+target 3 the same finish mates 802,380 paths (plies 14:
+768,116; 16: 34,264), 69,980 over `TcKb` alone. The
+rescued undefined mass (64,693,991 at target 1) means
+follow-up stages after `TcTr` will branch over far more
+surviving paths than after `TcKb|TcKc`; whether a second
+stage can convert that mass without exploding is the
+next question, and it needs the checkpointed enumeration
+before it is run. Exact counts for the target-1 row are
+pinned in `tests/cooperative.rs`, replacing the dragon-
+file pin (the `D` placeholder stays covered by the
+fallback pin). This is a solver-side candidate guide, not
+an exact procedure.
