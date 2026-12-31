@@ -1785,3 +1785,48 @@ suite for a variant recorded here); full `cargo test`
 was not run in this slot (docs only, no code changed).
 This is a solver-side candidate guide, not an exact
 procedure.
+
+## Cooperative enumeration, rank-a and pawn-drop ranks (2026-12-31)
+
+Probed untried early shapes at target 1 with four
+finishing templates (stages 7-10), checkpointed through
+the gated binary, about 10-12 s per variant;
+capture-unavailable 16 and stalemate 0 in every row, and
+each total below is mate + undefined + illegal + 16.
+Baseline stages are `TcKb|TcKc|TcTr|TcTa`, `DdKb|DdKd`,
+`DdKc|DdKd`, `DdKc|DdKd`:
+
+| Variant | Mate paths | Undefined | Illegal | Total paths | States |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| baseline | 5,963,554 | 931,394,549 | 309,534,833 | 1,246,892,952 | 1,452,468 |
+| stage 8 `P*Kd` first | 5,949,769 | 943,860,473 | 331,032,708 | 1,280,842,966 | 1,473,424 |
+| stage 8 `P*Ke` first | 5,978,041 | 953,439,978 | 320,995,385 | 1,280,413,420 | 1,677,658 |
+| stage 8 `P*Kf` first | 6,037,675 | 1,087,289,129 | 369,967,571 | 1,463,294,391 | 1,840,832 |
+| stage 7 `P*Kd` first | 5,957,748 | 928,464,392 | 313,480,261 | 1,247,902,417 | 1,438,412 |
+| stage 7 `TcKa` first | 5,963,554 | 931,394,549 | 309,534,833 | 1,246,892,952 | 1,452,468 |
+| stage 8 `DdKa` first | 5,966,942 | 935,874,203 | 309,669,923 | 1,251,511,084 | 1,461,503 |
+| stage 8 `DdKc\|DdKb\|DdKd` | 4,157,650 | 978,633,785 | 296,307,721 | 1,279,099,172 | 1,497,804 |
+| stage 9 `DdKa` first | 6,628,534 | 1,281,336,385 | 270,884,179 | 1,558,849,114 | 1,440,376 |
+| stage 8+9 `DdKa` first | 6,624,054 | 1,271,045,053 | 273,121,031 | 1,550,790,154 | 1,452,131 |
+
+No variant closes the undefined mass. Stage-7 `TcKa`
+is never the played move (every count identical to
+baseline) and stage-7 `P*Kd` reproduces the earlier
+stage-7 `P*Kc` row exactly, so the drop rank there does
+not matter. Rank c before rank b at stage 8 collapses
+mate even with a rank-b fallback (-1,805,904), confirming
+rank b must precede rank c at that stage. The largest
+absolute mate gain is rank a first at stage 9 exactly
+(+664,980, 1.111x), but on a 1.250x larger tree with
+undefined up 1.376x, so mate share falls from 0.478%
+to 0.425%: like the stage-8 `P*Kc` drop, it widens
+every mass rather than converting undefined paths, and
+adding it at stage 8 as well gains nothing further.
+Pawn drops behind rank c at stage 8 (`P*Ke`, `P*Kf`)
+likewise raise absolute mate only by widening. Next
+lever stays a king-file-conditional sideways target or
+another structural change, not rank order or drop rank
+within the current template language. Full `cargo test`
+was not run in this slot (docs only, no code changed).
+This is a solver-side candidate guide, not an exact
+procedure.
