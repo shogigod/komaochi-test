@@ -1513,3 +1513,27 @@ there is no tenth repetition in this scheme; the next
 lever is a different guide shape for the undefined mass
 or another target file, not more repetitions. This is
 a solver-side candidate guide, not an exact procedure.
+
+## Cooperative enumeration, ninth stage at target 3 part 1 (2026-12-31)
+
+Applied the target-1 nine-template finish unchanged
+(`TcKb|TcKc|TcTr|TcTa`, `DdKb|DdKd`, then seven
+`DdKc|DdKd`) to target file 3, checkpointed, capped at
+240 s so the slot could still record and finish. The cap
+fired (exit 124) during the stage after ply 26; the saved
+checkpoint
+(`~/workspace/komaochi-checkpoints/coop-target3-ninth.ckpt`,
+873,766,972 bytes, outside the repo) holds ply 26,
+frontier 9,929,153 states, states expanded 9,338,479,
+mate so far 88,244,607 (plies 14: 768,116; 16: 266,556;
+18: 43,091; 20: 906,424; 22: 4,988,588; 24: 17,679,050;
+26: 63,592,782; led by first move 8c8d: 15,443,158),
+illegal so far 35,757,559,506 (stage 13 alone
+28,833,929,552), capture-unavailable 16, stalemate 0,
+undefined not yet counted (it is tallied only when the
+guide ends). Three stages remain (ply 26 to 28, 28 to 30,
+30 to 32); resume from the same checkpoint path with the
+same nine templates, one stage at a time if needed. No
+target-3 ninth-stage counts exist yet; nothing is pinned,
+and full `cargo test` was not run in this slot. This is a
+solver-side candidate guide, not an exact procedure.
