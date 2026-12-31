@@ -14,6 +14,7 @@
 //! the depth-18 disproof is the resume state: re-running
 //! re-walks only what the table cannot already decide.
 
+use crate::ordering::same_move;
 use crate::{
     FastBuildHasher, MateSolver, Move, Position, SearchOutcome, apply, canonical_key, legal_moves,
     position_hash,
@@ -75,15 +76,18 @@ impl MateSolver {
         if let Some(hit) = memo.get(&(*pos, remaining)) {
             return Some(Rc::clone(hit));
         }
-        // Undecided successors closest to pinned go first:
-        // lowest proven bound, then highest disproven bound.
-        // A successor already proven within `remaining - 1`
-        // (e.g. the certificate move 2h7h at remaining 19,
-        // proven 18) is classified before successors only
-        // known not to mate faster (disproven 16, proven 99),
-        // whose tie-or-escape bound is the expensive one; at
-        // the root all proven bounds are 99, so the escape
-        // carrying disproven 17 still goes first.
+        // Pinned successors first, then the certificate
+        // strategy hint for this exact position, then the
+        // rest by lowest proven bound and highest disproven
+        // bound. The hint move is not in the table as proven
+        // (2h7h at remaining 19 after 5a5b: proven 99,
+        // disproven -1), so bound ordering alone puts the
+        // tie-or-escape candidates (disproven 16, proven 99,
+        // e.g. 9g9f) first and spends the whole time box on
+        // their expensive within-18 bound before ever
+        // classifying the known strategy move. Ordering is
+        // not filtering: every non-excluded successor is
+        // still classified exactly.
         let mut ordered: Vec<(u8, i32, i32, Move)> = Vec::new();
         for mv in legal_moves(pos) {
             let next = apply(pos, mv);
@@ -98,10 +102,17 @@ impl MateSolver {
                     disproven
                 );
             }
+            // same_move, not ==: a USI-parsed hint carries
+            // kind 0, a legal board move carries its kind.
+            let hinted = self
+                .strategy_hint
+                .get(pos)
+                .is_some_and(|&hint| same_move(hint, mv));
             match pinned {
                 Some(true) => ordered.push((0, -disproven, proven, mv)),
                 Some(false) => {}
-                None => ordered.push((1, -disproven, proven, mv)),
+                None if hinted => ordered.push((1, -disproven, proven, mv)),
+                None => ordered.push((2, -disproven, proven, mv)),
             }
         }
         ordered.sort_by_key(|&(class, neg_disproven, proven, _)| (class, proven, neg_disproven));
