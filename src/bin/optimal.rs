@@ -23,11 +23,12 @@ fn load_strategy(path: &str) -> Strategy {
     let mut loaded = 0usize;
     for pair in quoted.windows(2) {
         let (sfen, usi) = (pair[0], pair[1]);
-        if sfen.contains('/') && (sfen.contains(" b ") || sfen.contains(" w ")) {
-            if let (Some(pos), Some(mv)) = (Position::from_sfen(sfen), Move::from_usi(usi)) {
-                strategy.insert(pos, mv);
-                loaded += 1;
-            }
+        if sfen.contains('/')
+            && (sfen.contains(" b ") || sfen.contains(" w "))
+            && let (Some(pos), Some(mv)) = (Position::from_sfen(sfen), Move::from_usi(usi))
+        {
+            strategy.insert(pos, mv);
+            loaded += 1;
         }
     }
     eprintln!("strategy: {loaded} entries from {path}");
