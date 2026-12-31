@@ -84,8 +84,7 @@ pub(crate) fn expand_chunk(
             *out.total_by_first.entry(first).or_default() += paths;
             continue;
         }
-        for index in 0..replies.len() {
-            let reply = replies[index];
+        for &reply in &replies {
             let first = if ply == 0 { reply.packed() } else { first };
             let reached = reached || (reply.kind() == PAWN && rank_of(reply.to()) >= 5);
             let after_reply = apply(&pos, reply);

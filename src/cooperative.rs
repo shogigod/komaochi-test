@@ -76,6 +76,8 @@ impl Hasher for FxHasher {
 pub(crate) type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<FxHasher>>;
 
 mod expand;
+#[cfg(test)]
+mod tests;
 use expand::{expand_chunk, merge_counts};
 
 // Terminal path counts for one sideways target file.
@@ -186,7 +188,10 @@ pub(crate) fn guide_decision(
             let dragon_rank = dragon.map(|s| b'a' + rank_of(s) as u8).unwrap_or(b'0');
             // Alternatives separated by `|`, in priority
             // order; first legal wins. Substitution is byte
-            // by byte into a stack buffer, no allocation.
+            // by byte into a stack buffer, no allocation,
+            // and simultaneous: a king rank of `d` must not
+            // be rewritten as the dragon-rank placeholder
+            // (the old sequential `replace` chain did that).
             template.split('|').find_map(|one| {
                 let mut buf = [0u8; 8];
                 if one.len() > buf.len() {

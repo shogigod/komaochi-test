@@ -1218,3 +1218,43 @@ with a smaller stage count of the same family (for
 example the four-stage count 6,758,408) before any
 eighth repetition is attempted. This is a solver-side
 candidate guide, not an exact procedure.
+
+## Cooperative enumeration, seventh pin divergence root cause (2026-12-31)
+
+The allocation-free change is not a regression; it fixed
+a substitution bug and thereby changed the guide. The old
+code substituted template placeholders with sequential
+`replace` calls in the order `T`, `K`, `D`, `r`, `d`. When
+the uwate king stands on rank d, `TcTr` first became
+`1c1d` and the final `d` replacement then rewrote that
+result as the dragon's rank, giving `1c1c` (dragon just
+promoted on rank c): illegal, so the guide fell through
+to `TcTa`. The byte-by-byte substitution is simultaneous,
+so `r` now means the king's rank as documented, including
+rank d. A unit test pins exactly this case (king on 5d,
+dragon on 1c, `TcTr` plays 1c1d).
+
+Correction to the previous entry: illegal stages 2, 5 and
+6 did not appear from nowhere. Their counts 1, 59,798 and
+2,816,028 sum to 2,875,827, exactly the pinned illegal
+total 76,183,461,609 minus the pinned stages 7-13 sum
+76,180,585,782; those early stages were in the pin total
+but never asserted individually.
+
+A four-stage probe under the corrected substitution
+(`TcKb|TcKc|TcTr|TcTa`, `DdKb|DdKd`, then `DdKc|DdKd`
+twice, target 1) mates 5,963,554 against the old-semantics
+6,758,408, undefined 931,394,549 against 1,140,826,992,
+illegal 309,534,833, total 1,246,892,952, in
+10.83 s over 1,452,468 states, so the divergence is
+already present at the first finishing stage, as the
+rank-d mechanism predicts. All historical counts for
+templates containing `r` were measured under the buggy
+substitution and are not comparable with corrected counts.
+The seventh-stage pin still encodes the old semantics and
+is left unchanged in this slot; next slot reruns the
+seventh stage in full (158.10 s last time, mate
+190,062,329) capturing the complete distribution and
+re-pins it under the corrected, documented semantics,
+rather than copying totals alone. This is a solver-side
+candidate guide, not an exact procedure.
