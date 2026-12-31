@@ -1537,3 +1537,25 @@ same nine templates, one stage at a time if needed. No
 target-3 ninth-stage counts exist yet; nothing is pinned,
 and full `cargo test` was not run in this slot. This is a
 solver-side candidate guide, not an exact procedure.
+
+## Cooperative enumeration, ninth stage at target 3 part 2 (2026-12-31)
+
+Resumed the target-3 nine-template finish from the ply-26
+checkpoint for one stage: complete in 144.19 s including
+streaming load, next ply 28, frontier 17,680,123 states,
+checkpoint now 1.5 GiB at the same path
+(`~/workspace/komaochi-checkpoints/coop-target3-ninth.ckpt`),
+states expanded 19,267,632, mate so far 262,997,348
+(ply 28 alone 174,752,741; led by first move 8c8d:
+44,206,502, then 7c7d: 43,531,493), illegal so far
+156,545,678,860 (stage 14 alone 119,383,025,726),
+capture-unavailable 16, stalemate 0, undefined not yet
+counted (tallied only when the guide ends). A second
+one-stage resume (ply 28 to 30) was capped at 170 s and
+the cap fired (exit 124) before the stage boundary, so
+the ply-28 checkpoint is unchanged and no ply-30 counts
+exist. Two stages remain (ply 28 to 30, 30 to 32); the
+next slot should give the ply-28-to-30 stage a full
+budget instead of splitting it. Nothing is pinned, and
+full `cargo test` was not run in this slot. This is a
+solver-side candidate guide, not an exact procedure.
