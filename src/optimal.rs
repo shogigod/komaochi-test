@@ -76,10 +76,14 @@ impl MateSolver {
             return Some(Rc::clone(hit));
         }
         // Undecided successors closest to pinned go first:
-        // highest disproven bound, then lowest proven bound.
-        // The root escape from a depth-(dtm-2) disproof carries
-        // a high disproven bound, so it is classified before a
-        // merely near-optimal first move in legal order.
+        // lowest proven bound, then highest disproven bound.
+        // A successor already proven within `remaining - 1`
+        // (e.g. the certificate move 2h7h at remaining 19,
+        // proven 18) is classified before successors only
+        // known not to mate faster (disproven 16, proven 99),
+        // whose tie-or-escape bound is the expensive one; at
+        // the root all proven bounds are 99, so the escape
+        // carrying disproven 17 still goes first.
         let mut ordered: Vec<(u8, i32, i32, Move)> = Vec::new();
         for mv in legal_moves(pos) {
             let next = apply(pos, mv);
@@ -100,7 +104,7 @@ impl MateSolver {
                 None => ordered.push((1, -disproven, proven, mv)),
             }
         }
-        ordered.sort_by_key(|&(class, neg_disproven, proven, _)| (class, neg_disproven, proven));
+        ordered.sort_by_key(|&(class, neg_disproven, proven, _)| (class, proven, neg_disproven));
         let mut lines: Vec<Vec<Move>> = Vec::new();
         for (_, _, _, mv) in ordered {
             if remaining >= 12 {

@@ -2534,3 +2534,29 @@ root successor 5a6b mate-within-17 remains undecided in
 `~/workspace/komaochi-optimal20.ckpt`. Next slot: resume
 that exact filtering from the checkpoint; do not relabel
 the strategy-fixed count as both-sides-optimal.
+
+## Optimal 20-ply enumeration, proven-bound ordering (2026-12-31)
+
+Resumed `~/workspace/komaochi-optimal20.ckpt`
+(13,395,347 entries) with the certificate strategy hint
+(241 entries), guide `2h7h,7g7f,7f7e,7h7f,7f5f,5f5c+`,
+`TABLE_CAP=40000000`, Lazy SMP `THREADS=4`,
+`SMP_SECONDS=120`. Root depth-18 disproven from the table
+(1 node). Root successor 5a5b, carrying disproven 17, was
+classified first and is optimal: mate within 19 proven
+(1,322 nodes) and within 17 disproven, both from stored
+bounds. At remaining 19 after 5a5b, the certificate move
+2h7h is the only successor proven within 18; many others
+are disproven within 16 with proven 99 (cannot mate
+faster, may tie or escape). The old ordering checked
+9g9f first (disproven 16) and its mate-within-18 bound
+stayed Unknown after 89,116,468 summed thread nodes, so
+no optimal lines yet. Checkpoint grew to 14,486,718
+persisted entries (443 MiB); resume from it. Ordering
+changed: undecided successors sort by lowest proven
+bound before highest disproven bound, so a successor
+already proven within `remaining - 1` is classified
+before tie-or-escape candidates; completeness unchanged.
+Next slot: rerun and read whether 2h7h's within-16
+disproof settles; do not relabel the 1,619,897
+strategy-fixed lines as both-sides-optimal.
