@@ -1677,3 +1677,44 @@ to see whether the 3.64x mate gain survives to the
 nine-template cap. Full `cargo test` was not run in
 this slot (docs only, no code changed). This is a
 solver-side candidate guide, not an exact procedure.
+
+## Cooperative enumeration, stage-8 `P*Kc` extended (2026-12-31)
+
+Extended the stage-8 `P*Kc|DdKb|DdKd` guide at target 1
+past four finishing templates toward the nine-template
+cap (`TcKb|TcKc|TcTr|TcTa`, `P*Kc|DdKb|DdKd`, then
+seven `DdKc|DdKd`), checkpointed through the gated
+binary. The four-template prefix first reproduced the
+previous slot exactly (mate 21,691,373, undefined
+949,283,448, illegal 351,675,554, 1,536,587 states,
+11.60 s), pinning the guide spelling. The nine-template
+run then advanced in stage-boundary checkpoint steps:
+12 stages in 80.49 s to ply 24 (frontier 7,925,875
+states), then one resumed stage in 106.45 s to ply 26
+(frontier 15,234,308 states, checkpoint
+`~/workspace/komaochi-checkpoints/coop-target1-s8pawnc-ninth.ckpt`).
+Undefined is 0 so far because it is tallied only when
+the guide ends; capture-unavailable 16, stalemate 0.
+
+| Through ply | Mate paths | Illegal paths | States expanded |
+| --- | ---: | ---: | ---: |
+| 24 | 83,330,025 | 11,436,155,151 | 6,335,569 |
+| 26 | 207,894,322 | 59,717,242,247 | 14,261,444 |
+
+Mate by ply through 26: 14: 241,002; 16: 1,850,848;
+18: 15,440,064; 20: 4,126,963; 22: 14,013,233;
+24: 47,657,915; 26: 124,564,297 (sums to the mate
+total). Against the baseline nine-template guide's
+mate by ply, the `P*Kc` lead shrinks as repetitions
+accumulate: 3.64x at four templates, 1.251x through
+ply 24 (83,330,025 vs 66,603,583), 1.100x through
+ply 26 (207,894,322 vs 188,980,211). The drop mainly
+front-loads mates the baseline converts two to eight
+plies later; whether any lead survives to ply 32 is
+still open. Next slot resumes the checkpoint for
+ply 26 to 28 (frontier 15,234,308 states; the ply-24
+to 26 stage took 106.45 s including checkpoint load,
+so cap the stage and keep the checkpoint). Full
+`cargo test` was not run in this slot (docs only, no
+code changed). This is a solver-side candidate guide,
+not an exact procedure.
