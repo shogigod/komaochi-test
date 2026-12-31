@@ -1476,3 +1476,40 @@ to 32); with a 4.3M frontier it should finish in one
 call next slot, giving the exact ninth-stage counts to
 pin. No ninth-stage counts are pinned yet. This is a
 solver-side candidate guide, not an exact procedure.
+
+## Cooperative enumeration, ninth repetition complete (2026-12-31)
+
+Resumed the ninth finishing stage from the ply-30
+checkpoint (4,263,805 frontier states) for the final
+stage: complete in 50.19 s including streaming load,
+next ply 32, frontier empty, checkpoint now 1.6 KiB at
+the same path
+(`~/workspace/komaochi-checkpoints/coop-target1-ninth.ckpt`),
+states expanded 51,010,444 in total. Exact ninth-stage
+counts, pinned in `tests/cooperative.rs` replacing the
+eighth-stage pin (pin rerun and full `cargo test` not
+run in this slot; the enumeration itself is the source
+and every distribution below sums to its total):
+
+| Variant | Mate paths | Undefined | Illegal | Total paths | States |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| eighth stage | 540,247,025 | 186,655,523,943 | 253,655,680,574 | 440,851,451,558 | 27,014,210 |
+| ninth stage | 1,479,228,096 | 641,938,244,617 | 1,059,114,851,334 | 1,702,532,324,063 | 51,010,444 |
+
+Mate by ply: 14: 241,002; 16: 1,852,814; 18: 267,566;
+20: 3,569,980; 22: 14,008,463; 24: 46,663,724;
+26: 122,376,628; 28: 348,199,400; 30: 933,516,651;
+32: 8,531,868 (sums to the mate total). First move led
+by 8c8d: 177,114,073. Illegal by stage adds stage 15:
+805,459,170,760 to the eighth-stage distribution
+(sums to the illegal total); capture-unavailable 16,
+stalemate 0. The seventh rank-c repetition converts
+938,981,071 more mate paths, almost all at ply 30, but
+undefined mass still grows faster in absolute terms
+(+455,282,720,674): repeating `DdKc|DdKd` widens the
+tree faster than it closes it. Nine templates is also
+the structural cap (`finish.len() <= 9`, 32 plies), so
+there is no tenth repetition in this scheme; the next
+lever is a different guide shape for the undefined mass
+or another target file, not more repetitions. This is
+a solver-side candidate guide, not an exact procedure.
