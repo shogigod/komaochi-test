@@ -721,3 +721,36 @@ target-1 three-stage row are pinned in
 fallback idea one stage earlier (sideways/promotion
 illegal branches) or a fourth fallback stage. This is a
 solver-side candidate guide, not an exact procedure.
+
+## Cooperative enumeration, fourth and fifth fallback stages (2026-12-31)
+
+Extended the alternating fallback finish
+(`TcKb|TcKc`, then `DbDc|DcKb` / `DcKb|DbDc` alternating)
+to four and five stages, against every uwate reply;
+capture-unavailable is 16 and stalemate 0 in every row.
+Rows with a `TcTb` third alternative were started but
+not finished in the slot and are not recorded here:
+
+| Target | Stages | Mate paths | Undefined | Illegal | Total paths |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 4 | 2,056,616 | 7,551,262 | 80,810,788 | 90,418,682 |
+| 1 | 5 | 2,061,170 | 59,720,306 | 82,466,020 | 144,247,512 |
+| 3 | 4 | 856,926 | 27,164,691 | 78,075,698 | 106,097,331 |
+| 5 | 4 | 691,994 | 29,471,562 | 52,276,884 | 82,440,456 |
+| 6 | 4 | 198,173 | 39,140,677 | 64,273,288 | 103,612,154 |
+
+Returns diminish sharply: at target 1 the fourth stage
+adds 6,668 mates (ply 20) over the three-stage
+2,049,948 and the fifth adds 4,554 (ply 22), while
+undefined explodes because surviving branches keep
+branching. Target 3 gains 14,362 over its three-stage
+842,564, target 5 gains 11,266 over its two-stage
+680,728, and target 6 gains 18,577 over its two-stage
+179,596. More alternating stages are not the lever;
+the illegal mass (king or dragon off the named ranks,
+captures of the dragon, pawn blocks) and the choice of
+target by king file are. Exact counts for the target-1
+five-stage row are pinned in `tests/cooperative.rs`,
+replacing the three-stage pin so the suite does not
+grow another full enumeration. This is a solver-side
+candidate guide, not an exact procedure.
