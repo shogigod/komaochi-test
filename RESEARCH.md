@@ -2378,3 +2378,30 @@ started in this slot: available memory was under
 1 GiB at check time, so the sharded resume waits for
 a slot with memory headroom rather than risking
 another OOM.
+
+## Representative 14-ply cooperative line extracted (2026-12-31)
+
+Counts alone do not record a mate, so representative-line
+extraction is now implemented (`representative_mate_line`):
+depth-first search over every uwate reply against the
+fixed guide, king moves first, dead states memoised by
+position, stage, rank-6 flag and ply, returning one
+concrete USI procedure mating at exactly the requested
+ply. For the target-1 guide with finishing stage
+`TcKb|TcKc|TcTr` (241,002 mate paths at ply 14) it
+returns, instantly:
+
+`5a4a 2h7h 4a3a 7g7f 3a2a 7f7e 2a1a 7h7f 1a1b 7f1f 1b2a 1f1c+ 3c3d 1c2b`
+
+The test replays the extracted line move by move against
+the legal moves and requires checkmate at ply 14, so the
+procedure is verified, not just counted. The same
+extraction applies per ply and guide for longer mates;
+per-first-move representatives and the code-11
+nine-template checkpoint resume (948 MiB at ply 24;
+available memory was about 1 GiB this slot, so the
+sharded resume still waits for memory headroom) remain
+next. `cargo fmt --check`, clippy with `-D warnings`,
+and the cooperative_lines and architecture tests are
+green; full `cargo test` was not run in this slot. No
+line is a strategy; uwate cooperates on every move.

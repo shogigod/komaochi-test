@@ -78,11 +78,13 @@ pub(crate) type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<FxHasher>>;
 mod checkpoint;
 mod expand;
 mod packed;
+mod representative;
 mod target;
 #[cfg(test)]
 mod tests;
 pub use checkpoint::CoopCheckpointOutcome;
 use checkpoint::run_enumeration;
+pub use representative::representative_mate_line;
 use target::undefendable_sideways;
 
 // Terminal path counts for one sideways target file.

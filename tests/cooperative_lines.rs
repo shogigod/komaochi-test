@@ -101,3 +101,28 @@ fn shortest_cooperative_lines_all_mate_in_12() {
         assert_eq!(e.mate_by_first.get(*first), Some(count), "first {first}");
     }
 }
+
+// Representative 14-ply line: the target-1 guide with one
+// finishing stage mates 241,002 paths at ply 14 (pinned
+// counts in tests/cooperative.rs); extraction must return
+// a concrete procedure, replayed here to checkmate.
+#[test]
+fn representative_14_ply_line_replays_to_mate() {
+    let line = komaochi_test::representative_mate_line(1, &["TcKb|TcKc|TcTr"], 14)
+        .expect("241,002 mate paths at ply 14, so a line exists");
+    assert_eq!(line.len(), 14, "{line:?}");
+    let mut pos = handicap("10").unwrap();
+    for usi in &line {
+        let mv = legal_moves(&pos)
+            .into_iter()
+            .find(|mv| &mv.to_usi() == usi)
+            .unwrap_or_else(|| panic!("illegal move {usi} in {line:?}"));
+        pos = apply(&pos, mv);
+    }
+    assert!(in_check(&pos, UWATE), "final position in check: {line:?}");
+    assert!(
+        legal_moves(&pos).is_empty(),
+        "checkmate, not stalemate: {line:?}"
+    );
+    println!("representative 14-ply line: {}", line.join(" "));
+}

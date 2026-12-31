@@ -53,6 +53,7 @@ pub use checkpoint_env::{
 pub use cooperative::{
     CoopCheckpointOutcome, CoopEnumeration, enumerate_sideways_guide,
     enumerate_sideways_guide_finish, enumerate_sideways_guide_finish_checkpointed,
+    representative_mate_line,
 };
 pub use engine::Engine;
 pub use eval::evaluate;
