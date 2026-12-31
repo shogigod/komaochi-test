@@ -1425,3 +1425,30 @@ save cost on the large frontier is unmeasured, so watch
 the first call's elapsed time against the 298.53 s
 eighth-stage baseline. This is a solver-side candidate
 guide, not an exact procedure.
+
+## Cooperative enumeration, ninth repetition checkpointed part 1 (2026-12-31)
+
+Started the ninth finishing stage (eighth-stage templates
+plus one more `DdKc|DdKd`, target 1) checkpointed, capped
+at 15 stages and 370 s so the slot could still record and
+finish. The cap fired (exit 124) during the stage after
+ply 28; the saved checkpoint
+(`~/workspace/komaochi-checkpoints/coop-target1-ninth.ckpt`,
+1.8 GiB, outside the repo) holds ply 28, frontier
+21,961,931 states, states expanded 24,784,708, mate so
+far 537,179,577 (plies 14-28, led by 8c8d: 62,592,719),
+illegal so far 249,670,269,002, capture-unavailable 16,
+stalemate 0, undefined not yet counted (it is tallied
+only when the guide ends). Per-stage checkpoint saves
+are not free: 14 stages plus saves exceeded 370 s where
+the whole eighth enumeration without saves took
+298.53 s, so cumulative frontier writes (88 bytes per
+state, frontier growing to ~22M) dominate the difference.
+Two stages remain (ply 28 to 30, 30 to 32). Before
+resuming, note `load` reads the whole 1.8 GiB checkpoint
+into memory beside the frontier map; a streaming load
+is the safer first step next slot, then resume one
+stage at a time from the same checkpoint path with the
+same nine templates. No ninth-stage counts exist yet;
+nothing is pinned. This is a solver-side candidate
+guide, not an exact procedure.
