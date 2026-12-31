@@ -1,7 +1,8 @@
 // Replay: 19-piece certificate line, or any of the 14
 // 12-ply cooperative lines of the 10-piece handicap.
-const GLYPH = {P:"P",L:"L",N:"N",S:"S",G:"G",B:"B",R:"R",K:"K",
-  "+P":"+P","+L":"+L","+N":"+N","+S":"+S","+B":"+B","+R":"+R"};
+// Kanji piece faces: UWATE king is 玉, SHITATE king is 王.
+const GLYPH = {P:"歩",L:"香",N:"桂",S:"銀",G:"金",B:"角",R:"飛",K:"王",
+  "+P":"と","+L":"杏","+N":"圭","+S":"全","+B":"馬","+R":"龍"};
 let moves = [], ply = 0, handicap = "19", line19 = [];
 function initial() {
   const b = Array(81).fill(null);
@@ -38,7 +39,7 @@ function render() {
     const d=document.createElement("div"); d.className="square";
     if (cell) {
       const s=document.createElement("span");
-      s.textContent=GLYPH[cell.k];
+      s.textContent=cell.k==="K"&&cell.g ? "玉" : GLYPH[cell.k];
       if (cell.g) s.className="uwate";
       if (cell.k.startsWith("+")) s.classList.add("promoted");
       d.appendChild(s);
@@ -64,6 +65,7 @@ function select(nextHandicap, nextMoves, label, button) {
   document.getElementById("replay-label").textContent=label;
   document.querySelectorAll("#lines button").forEach(b=>b.classList.toggle("selected", b===button));
   render();
+  window.scrollTo({top:0, behavior:"smooth"});
 }
 fetch("data.json").then(r=>r.json()).then(data=>{
   line19=data.moves; moves=data.moves; render();

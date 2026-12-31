@@ -5,11 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Handicap shogi: 19-piece DTM = 20; 10-piece cooperative mates</title>
 <style>
-  body { font-family: sans-serif; margin: 1rem auto; padding: 0 1rem; max-width: 40rem; line-height: 1.5; text-align: center; }
-  #board { display: grid; grid-template-columns: repeat(9, min(2.6rem, 10vw)); gap: 1px; margin: 0.6rem auto; width: fit-content; background: #999; }
-  .square { aspect-ratio: 1; background: #f0d9a8; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; font-weight: bold; }
+  body { font-family: sans-serif; margin: 0.5rem auto; padding: 0 1rem; max-width: 40rem; line-height: 1.5; text-align: center; }
+  h1 { margin: 0.2rem 0; font-size: 1.4rem; }
+  #replay-label { margin: 0.2rem 0; }
+  #board { display: grid; grid-template-columns: repeat(9, min(2.6rem, 10vw)); gap: 1px; margin: 0.3rem auto; width: fit-content; background: #999; }
+  .square { aspect-ratio: 1; background: #f0d9a8; display: flex; align-items: center; justify-content: center; font-size: 1.35rem; font-weight: bold; font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; }
   .uwate { transform: rotate(180deg); display: inline-block; }
   .promoted { color: #b00; }
+  #hands-uwate, #hands-shitate, #outcome { margin: 0.15rem 0; }
   #moves { display: flex; flex-wrap: wrap; gap: 0.3rem; justify-content: center; margin: 0.6rem 0; }
   #moves span { padding: 0.2rem 0.4rem; border: 1px solid #ccc; }
   #moves span.current { background: #2a7; color: #fff; font-weight: bold; }
@@ -17,34 +20,38 @@
   #lines { text-align: left; font-family: monospace; font-size: 0.82rem; }
   #lines button { width: 100%; text-align: left; font: inherit; }
   #lines button.selected { background: #2a7; color: #fff; font-weight: bold; }
+  section { text-align: left; }
 </style>
 </head>
 <body>
-<h1>19-piece handicap (bare king): DTM = 20</h1>
-<p>UWATE (bare king) moves first, as in standard handicap shogi.
-DTM &gt; 18 by exact search over all legal moves
-(639,469,883 nodes). DTM &le; 20 by a complete strategy
-certificate covering every UWATE reply, independently verified.</p>
-<p><a href="strategy-20.json">Strategy certificate (JSON)</a> |
-<a href="https://github.com/shogigod/komaochi-test/discussions/1">Discussion: results and pitfalls</a> |
-<a href="https://github.com/shogigod/komaochi-test">Repository</a></p>
-<h2>10-piece handicap: all 14 shortest cooperative mates (12 plies)</h2>
-<p>UWATE (king and nine pawns) moves first. These are all 14 distinct
-12-ply cooperative lines under the 6-file sideways guide
-(2h7h, 7g7f, 7f7e, 7h7f, 7f6f, 6f6c+). UWATE cooperates on every
-move, so no line is a strategy. Select any line to replay it below,
-one ply at a time. <a href="cooperative-12.json">All 14 lines (JSON)</a></p>
-<ol id="lines"></ol>
-<h2>Replay</h2>
+<h1>Handicap shogi</h1>
 <p id="replay-label">19-piece handicap: one longest line of the certificate,
 20 plies to checkmate. The certificate, not this line, is the proof.</p>
-<p><button id="line-19">19-piece longest line</button></p>
 <p id="hands-uwate"></p>
 <div id="board"></div>
 <p id="hands-shitate"></p>
 <p id="outcome"></p>
 <p><button id="prev">Prev</button><button id="next">Next</button></p>
 <div id="moves"></div>
+<section>
+<h2>19-piece handicap (bare king): DTM = 20</h2>
+<p>UWATE (bare king) moves first, as in standard handicap shogi.
+DTM &gt; 18 by exact search over all legal moves
+(639,469,883 nodes). DTM &le; 20 by a complete strategy
+certificate covering every UWATE reply, independently verified.</p>
+<p><button id="line-19">Replay the 19-piece longest line</button></p>
+<p><a href="https://github.com/shogigod/komaochi-test/discussions/1">Discussion: results and pitfalls</a> |
+<a href="https://github.com/shogigod/komaochi-test">Repository</a></p>
+</section>
+<section>
+<h2>10-piece handicap: all 14 shortest cooperative mates (12 plies)</h2>
+<p>UWATE (king and nine pawns) moves first. These are all 14 distinct
+12-ply cooperative lines under the 6-file sideways guide
+(2h7h, 7g7f, 7f7e, 7h7f, 7f6f, 6f6c+). UWATE cooperates on every
+move, so no line is a strategy. Select any line to replay it on the
+board above, one ply at a time.</p>
+<ol id="lines"></ol>
+</section>
 <script src="app.js"></script>
 </body>
 </html>
