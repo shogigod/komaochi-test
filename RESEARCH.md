@@ -2354,3 +2354,27 @@ checkpoint at ply 24 still needs a sharded resume,
 and a fresh checkpointed run must shard or stop once
 the frontier passes the threshold rather than
 OOM-killing, pinned by a lowered-threshold test.
+
+## Pages deploy verified at the real URL (2026-12-31)
+
+Verified the deployed site, not only the repository
+files: the index at the Pages URL returns 200 with the
+board directly under the title and both handicap
+sections below it (19-piece DTM = 20; 10-piece, all 14
+shortest 12-ply cooperative lines), no link to any
+JSON file (the JSON files are still shipped as data
+for the replay script), and kanji piece faces in the
+deployed script (including 玉 for the uwate king and
+龍/馬 for promoted rook/bishop). A DOM-stub replay of
+the deployed-shape page data selected each of the 14
+cooperative lines and stepped it ply by ply to
+"Checkmate in 12 plies" (14/14), and the 19-piece
+longest line to "Checkmate in 20 plies".
+`cargo fmt --check`, clippy with `-D warnings`, and
+the cooperative_lines and architecture tests are
+green; full `cargo test` was not run in this slot.
+The code-11 nine-template checkpoint resume was not
+started in this slot: available memory was under
+1 GiB at check time, so the sharded resume waits for
+a slot with memory headroom rather than risking
+another OOM.
