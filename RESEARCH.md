@@ -2215,3 +2215,44 @@ bishop-insertion checkpoint
 slot resumes it for one stage and reports frontier size,
 shard volume and peak memory. This is a solver-side
 candidate guide, not an exact procedure.
+
+## Cooperative enumeration, ply-22 sharded resume (2026-12-31)
+
+Resumed the ply-22 bishop-insertion checkpoint
+(18,737,217 frontier states, guide `8h3c+`,
+`TcKb|TcKc|TcTr|TcTa`, `DdKb|DdKd`, then six
+`DdKc|DdKd`) for one stage through the sharded
+expansion. It completed in 250.01 s at 444,792 KiB
+maximum RSS, against the 5,718,472 KiB OOM kill of
+the in-memory resume, so peak memory is now bounded
+by chunk plus shard as designed. The checkpoint is
+version 2 at next ply 24, frontier 41,018,980 states
+(2.189x the ply-22 frontier), 2.2 GiB on disk; shard
+files were removed by the run, so total shard volume
+was not measured (the last shard seen mid-dedup was
+65 MiB and the streamed output 2.2 GiB). Counts so
+far: mate 384,190,852 (mate by ply 16: 37,026,088;
+18: 127,262,553; 20: 5,413,633; 22: 29,160,374;
+24: 185,328,204, summing to the mate total),
+illegal 31,482,432,683 (illegal by stage sums to
+this, ending at stage 12: 28,593,923,959),
+undefined 0 (tallied only at guide end),
+capture-unavailable 16, stalemate 0, states
+expanded 24,797,823. First move led by 6c6d:
+44,153,952 mate paths, then 8c8d: 41,299,326.
+The frontier more than doubled in one stage, so the
+remaining stages to ply 32 will be disk- and
+time-bound through the sharded path, not memory.
+This extension is not the main line, though: the
+effective shape is rook promotion, and the sideways
+rook target must be chosen per position as a file
+the uwate king is not on and from which the king
+cannot defend the promotion square on the next move,
+not the king's own file and not the bishop
+insertion. The next slot pivots the guide to that
+per-position target choice instead of resuming this
+checkpoint as the main line; this checkpoint stays
+as a measured fallback. Full `cargo test`
+was not run in this slot (docs only, no code
+changed). This is a solver-side candidate guide, not
+an exact procedure.
