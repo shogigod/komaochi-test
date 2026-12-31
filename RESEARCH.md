@@ -1633,3 +1633,47 @@ sideways target chosen by king file), not a late-stage
 shape. Full `cargo test` was not run in this slot (no
 code changed). This is a solver-side candidate guide,
 not an exact procedure.
+
+## Cooperative enumeration, early-stage shapes and `P*Kc` (2026-12-31)
+
+Probed stage-7/8 guide shapes at target 1 with four
+finishing templates (stages 7-10), checkpointed through
+the gated binary, about 9-13 s per variant;
+capture-unavailable 16 and stalemate 0 in every row.
+Baseline stages are `TcKb|TcKc|TcTr|TcTa`, `DdKb|DdKd`,
+`DdKc|DdKd`, `DdKc|DdKd`:
+
+| Variant | Mate paths | Undefined | Illegal | Total paths | States |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| baseline | 5,963,554 | 931,394,549 | 309,534,833 | 1,246,892,952 | 1,452,468 |
+| stage 7 rank c first | 5,727,274 | 931,466,863 | 311,076,877 | 1,248,271,030 | 1,460,908 |
+| stage 7 `P*Kb` first | 5,930,782 | 867,519,730 | 309,013,175 | 1,182,463,703 | 1,387,441 |
+| stage 8 skip rank b (`DdKc\|DdKd`) | 4,155,954 | 980,139,617 | 295,344,793 | 1,279,640,380 | 1,496,851 |
+| stage 8 `P*Kb` first | 6,106,708 | 1,042,015,395 | 868,715,794 | 1,916,837,913 | 1,642,500 |
+| stage 8 `P*Kc` first | 21,691,373 | 949,283,448 | 351,675,554 | 1,322,650,391 | 1,536,587 |
+| stage 7 `P*Kc` first | 5,957,748 | 928,464,392 | 313,480,261 | 1,247,902,417 | 1,438,412 |
+| stage 9 `P*Kc` first | 5,963,554 | 968,094,293 | 419,361,179 | 1,393,419,042 | 1,478,616 |
+| stage 8 `DdKb\|P*Kc\|DdKd` | 6,052,017 | 949,283,448 | 350,143,859 | 1,305,479,340 | 1,516,988 |
+| stage 8+9 `P*Kc` first | 21,691,693 | 985,924,121 | 358,899,792 | 1,366,515,622 | 1,550,292 |
+
+Rank-a rescues at stage 7 and a rank-c rescue at stage 8
+mate in zero additional paths (5,963,554, as baseline);
+stage-8 `P*Ka` first is likewise identical to baseline,
+so it is never the played move. The one real lever is
+`P*Kc` as the first alternative at stage 8 exactly:
+mate paths rise 3.64x to 21,691,373 (1.640% of paths,
+against 0.478% baseline) on a similar-sized tree, with
+mate by ply 14: 241,002; 16: 1,850,848; 18: 15,440,064;
+20: 4,126,963; 22: 32,496 (sums to the mate total), so
+the gain lands mainly at ply 18, the `DdKc` stage after
+the drop. The same drop one stage earlier or later, or
+behind `DdKb`, gains almost nothing, and repeating it
+at stage 9 adds only 320 mate paths; `P*Kb` first at
+stage 8 raises absolute mate only by widening the tree
+(1.92B total paths, mate share down to 0.319%). Next
+slot extends the stage-8 `P*Kc` guide past four
+templates (more `DdKc|DdKd` repetitions, checkpointed)
+to see whether the 3.64x mate gain survives to the
+nine-template cap. Full `cargo test` was not run in
+this slot (docs only, no code changed). This is a
+solver-side candidate guide, not an exact procedure.
