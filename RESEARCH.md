@@ -1175,3 +1175,21 @@ repetition started blind. Exact counts for the
 seventh-stage row are pinned in `tests/cooperative.rs`,
 replacing the six-stage pin. This is a solver-side
 candidate guide, not an exact procedure.
+
+## Cooperative enumeration speed, allocation-free guide (2026-12-31)
+
+Removed per-reply allocation from the enumeration hot path:
+finishing-template substitution is byte-by-byte into a stack
+buffer (was a `Vec<String>` of alternatives, five `replace`
+allocations each), stages 5/6 build their USI on the stack
+(was `format!`), pseudo moves for guide matching reuse a
+per-chunk buffer, and uwate replies use `legal_moves_into`
+with reusable buffers (was two fresh vectors per state).
+Exact pins reproduced in release: target 3 `TcKb,KbKc`, mate 732,480, in 1.70 s; target 1
+fallback finish, mate 2,061,170, in 1.98 s. The seventh-stage
+pin (270.86 s before) was not rerun in this slot, so the
+speedup factor on the large frontier is unmeasured; rerun it
+first next slot, and only then judge whether an eighth
+`DdKc|DdKd` repetition fits one slot or still needs a
+checkpointed enumeration spanning slots. This is a
+solver-side candidate guide, not an exact procedure.

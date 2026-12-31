@@ -121,77 +121,93 @@ impl CoopEnumeration {
 
 // Guide decision at any stage, including the sideways rook
 // stages 5 (7fTf) and 6 (TfTc+), finishing templates from
-// stage 7, and undefined past the last template.
+// stage 7, and undefined past the last template. Template
+// substitution and pseudo-move generation reuse caller
+// buffers: at millions of states, allocating a String per
+// alternative (five `replace` calls each) and a fresh move
+// vector per reply dominated the enumeration cost.
 pub(crate) fn guide_decision(
     pos: &Position,
     stage: usize,
     reached_rank6: bool,
     target_file: u8,
     finish: &[&str],
+    scratch: &mut Vec<Move>,
 ) -> GuideDecision {
-    let alternatives: Vec<String> = match stage {
-        0..=4 => return quoted_guide_move(pos, stage, reached_rank6),
-        5 => vec![format!("7f{target_file}f")],
-        6 => vec![format!("{target_file}f{target_file}c+")],
+    if stage <= 4 {
+        return quoted_guide_move(pos, stage, reached_rank6);
+    }
+    let template = match stage {
+        5 | 6 => None,
         _ => match finish.get(stage - 7) {
-            Some(template) => {
-                // King conditional: K is the uwate king's
-                // shogi file (9 - file index) and r its rank
-                // letter, so `TcTr` slides the dragon along
-                // the target file onto the king's rank and
-                // checks along that rank. D is the shitate
-                // dragon's file and d its rank letter, so a
-                // second step follows the dragon wherever
-                // it went even after the king left that
-                // file; 0 (no dragon) makes it illegal.
-                let king = pos.king_square(UWATE);
-                let king_file = king.map(|s| 9 - file_of(s)).unwrap_or(0);
-                let king_rank = king
-                    .map(|s| (b'a' + rank_of(s) as u8) as char)
-                    .unwrap_or('0');
-                let dragon = pos.board.iter().position(|&c| {
-                    c != 0 && cell_kind(c) == ROOK && cell_owner(c) == SHITATE && cell_promoted(c)
-                });
-                let dragon_file = dragon.map(|s| 9 - file_of(s)).unwrap_or(0);
-                let dragon_rank = dragon
-                    .map(|s| (b'a' + rank_of(s) as u8) as char)
-                    .unwrap_or('0');
-                // Alternatives separated by `|`, in
-                // priority order; first legal wins.
-                template
-                    .split('|')
-                    .map(|one| {
-                        one.replace('T', &target_file.to_string())
-                            .replace('K', &king_file.to_string())
-                            .replace('D', &dragon_file.to_string())
-                            .replace('r', &king_rank.to_string())
-                            .replace('d', &dragon_rank.to_string())
-                    })
-                    .collect()
-            }
+            Some(template) => Some(*template),
             None => return GuideDecision::Undefined,
         },
     };
     // Pseudo-legal candidates only: the one matching move is
     // then checked for full legality, instead of filtering
     // every legal move to find it.
-    let mut legal = Vec::new();
-    pseudo_moves_into(pos, &mut legal);
+    pseudo_moves_into(pos, scratch);
     let kings = pos.king_squares();
     // Compare packed fields, never allocate USI per legal move.
-    let matches = |mv: &Move, want: &Move| {
-        mv.from() == want.from()
-            && mv.to() == want.to()
-            && mv.promote() == want.promote()
-            && (want.from().is_some() || mv.kind() == want.kind())
-    };
-    match alternatives.iter().find_map(|usi| {
-        let want = Move::from_usi(usi)?;
-        legal
+    let find_legal = |usi_bytes: &[u8]| -> Option<Move> {
+        let want = Move::from_usi(std::str::from_utf8(usi_bytes).ok()?)?;
+        scratch
             .iter()
-            .find(|mv| matches(mv, &want) && is_legal_move(pos, **mv, kings))
+            .find(|mv| {
+                mv.from() == want.from()
+                    && mv.to() == want.to()
+                    && mv.promote() == want.promote()
+                    && (want.from().is_some() || mv.kind() == want.kind())
+                    && is_legal_move(pos, **mv, kings)
+            })
             .copied()
-    }) {
+    };
+    let digit = b'0' + target_file;
+    let found = match (stage, template) {
+        (5, _) => find_legal(&[b'7', b'f', digit, b'f']),
+        (6, _) => find_legal(&[digit, b'f', digit, b'c', b'+']),
+        (_, Some(template)) => {
+            // King conditional: K is the uwate king's shogi
+            // file (9 - file index) and r its rank letter, so
+            // `TcTr` slides the dragon along the target file
+            // onto the king's rank and checks along that rank.
+            // D is the shitate dragon's file and d its rank
+            // letter, so a second step follows the dragon
+            // wherever it went even after the king left that
+            // file; 0 (no dragon) makes it illegal.
+            let king = pos.king_square(UWATE);
+            let king_file = king.map(|s| b'9' - file_of(s) as u8).unwrap_or(b'0');
+            let king_rank = king.map(|s| b'a' + rank_of(s) as u8).unwrap_or(b'0');
+            let dragon = pos.board.iter().position(|&c| {
+                c != 0 && cell_kind(c) == ROOK && cell_owner(c) == SHITATE && cell_promoted(c)
+            });
+            let dragon_file = dragon.map(|s| b'9' - file_of(s) as u8).unwrap_or(b'0');
+            let dragon_rank = dragon.map(|s| b'a' + rank_of(s) as u8).unwrap_or(b'0');
+            // Alternatives separated by `|`, in priority
+            // order; first legal wins. Substitution is byte
+            // by byte into a stack buffer, no allocation.
+            template.split('|').find_map(|one| {
+                let mut buf = [0u8; 8];
+                if one.len() > buf.len() {
+                    return None;
+                }
+                for (slot, byte) in buf.iter_mut().zip(one.bytes()) {
+                    *slot = match byte {
+                        b'T' => digit,
+                        b'K' => king_file,
+                        b'D' => dragon_file,
+                        b'r' => king_rank,
+                        b'd' => dragon_rank,
+                        other => other,
+                    };
+                }
+                find_legal(&buf[..one.len()])
+            })
+        }
+        _ => unreachable!("stage above 6 has a template or returned"),
+    };
+    match found {
         Some(mv) => GuideDecision::Play(mv),
         None => GuideDecision::Illegal { stage },
     }

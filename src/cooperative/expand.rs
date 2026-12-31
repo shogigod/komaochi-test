@@ -5,7 +5,7 @@
 use super::{CoopEnumeration, FastMap, State, guide_decision};
 use crate::guide::GuideDecision;
 use crate::position::{PAWN, rank_of};
-use crate::{Move, Position, UWATE, apply, has_any_legal_move, in_check, legal_moves};
+use crate::{Move, Position, UWATE, apply, has_any_legal_move, in_check, legal_moves_into};
 use std::collections::{BTreeMap, HashMap};
 
 // Chunk-local counts: first move stays packed bits, so
@@ -61,12 +61,16 @@ pub(crate) fn expand_chunk(
     target_file: u8,
     finish: &[&str],
 ) -> (FastMap<State, u128>, ChunkCounts) {
-    let _ = target_file;
     let mut out = ChunkCounts::default();
     let mut next: FastMap<State, u128> = FastMap::default();
     next.reserve(chunk.len() * 2);
+    // Reusable move buffers: one allocation per chunk, not
+    // per state or per reply.
+    let mut replies: Vec<Move> = Vec::new();
+    let mut reply_scratch: Vec<Move> = Vec::new();
+    let mut guide_scratch: Vec<Move> = Vec::new();
     for ((pos, stage, reached, first), paths) in chunk {
-        let replies = legal_moves(&pos);
+        legal_moves_into(&pos, &mut replies, &mut reply_scratch, pos.king_squares());
         if replies.is_empty() {
             // Uwate to move with no reply: mate only if in
             // check; normally caught after the guide move.
@@ -80,7 +84,8 @@ pub(crate) fn expand_chunk(
             *out.total_by_first.entry(first).or_default() += paths;
             continue;
         }
-        for reply in replies {
+        for index in 0..replies.len() {
+            let reply = replies[index];
             let first = if ply == 0 { reply.packed() } else { first };
             let reached = reached || (reply.kind() == PAWN && rank_of(reply.to()) >= 5);
             let after_reply = apply(&pos, reply);
@@ -95,6 +100,7 @@ pub(crate) fn expand_chunk(
                 finish,
                 &mut out,
                 &mut next,
+                &mut guide_scratch,
             );
         }
     }
@@ -115,9 +121,10 @@ fn play_guide(
     finish: &[&str],
     out: &mut ChunkCounts,
     next: &mut FastMap<State, u128>,
+    guide_scratch: &mut Vec<Move>,
 ) {
     loop {
-        match guide_decision(pos, stage, reached, target_file, finish) {
+        match guide_decision(pos, stage, reached, target_file, finish, guide_scratch) {
             GuideDecision::SkipCapture => stage += 1,
             GuideDecision::Play(mv) => {
                 let after = apply(pos, mv);
