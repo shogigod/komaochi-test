@@ -14,7 +14,10 @@
 //! the depth-18 disproof is the resume state: re-running
 //! re-walks only what the table cannot already decide.
 
-use crate::{FastBuildHasher, MateSolver, Move, Position, SearchOutcome, apply, legal_moves};
+use crate::{
+    FastBuildHasher, MateSolver, Move, Position, SearchOutcome, apply, canonical_key, legal_moves,
+    position_hash,
+};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -48,7 +51,7 @@ impl MateSolver {
             return None;
         }
         let mut memo: HashMap<(Position, u32), Suffixes, FastBuildHasher> = HashMap::default();
-        let lines = self.optimal_suffixes(pos, dtm, &mut memo);
+        let lines = self.optimal_suffixes(pos, dtm, &mut memo, true);
         if let Err(e) = self.save_checkpoint() {
             eprintln!("checkpoint save failed: {e}");
         }
@@ -61,6 +64,7 @@ impl MateSolver {
         pos: &Position,
         remaining: u32,
         memo: &mut HashMap<(Position, u32), Suffixes, FastBuildHasher>,
+        root: bool,
     ) -> Option<Suffixes> {
         if remaining == 0 {
             // Terminal: uwate to move with no legal move.
@@ -71,8 +75,34 @@ impl MateSolver {
         if let Some(hit) = memo.get(&(*pos, remaining)) {
             return Some(Rc::clone(hit));
         }
-        let mut lines: Vec<Vec<Move>> = Vec::new();
+        // Undecided successors closest to pinned go first:
+        // highest disproven bound, then lowest proven bound.
+        // The root escape from a depth-(dtm-2) disproof carries
+        // a high disproven bound, so it is classified before a
+        // merely near-optimal first move in legal order.
+        let mut ordered: Vec<(u8, i32, i32, Move)> = Vec::new();
         for mv in legal_moves(pos) {
+            let next = apply(pos, mv);
+            let (pinned, disproven, proven) = self.table_pinned(&next, remaining);
+            if remaining >= 18 {
+                eprintln!(
+                    "optimal: successor-bounds remaining={} move {} pinned={:?} proven={} disproven={}",
+                    remaining,
+                    mv.to_usi(),
+                    pinned,
+                    proven,
+                    disproven
+                );
+            }
+            match pinned {
+                Some(true) => ordered.push((0, -disproven, proven, mv)),
+                Some(false) => {}
+                None => ordered.push((1, -disproven, proven, mv)),
+            }
+        }
+        ordered.sort_by_key(|&(class, neg_disproven, proven, _)| (class, neg_disproven, proven));
+        let mut lines: Vec<Vec<Move>> = Vec::new();
+        for (_, _, _, mv) in ordered {
             if remaining >= 12 {
                 eprintln!(
                     "optimal: checking remaining={} move {} nodes={}",
@@ -88,7 +118,7 @@ impl MateSolver {
                 }
                 continue;
             }
-            let suffixes = self.optimal_suffixes(&next, remaining - 1, memo)?;
+            let suffixes = self.optimal_suffixes(&next, remaining - 1, memo, false)?;
             for suffix in suffixes.iter() {
                 let mut line = Vec::with_capacity(remaining as usize);
                 line.push(mv);
@@ -103,6 +133,13 @@ impl MateSolver {
                     lines.len(),
                     self.nodes
                 );
+            }
+            if root {
+                for suffix in suffixes.iter() {
+                    let mut usi = vec![mv.to_usi()];
+                    usi.extend(suffix.iter().map(|m| m.to_usi()));
+                    eprintln!("optimal: line {}", usi.join(" "));
+                }
             }
         }
         if lines.is_empty() {
@@ -135,6 +172,34 @@ impl MateSolver {
             depth, outcome, self.nodes, self.smp_thread_nodes
         );
         outcome
+    }
+
+    // What the table alone already decides about a successor,
+    // with no search: Some(true) pins its DTM to exactly
+    // `remaining - 1`, Some(false) excludes it, None needs a
+    // bound search. Bounds are exact, so both answers are as
+    // sound as the searches in successor_is_optimal.
+    fn table_pinned(&self, next: &Position, remaining: u32) -> (Option<bool>, i32, i32) {
+        if remaining == 0 {
+            return (None, -1, 99);
+        }
+        let Some((proven, disproven, _, _)) = self.table.get(canonical_key(position_hash(next)))
+        else {
+            return (None, -1, 99);
+        };
+        let bounds = (
+            disproven.map_or(-1, |d| d as i32),
+            proven.map_or(99, |d| d as i32),
+        );
+        if proven.is_some_and(|d| d + 2 <= remaining) {
+            return (Some(false), bounds.0, bounds.1); // Faster mate.
+        }
+        if disproven.is_some_and(|d| d + 1 >= remaining) {
+            return (Some(false), bounds.0, bounds.1); // Escapes.
+        }
+        let upper = proven.is_some_and(|d| d + 1 <= remaining);
+        let lower = remaining < 3 || disproven.is_some_and(|d| d + 3 >= remaining);
+        ((upper && lower).then_some(true), bounds.0, bounds.1)
     }
 
     // Successor exact DTM is `remaining - 1`: proven within

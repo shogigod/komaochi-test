@@ -2458,3 +2458,35 @@ refusal persist after a full bound. `cargo test
 --release --test optimal --test architecture` green
 (5 tests, including the SMP time-box abort test); full
 `cargo test` was not run in this slot.
+
+## Optimal 20-ply enumeration, table-pinned ordering (2026-12-31)
+
+Resumed `~/workspace/komaochi-optimal20.ckpt`
+(11,786,291 entries) with the certificate strategy hint
+(241 entries), guide `2h7h,7g7f,7f7e,7h7f,7f5f,5f5c+`,
+`TABLE_CAP=40000000`, Lazy SMP `THREADS=4`,
+`SMP_SECONDS=150`. Root depth-18 disproven from the table
+(2 nodes); first successor 5a6b mate-within-17 is still
+Unknown after 102,712,399 summed thread nodes. Checkpoint
+grew to 13,395,347 persisted entries (409 MiB); resume
+from it, never from an older file. No optimal lines yet,
+so count, full record, and Pages replay remain pending;
+nothing here claims 5a6b is or is not optimal.
+
+Enumeration order changed so the slot is not spent on the
+first legal move alone: successors the table already pins
+to DTM `remaining - 1` go first, table-excluded successors
+are skipped without a search, and undecided successors go
+by highest disproven bound then lowest proven bound (the
+root escape from the depth-18 disproof should carry a high
+disproven bound and be classified early). Successor bounds
+at remaining >= 18 are logged, and complete root lines are
+logged as soon as a first move's suffixes finish, so an
+aborted slot still records them. Completeness is unchanged:
+every non-excluded successor is still classified exactly.
+`cargo test --release --test optimal --test architecture`
+green (5 tests); full `cargo test` was not run in this slot.
+Next slot: run the enumeration and read the
+successor-bounds log first; if no root successor has a high
+disproven bound, the depth-18 escape bound was not stored
+(GHI-dirty or evicted) and ordering by bound cannot help.
