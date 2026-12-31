@@ -1193,3 +1193,28 @@ first next slot, and only then judge whether an eighth
 `DdKc|DdKd` repetition fits one slot or still needs a
 checkpointed enumeration spanning slots. This is a
 solver-side candidate guide, not an exact procedure.
+
+## Cooperative enumeration, seventh pin rerun fails (2026-12-31)
+
+Reran the seventh-stage pin in release after the
+allocation-free guide change: it does not reproduce.
+Mate is 190,062,329 against the pinned 207,258,071,
+undefined 51,820,838,370 against 62,975,271,365,
+illegal 59,178,289,285 against 76,183,461,609, total
+111,189,190,000 against 139,365,991,061, states
+13,307,424 against 14,624,095, in 158.10 s. The
+divergence is not confined to the seventh stage: mate
+at ply 16 is 1,852,814 against 1,772,489, illegal
+stage 7 is 213,047 against 213,907, stage 8 is
+7,492,065 against 3,764,096, and illegal stages 2, 5
+and 6 appear (1; 59,798; 2,816,028) where the pin has
+none. The target-1 fallback pin still reproduces
+exactly (mate 2,061,170, 2.42 s), so the regression is
+specific to this template family or to large frontiers.
+The pin is left unchanged: expected values are never
+rewritten from implementation output. Next slot bisects
+the allocation-free change against the previous commit
+with a smaller stage count of the same family (for
+example the four-stage count 6,758,408) before any
+eighth repetition is attempted. This is a solver-side
+candidate guide, not an exact procedure.
