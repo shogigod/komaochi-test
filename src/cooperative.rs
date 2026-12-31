@@ -12,7 +12,11 @@
 //! for the shitate dragon's file at that stage, for
 //! example `TcTb`, `TbKb`, `DbDc`; a drop template such
 //! as `P*Ka` needs no placeholder) extend the guide past the
-//! promotion. After the last guide move the guide
+//! promotion. One stage may list alternatives separated by
+//! `|`; the first legal alternative is played, so a stage
+//! can branch on king distance (for example `TcKb|TcKc`
+//! steps to rank b when the king is near and slides along
+//! rank c when it is far). After the last guide move the guide
 //! is undefined: a branch that has not mated by then stops
 //! and is counted as undefined, never extended by invented
 //! moves. Identical positions at the
@@ -75,10 +79,10 @@ fn guide_decision(
     target_file: u8,
     finish: &[&str],
 ) -> GuideDecision {
-    let usi = match stage {
+    let alternatives: Vec<String> = match stage {
         0..=4 => return quoted_guide_move(pos, stage, reached_rank6),
-        5 => format!("7f{target_file}f"),
-        6 => format!("{target_file}f{target_file}c+"),
+        5 => vec![format!("7f{target_file}f")],
+        6 => vec![format!("{target_file}f{target_file}c+")],
         _ => match finish.get(stage - 7) {
             Some(template) => {
                 // King-file conditional: K is the uwate
@@ -99,15 +103,25 @@ fn guide_decision(
                     })
                     .map(|s| 9 - file_of(s))
                     .unwrap_or(0);
+                // Alternatives separated by `|`, in
+                // priority order; first legal wins.
                 template
-                    .replace('T', &target_file.to_string())
-                    .replace('K', &king_file.to_string())
-                    .replace('D', &dragon_file.to_string())
+                    .split('|')
+                    .map(|one| {
+                        one.replace('T', &target_file.to_string())
+                            .replace('K', &king_file.to_string())
+                            .replace('D', &dragon_file.to_string())
+                    })
+                    .collect()
             }
             None => return GuideDecision::Undefined,
         },
     };
-    match legal_moves(pos).into_iter().find(|mv| mv.to_usi() == usi) {
+    let legal = legal_moves(pos);
+    match alternatives
+        .iter()
+        .find_map(|usi| legal.iter().find(|mv| &mv.to_usi() == usi).copied())
+    {
         Some(mv) => GuideDecision::Play(mv),
         None => GuideDecision::Illegal { stage },
     }

@@ -189,3 +189,33 @@ fn sideways_guide_finish_target_3_dragon_file_second_step() {
     assert_eq!(e.stalemate_paths, 0);
     assert_eq!(e.total_paths(), 59_976_032);
 }
+
+#[test]
+fn probe_fallback_finishes() {
+    let cases: &[(u8, &[&str])] = &[
+        (3, &["TcKb|TcKc", "DbDc|DcKb"]),
+        (3, &["TcKb|TcKc", "DbDc|DcKb", "DcKb|DbDc"]),
+        (3, &["TcKb|TcTb", "DbDc|DbDa"]),
+        (3, &["TcKb|TcKa", "DbDc|DaDb"]),
+        (3, &["TcKb|TcKc|TcTb", "DbDc|DcKb|DbDa"]),
+        (1, &["TcKb|TcKc", "DbDc|DcKb"]),
+        (1, &["TcKb|TcKc", "DbDc|DcKb", "DcKb|DbDc"]),
+        (1, &["TcKb|TcKc|TcTb", "DbDc|DcKb|DbDa"]),
+        (5, &["TcKb|TcKc", "DbDc|DcKb"]),
+        (6, &["TcKb|TcKc", "DbDc|DcKb"]),
+        (3, &["TcKb|TcKc"]),
+        (3, &["TcKc|TcKb", "DcKb|DbDc"]),
+    ];
+    for (target, finish) in cases {
+        let e = komaochi_test::enumerate_sideways_guide_finish(*target, finish);
+        eprintln!(
+            "PROBE target={target} finish={finish:?} mate={} by_ply={:?} undef={} illegal={} total={} first_top={:?}",
+            e.mate_paths,
+            e.mate_by_ply,
+            e.undefined_paths,
+            e.illegal_paths,
+            e.total_paths(),
+            e.mate_by_first.iter().max_by_key(|(_, v)| *v)
+        );
+    }
+}
