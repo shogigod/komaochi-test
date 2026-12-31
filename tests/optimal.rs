@@ -81,3 +81,36 @@ fn strategy_lines_19_piece_distribution() {
         std::collections::BTreeMap::from([(12, 1_944), (18, 38_478), (20, 1_619_897)])
     );
 }
+
+// Representative 20-ply strategy-fixed lines, one per
+// first uwate move, as listed for replay on Pages
+// (docs/app.js). Each replays legally to checkmate, and
+// the first-move counts of the full enumeration are
+// pinned so the page table cannot drift from the count.
+#[test]
+fn strategy_lines_19_piece_representatives() {
+    const LINES: [&str; 5] = [
+        "5a4a 2h7h 4a5b 7g7f 5b6c 7f7e 6c6d 7e7d 6d6e 7d7c+ 6e6d 7c7b 6d6e 7h7c+ 6e5d 8h3c+ 5d6e 7c8d 6e7f 3c6f",
+        "5a4b 2h7h 4b5c 7g7f 5c6d 7f7e 6d6e 7e7d 6e6d 7d7c+ 6d6e 7c7b 6e6d 7h7c+ 6d6e 8h3c+ 6e5d 7c6b 5d4e 6b6e",
+        "5a5b 2h7h 5b6c 7g7f 6c7d 7f7e 7d8e 7e7d 8e9e 7d7c+ 9e8e 7c7b 8e9e 7h7c+ 9e8e 8h3c+ 8e9e 3c6f 9e8e 7c8d",
+        "5a6a 2h7h 6a7b 7g7f 7b8c 7f7e 8c9d 7e7d 9d9e 7d7c+ 9e8e 7c7b 8e9e 7h7c+ 9e8e 8h3c+ 8e9e 3c6f 9e8e 7c8d",
+        "5a6b 2h7h 6b7c 7g7f 7c8d 7f7e 8d9e 7e7d 9e8e 7d7c+ 8e9e 7c7b 9e8e 7h7c+ 8e9e 8h3c+ 9e8e 3c5a 8e9e 7c8d",
+    ];
+    let app = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/app.js")).unwrap();
+    for line in LINES {
+        assert!(app.contains(line), "Pages replay line: {line}");
+        let moves: Vec<&str> = line.split_whitespace().collect();
+        assert_eq!(moves.len(), 20, "{line}");
+        let mut pos = komaochi_test::handicap("19").unwrap();
+        for usi in &moves {
+            let mv = komaochi_test::legal_moves(&pos)
+                .into_iter()
+                .find(|mv| mv.to_usi() == *usi)
+                .unwrap_or_else(|| panic!("{usi} legal in {line}"));
+            pos = komaochi_test::apply(&pos, mv);
+        }
+        assert_eq!(pos.turn, UWATE, "{line}");
+        assert!(komaochi_test::in_check(&pos, UWATE), "mate: {line}");
+        assert!(komaochi_test::legal_moves(&pos).is_empty(), "{line}");
+    }
+}

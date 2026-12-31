@@ -2504,3 +2504,33 @@ Next slot: run the enumeration and read the
 successor-bounds log first; if no root successor has a high
 disproven bound, the depth-18 escape bound was not stored
 (GHI-dirty or evicted) and ordering by bound cannot help.
+
+## Strategy-fixed 20-ply lines enumerated and recorded (2026-12-31)
+
+SHITATE fixed to the known 241-entry certificate strategy,
+UWATE branching over every legal reply: 1,660,319 lines in
+total, by length 12 plies 1,944, 18 plies 38,478, exactly
+20 plies 1,619,897; undefined 0, unfinished 0. The 20-ply
+lines by first UWATE move: 5a4a 251,287; 5a4b 407,815;
+5a5b 397,572; 5a6a 217,571; 5a6b 345,652 (sum 1,619,897).
+The complete 20-ply list regenerated this slot is about
+160 MB of USI text, SHA-256
+`44bf9d5d24c6e38b40c8af2cd92929968fdd2ac30568d7c85f1ba3c6ddbe39d5`,
+with the command
+`CHECKPOINT=... STRATEGY=docs/strategy-20.json STRATEGY_LINES=1 DTM=20 cargo run --release --bin optimal`.
+Pages now states the count, the first-move table, the hash,
+and the regeneration command (the full list is too large to
+list on the page), and offers one representative 20-ply
+line per first UWATE move for board replay; the
+representatives are pinned by
+`strategy_lines_19_piece_representatives` (legal replay to
+checkmate, verbatim in `docs/app.js`), and the length
+distribution by `strategy_lines_19_piece_distribution`.
+This is longest resistance against the fixed known
+strategy, not yet the exact both-sides-optimal set:
+SHITATE fastest at every position still needs the exact
+per-position DTM filtering (`optimal_lines`), whose first
+root successor 5a6b mate-within-17 remains undecided in
+`~/workspace/komaochi-optimal20.ckpt`. Next slot: resume
+that exact filtering from the checkpoint; do not relabel
+the strategy-fixed count as both-sides-optimal.
