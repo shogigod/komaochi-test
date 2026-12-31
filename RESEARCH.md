@@ -2030,3 +2030,55 @@ suite for a variant recorded here); full `cargo test`
 was not run in this slot (docs only, no code changed).
 This is a solver-side candidate guide, not an exact
 procedure.
+
+## Cooperative enumeration, bishop-promotion insertion (2026-12-31)
+
+Probed interactions and a different early shape at target 1
+with four finishing templates unless noted, checkpointed
+through the gated binary; capture-unavailable is 16 and
+stalemate 0 in every row, and each total is
+mate + undefined + illegal + 16. Baseline stages are
+`TcKb|TcKc|TcTr|TcTa`, `DdKb|DdKd`, `DdKc|DdKd`,
+`DdKc|DdKd`. The bishop variants put `8h3c+` (or `8h2b+`,
+`8h1a+`) first at stage 7, ahead of the baseline
+alternatives; "insert" then replays the baseline sequence
+from stage 8 (`TcKb|TcKc|TcTr|TcTa`, `DdKb|DdKd`,
+`DdKc|DdKd`), so the dragon templates follow the dragon's
+actual square instead of assuming it moved at stage 7:
+
+| Variant | Mate paths | Mate share | Undefined | Illegal | Total paths | States |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| baseline | 5,963,554 | 0.478% | 931,394,549 | 309,534,833 | 1,246,892,952 | 1,452,468 |
+| stage-7 `P*Kb` + stage-8 `P*Kc` | 21,591,492 | 1.766% | 875,697,661 | 325,435,382 | 1,222,724,551 | 1,449,337 |
+| stage-7 `8h3c+` first, baseline follow | 11,169,288 | 1.035% | 517,632,081 | 550,716,336 | 1,079,517,721 | 869,417 |
+| stage-7 `8h2b+` first, baseline follow | 4,160,233 | 0.317% | 860,533,640 | 448,909,414 | 1,313,603,303 | 1,347,042 |
+| stage-7 `8h1a+` first, baseline follow | 3,916,153 | 0.285% | 909,804,183 | 462,581,665 | 1,376,302,017 | 1,376,124 |
+| stage-7 `8h3c+` + stage-8 `P*Kc`, baseline follow | 15,883,715 | 1.284% | 522,278,166 | 699,392,387 | 1,237,554,284 | 946,901 |
+| `8h3c+` inserted, 4 templates | 169,704,706 | 4.472% | 2,362,127,305 | 1,263,324,271 | 3,795,156,298 | 2,978,795 |
+| `8h3c+` inserted, 5 templates | 199,180,632 | 0.983% | 17,077,450,550 | 2,983,163,854 | 20,259,795,052 | 6,771,853 |
+
+Stage-7 `P*Kb` on top of stage-8 `P*Kc` keeps mate near
+the drop alone (21,591,492 against 21,691,373) while
+undefined falls from 949,283,448 to 875,697,661, so that
+pair converts rather than widens. The bishop shape is far
+larger: promoting on 3c specifically (2b and 1a collapse)
+and then replaying the baseline dragon sequence mates
+169,704,706 paths at four templates, 28.5x baseline
+absolute and 9.4x its mate share, with undefined share
+down from 74.7% to 62.2%; mate by ply 14: 496;
+16: 37,026,088; 18: 127,262,553; 20: 5,413,633;
+22: 1,936 (sums to the mate total). The tree is 3.04x
+larger in paths because the bishop move checks less often
+than the dragon move it precedes, so uwate replies branch
+more; share, not absolute count, is the comparison. The
+fifth template already shows the usual dilution (mate
+share 0.983% as undefined branches), so whether the
+inserted guide's advantage survives extension to the
+nine-template cap (bishop, `TcKb|TcKc|TcTr|TcTa`,
+`DdKb|DdKd`, then six `DdKc|DdKd`, ending at ply 32) is
+the next probe, run stage-bounded from a fresh checkpoint
+for that exact guide. Not pinned as a test yet (the cap
+extension decides whether this shape is kept); full
+`cargo test` was not run in this slot (docs only, no code
+changed). This is a solver-side candidate guide, not an
+exact procedure.
