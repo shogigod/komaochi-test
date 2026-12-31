@@ -122,6 +122,14 @@ impl MateSolver {
     // excludes); either way both bounds are exact searches
     // against the shared table.
     fn successor_is_optimal(&mut self, next: &Position, remaining: u32) -> bool {
+        // Name the bound being searched, so an aborted slot
+        // records which exact search consumed it.
+        if remaining >= 12 {
+            eprintln!(
+                "optimal: successor remaining={} turn={} nodes={}",
+                remaining, next.turn, self.nodes
+            );
+        }
         if remaining >= 3 && next.turn == crate::SHITATE {
             // Uwate just moved: optimal only if no faster mate.
             if self.prove_within_loaded(next, remaining - 3) == SearchOutcome::Proven {

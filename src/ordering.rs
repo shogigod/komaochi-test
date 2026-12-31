@@ -151,6 +151,15 @@ impl MateSolver {
                     if self.guide_move(path).is_some_and(|g| same_move(g, mv)) {
                         score += 100_000;
                     }
+                    // Certificate strategy hint for this exact
+                    // position outranks the fixed guide.
+                    if self
+                        .strategy_hint
+                        .get(pos)
+                        .is_some_and(|&g| same_move(g, mv))
+                    {
+                        score += 200_000;
+                    }
                     if best.is_some_and(|b| same_move(b, mv)) {
                         score += 50_000;
                     }

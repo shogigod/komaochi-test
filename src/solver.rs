@@ -57,6 +57,11 @@ pub struct MateSolver {
     pub table_capacity: usize,
     // Guide ordered first per shitate ply (root_turn aligns it);
     pub guide_moves: Vec<Move>,
+    // Certificate strategy move per position, ordering only:
+    // a proven upper-bound strategy tried first makes the
+    // prove-within search follow it instead of rediscovering
+    // it; soundness never depends on the hint.
+    pub strategy_hint: std::collections::HashMap<Position, Move, crate::FastBuildHasher>,
     // Guide joins candidate set; class bounds off (ordering).
     pub guide_admit: bool,
     // Legal guide is the sole shitate move; failure is unknown.
@@ -98,6 +103,7 @@ impl MateSolver {
             no_defender_capture: false,
             table_capacity: DEFAULT_TABLE_CAPACITY,
             guide_moves: Vec::new(),
+            strategy_hint: std::collections::HashMap::default(),
             guide_admit: false,
             guide_only: false,
             guide_offset: 0,
