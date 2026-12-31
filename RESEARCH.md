@@ -1258,3 +1258,27 @@ seventh stage in full (158.10 s last time, mate
 re-pins it under the corrected, documented semantics,
 rather than copying totals alone. This is a solver-side
 candidate guide, not an exact procedure.
+
+## Cooperative enumeration, seventh stage re-pinned corrected (2026-12-31)
+
+Reran the seventh-stage enumeration in full under the
+corrected simultaneous substitution, capturing the complete
+distribution (147.84 s test time, 13,307,424 states). Totals
+reproduce the previous rerun exactly: mate 190,062,329,
+undefined 51,820,838,370, illegal 59,178,289,285,
+capture-unavailable 16, stalemate 0, total 111,189,190,000.
+Mate by ply: 14: 241,002; 16: 1,852,814; 18: 267,566;
+20: 3,569,980; 22: 14,008,463; 24: 46,663,724;
+26: 122,376,628; 28: 1,082,152 (sums to the mate total).
+First move led by 8c8d: 22,030,415. Illegal by stage:
+2: 1; 5: 59,798; 6: 2,816,028; 7: 213,047; 8: 7,492,065;
+9: 226,650,708; 10: 72,303,186; 11: 1,399,184,920;
+12: 9,269,844,647; 13: 48,199,724,885 (sums to the illegal
+total). `tests/cooperative.rs` now pins these corrected-
+semantics counts, replacing the old sequential-replace pin
+(mate 207,258,071), which is not comparable. An eighth
+`DdKc|DdKd` repetition extrapolates to roughly double the
+states (~27M) and about 300 s, so it fits a slot started
+immediately; whether it still converts at the same rate
+under corrected semantics is the next probe. This is a
+solver-side candidate guide, not an exact procedure.
