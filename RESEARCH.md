@@ -2153,3 +2153,31 @@ slot resumes the ply-22 checkpoint for one stage and
 reports the frontier size and peak memory before going
 further. This is a solver-side candidate guide, not an
 exact procedure.
+
+## Cooperative enumeration, ply-22 resume OOM again (2026-12-31)
+
+Resumed the ply-22 bishop-insertion checkpoint
+(18,737,217 frontier states, guide `8h3c+`,
+`TcKb|TcKc|TcTr|TcTa`, `DdKb|DdKd`, then six
+`DdKc|DdKd`) for one stage with the 56-byte entry.
+The process was OOM-killed after 129.32 s at
+5,718,472 KiB maximum RSS (5,147,268 KiB sampled
+mid-run), so the entry-size reduction alone does not
+make this stage fit: the loaded frontier map, the
+collected state vector (about 1.05 GB), the next
+frontier map reserved to the input size (33.5M
+buckets, about 1.9 GB), and chunk maps coexist, and
+a next frontier larger than the reserve would rehash
+into 67M buckets beside the old table. The checkpoint
+is unchanged (1.6 GiB, version 1, next ply 22); no
+counts from this stage exist and the same command
+must not simply be rerun. The next step is a sharded
+expansion: expand the input once in chunks, append
+successor entries to on-disk shard files chosen by
+successor hash, then sort and deduplicate one shard
+at a time and stream it into the version-2 checkpoint,
+so peak memory is bounded by one chunk plus one shard
+instead of two full frontier maps. Full `cargo test`
+was not run in this slot (docs only, no code changed).
+This is a solver-side candidate guide, not an exact
+procedure.
