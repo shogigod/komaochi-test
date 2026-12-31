@@ -1718,3 +1718,30 @@ so cap the stage and keep the checkpoint). Full
 `cargo test` was not run in this slot (docs only, no
 code changed). This is a solver-side candidate guide,
 not an exact procedure.
+
+## Cooperative enumeration, stage-8 `P*Kc` through ply 28 (2026-12-31)
+
+Resumed the stage-8 `P*Kc|DdKb|DdKd` nine-template guide
+at target 1 from the ply-26 checkpoint for one stage:
+complete in 209.46 s including checkpoint load, next ply
+28, frontier 26,641,801 states, checkpoint now 2.2 GiB at
+`~/workspace/komaochi-checkpoints/coop-target1-s8pawnc-ninth.ckpt`.
+Mate paths through ply 28: 563,599,304 (ply 28 alone
+355,704,982; led by first move 8c8d: 65,561,683, then
+7c7d: 58,121,358), illegal so far 258,094,764,913 (stage
+14 alone 197,304,821,614), capture-unavailable 16,
+stalemate 0, undefined 0 so far (tallied only when the
+guide ends), states expanded 29,495,752 in total. The
+mate-by-ply distribution sums to the mate total. Against
+the baseline nine-template guide through ply 28
+(537,179,611 = 188,980,211 through ply 26 plus
+348,199,400 at ply 28), the `P*Kc` lead keeps shrinking:
+3.64x at four templates, 1.100x through ply 26, 1.049x
+through ply 28. Two stages remain (ply 28 to 30, 30 to
+32); the frontier is now 26,641,801 states and the last
+stage took 209.46 s, so the next slot should give the
+ply-28-to-30 stage a full budget and keep the checkpoint
+if capped. Whether any lead survives to ply 32 is still
+open. Full `cargo test` was not run in this slot (docs
+only, no code changed). This is a solver-side candidate
+guide, not an exact procedure.
