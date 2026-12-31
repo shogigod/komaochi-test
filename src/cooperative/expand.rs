@@ -2,14 +2,30 @@
 //! one chunk expands every uwate reply then plays the guide,
 //! and chunk counts merge exactly into the running total.
 
-use super::{CoopEnumeration, State, guide_decision};
+use super::{CoopEnumeration, FastMap, State, guide_decision};
 use crate::guide::GuideDecision;
 use crate::position::{PAWN, rank_of};
-use crate::{Position, UWATE, apply, in_check, legal_moves};
-use std::collections::HashMap;
+use crate::{Move, Position, UWATE, apply, in_check, legal_moves};
+use std::collections::{BTreeMap, HashMap};
+
+// Chunk-local counts: first move stays packed bits, so
+// terminal accounting never allocates or compares strings;
+// conversion to USI happens once per distinct first move.
+#[derive(Default)]
+pub(crate) struct ChunkCounts {
+    mate_paths: u128,
+    undefined_paths: u128,
+    illegal_paths: u128,
+    capture_unavailable_paths: u128,
+    stalemate_paths: u128,
+    mate_by_ply: BTreeMap<usize, u128>,
+    illegal_by_stage: BTreeMap<usize, u128>,
+    mate_by_first: HashMap<u32, u128>,
+    total_by_first: HashMap<u32, u128>,
+}
 
 // Merge one chunk's counts into the running total.
-pub(crate) fn merge_counts(out: &mut CoopEnumeration, part: CoopEnumeration) {
+pub(crate) fn merge_counts(out: &mut CoopEnumeration, part: ChunkCounts) {
     out.mate_paths += part.mate_paths;
     out.undefined_paths += part.undefined_paths;
     out.illegal_paths += part.illegal_paths;
@@ -27,8 +43,13 @@ pub(crate) fn merge_counts(out: &mut CoopEnumeration, part: CoopEnumeration) {
         (&mut out.mate_by_first, part.mate_by_first),
         (&mut out.total_by_first, part.total_by_first),
     ] {
-        for (key, value) in part_map {
-            *map.entry(key).or_default() += value;
+        for (first, value) in part_map {
+            let usi = if first == u32::MAX {
+                String::new()
+            } else {
+                Move::from_packed(first).to_usi()
+            };
+            *map.entry(usi).or_default() += value;
         }
     }
 }
@@ -39,12 +60,10 @@ pub(crate) fn expand_chunk(
     ply: usize,
     target_file: u8,
     finish: &[&str],
-) -> (HashMap<State, u128>, CoopEnumeration) {
-    let mut out = CoopEnumeration {
-        target_file,
-        ..CoopEnumeration::default()
-    };
-    let mut next: HashMap<State, u128> = HashMap::new();
+) -> (FastMap<State, u128>, ChunkCounts) {
+    let _ = target_file;
+    let mut out = ChunkCounts::default();
+    let mut next: FastMap<State, u128> = FastMap::default();
     for ((pos, stage, reached, first), paths) in chunk {
         let replies = legal_moves(&pos);
         if replies.is_empty() {
@@ -53,7 +72,7 @@ pub(crate) fn expand_chunk(
             if in_check(&pos, UWATE) {
                 out.mate_paths += paths;
                 *out.mate_by_ply.entry(ply).or_default() += paths;
-                *out.mate_by_first.entry(first.clone()).or_default() += paths;
+                *out.mate_by_first.entry(first).or_default() += paths;
             } else {
                 out.stalemate_paths += paths;
             }
@@ -61,11 +80,7 @@ pub(crate) fn expand_chunk(
             continue;
         }
         for reply in replies {
-            let first = if ply == 0 {
-                reply.to_usi()
-            } else {
-                first.clone()
-            };
+            let first = if ply == 0 { reply.packed() } else { first };
             let reached = reached || (reply.kind() == PAWN && rank_of(reply.to()) >= 5);
             let after_reply = apply(&pos, reply);
             play_guide(
@@ -92,13 +107,13 @@ fn play_guide(
     pos: &Position,
     mut stage: usize,
     reached: bool,
-    first: String,
+    first: u32,
     paths: u128,
     ply: usize,
     target_file: u8,
     finish: &[&str],
-    out: &mut CoopEnumeration,
-    next: &mut HashMap<State, u128>,
+    out: &mut ChunkCounts,
+    next: &mut FastMap<State, u128>,
 ) {
     loop {
         match guide_decision(pos, stage, reached, target_file, finish) {
@@ -110,7 +125,7 @@ fn play_guide(
                     if in_check(&after, UWATE) {
                         out.mate_paths += paths;
                         *out.mate_by_ply.entry(ply).or_default() += paths;
-                        *out.mate_by_first.entry(first.clone()).or_default() += paths;
+                        *out.mate_by_first.entry(first).or_default() += paths;
                     } else {
                         out.stalemate_paths += paths;
                     }

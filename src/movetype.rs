@@ -18,6 +18,10 @@ impl Move {
     pub(crate) fn packed(self) -> u32 {
         self.0
     }
+    // Rebuild from packed bits (first-move interning).
+    pub(crate) fn from_packed(bits: u32) -> Move {
+        Move(bits)
+    }
     // Origin square, None for a drop.
     pub fn from(self) -> Option<usize> {
         match self.0 & 127 {

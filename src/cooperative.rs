@@ -29,8 +29,51 @@ use crate::guide::{GuideDecision, quoted_guide_move};
 use crate::position::{
     ROOK, SHITATE, UWATE, cell_kind, cell_owner, cell_promoted, file_of, rank_of,
 };
-use crate::{Position, handicap, legal_moves};
+use crate::{Move, Position, handicap, legal_moves};
 use std::collections::{BTreeMap, HashMap};
+use std::hash::{BuildHasherDefault, Hasher};
+
+// FxHash-style hasher: frontier keys are large positions
+// hashed millions of times, where SipHash dominates.
+#[derive(Default)]
+pub(crate) struct FxHasher {
+    hash: u64,
+}
+
+impl FxHasher {
+    // Mix one word into the running hash.
+    fn mix(&mut self, word: u64) {
+        self.hash = (self.hash.rotate_left(5) ^ word).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+}
+
+impl Hasher for FxHasher {
+    fn finish(&self) -> u64 {
+        self.hash
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for chunk in bytes.chunks(8) {
+            let mut word = [0u8; 8];
+            word[..chunk.len()].copy_from_slice(chunk);
+            self.mix(u64::from_le_bytes(word));
+        }
+    }
+    fn write_u8(&mut self, n: u8) {
+        self.mix(n as u64);
+    }
+    fn write_u32(&mut self, n: u32) {
+        self.mix(n as u64);
+    }
+    fn write_u64(&mut self, n: u64) {
+        self.mix(n);
+    }
+    fn write_usize(&mut self, n: usize) {
+        self.mix(n as u64);
+    }
+}
+
+// Frontier map with the fast hasher.
+pub(crate) type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<FxHasher>>;
 
 mod expand;
 use expand::{expand_chunk, merge_counts};
@@ -130,17 +173,26 @@ pub(crate) fn guide_decision(
         },
     };
     let legal = legal_moves(pos);
-    match alternatives
-        .iter()
-        .find_map(|usi| legal.iter().find(|mv| &mv.to_usi() == usi).copied())
-    {
+    // Compare packed fields, never allocate USI per legal move.
+    let matches = |mv: &Move, want: &Move| {
+        mv.from() == want.from()
+            && mv.to() == want.to()
+            && mv.promote() == want.promote()
+            && (want.from().is_some() || mv.kind() == want.kind())
+    };
+    match alternatives.iter().find_map(|usi| {
+        let want = Move::from_usi(usi)?;
+        legal.iter().find(|mv| matches(mv, &want)).copied()
+    }) {
         Some(mv) => GuideDecision::Play(mv),
         None => GuideDecision::Illegal { stage },
     }
 }
 
-// DP state: position, guide stage, rank-6 flag, first move.
-pub(crate) type State = (Position, u8, bool, String);
+// DP state: position, guide stage, rank-6 flag, first move
+// as packed bits (u32::MAX before uwate's first reply), so
+// hashing and cloning a state never touch a string.
+pub(crate) type State = (Position, u8, bool, u32);
 
 // Enumerate every uwate reply against the sideways guide
 // for `target_file` (1-9 except 7, where sideways is the
@@ -165,8 +217,8 @@ pub fn enumerate_sideways_guide_finish(target_file: u8, finish: &[&str]) -> Coop
         ..CoopEnumeration::default()
     };
     let start = handicap("10").expect("10-piece handicap");
-    let mut frontier: HashMap<State, u128> = HashMap::new();
-    frontier.insert((start, 0, false, String::new()), 1);
+    let mut frontier: FastMap<State, u128> = FastMap::default();
+    frontier.insert((start, 0, false, u32::MAX), 1);
     let threads = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(1);
@@ -196,7 +248,7 @@ pub fn enumerate_sideways_guide_finish(target_file: u8, finish: &[&str]) -> Coop
                 handles.into_iter().map(|h| h.join().unwrap()).collect()
             })
         };
-        let mut next: HashMap<State, u128> = HashMap::new();
+        let mut next: FastMap<State, u128> = FastMap::default();
         for (part_next, part_counts) in results {
             merge_counts(&mut out, part_counts);
             for (state, paths) in part_next {
