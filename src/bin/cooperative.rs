@@ -39,25 +39,45 @@ fn main() {
     // this entry point, so the gate default is 1.
     let checkpoint = require_checkpoint_or_exit(1);
     let started = std::time::Instant::now();
-    match enumerate_sideways_guide_finish_checkpointed(
-        target,
-        &finish,
-        &checkpoint.path,
-        max_stages,
-    ) {
-        Ok(outcome) => {
-            println!(
-                "complete={} next_ply={} frontier_states={} elapsed_s={:.2}",
-                outcome.complete,
-                outcome.next_ply,
-                outcome.frontier_states,
-                started.elapsed().as_secs_f64()
-            );
-            println!("{:?}", outcome.enumeration);
-        }
-        Err(error) => {
-            eprintln!("cooperative enumeration failed: {error}");
-            std::process::exit(1);
+    // Rerun across spill boundaries: a call returning
+    // incomplete with stages to spare saved a frontier
+    // over the shard threshold, and the next call expands
+    // it sharded from disk. Stage budget is honoured
+    // across calls via stages_done.
+    let mut remaining = max_stages;
+    loop {
+        match enumerate_sideways_guide_finish_checkpointed(
+            target,
+            &finish,
+            &checkpoint.path,
+            remaining,
+        ) {
+            Ok(outcome) => {
+                if let Some(left) = remaining {
+                    remaining = Some(left.saturating_sub(outcome.stages_done));
+                }
+                let done = outcome.complete || remaining == Some(0);
+                println!(
+                    "complete={} next_ply={} frontier_states={} stages_done={} elapsed_s={:.2}",
+                    outcome.complete,
+                    outcome.next_ply,
+                    outcome.frontier_states,
+                    outcome.stages_done,
+                    started.elapsed().as_secs_f64()
+                );
+                if done {
+                    println!("{:?}", outcome.enumeration);
+                    break;
+                }
+                if outcome.stages_done == 0 {
+                    eprintln!("cooperative enumeration made no progress");
+                    std::process::exit(1);
+                }
+            }
+            Err(error) => {
+                eprintln!("cooperative enumeration failed: {error}");
+                std::process::exit(1);
+            }
         }
     }
 }

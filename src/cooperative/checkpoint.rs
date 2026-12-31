@@ -1,17 +1,8 @@
 //! Stage-boundary checkpoint for cooperative enumeration.
-//!
-//! The eighth finishing stage took 298.53 s in one process
-//! and a ninth extrapolates past one 10-minute slot, so the
-//! frontier plus accumulators are saved after every stage
-//! (one uwate reply and guide move, two plies) and a later
-//! process resumes from the saved frontier. A crash or slot
-//! end loses at most the stage in flight. Writes go to a
-//! sibling temp file and rename over the checkpoint, so a
-//! crash mid-write leaves the old checkpoint or the new
-//! one, never a torn file. The guide (target file and
-//! finishing templates) is stored and checked on resume:
-//! resuming a different guide from a saved frontier would
-//! silently mix two enumerations.
+//! Frontier plus accumulators save after every stage
+//! (temp file, then rename, so never torn); a later
+//! process resumes. The guide is stored and checked on
+//! resume, so two enumerations never silently mix.
 
 use super::expand::{expand_chunk, merge_counts};
 use super::{CoopEnumeration, FastMap, State};
@@ -26,40 +17,42 @@ mod sharded;
 use format::{put_u64, write_header};
 use reader::{Reader, invalid};
 
-// Outcome of one checkpointed run: the counts so far,
-// whether the enumeration is complete, and where the
-// saved frontier resumes (next ply, frontier size).
+// Outcome of one checkpointed run.
 #[derive(Clone, Debug)]
 pub struct CoopCheckpointOutcome {
-    // Counts accumulated up to the saved frontier.
     pub enumeration: CoopEnumeration,
-    // True when the frontier is exhausted.
     pub complete: bool,
-    // Ply the next run resumes at.
     pub next_ply: usize,
-    // Distinct states in the saved frontier.
     pub frontier_states: usize,
+    // Stages expanded in this call, sharded or in memory.
+    pub stages_done: usize,
 }
 
 const MAGIC: &[u8; 8] = b"KCOOPCK2";
 const LEGACY_MAGIC: &[u8; 8] = b"KCOOPCK1";
-// Saved frontiers above this many states expand sharded.
+// Frontiers above this many states expand sharded, fresh
+// or resumed: crossing it in memory spills at the save.
 const SHARD_THRESHOLD: usize = 2_000_000;
 
-// Run the enumeration, checkpointing after each stage.
-// `max_stages` bounds stages expanded in this call, so a
-// caller with a time budget stops at a stage boundary
-// with the checkpoint already saved; `None` runs to the
-// end. Without a checkpoint path this is the plain
-// enumeration and `max_stages` must be `None`.
+// Run, checkpointing after each stage; `max_stages`
+// bounds this call. No checkpoint: plain enumeration.
 pub(crate) fn run_enumeration(
     target_file: u8,
     finish: &[&str],
     checkpoint: Option<(&Path, Option<usize>)>,
 ) -> io::Result<CoopCheckpointOutcome> {
-    // Codes 0 (far edge), 10 (king file) and 11
-    // (per-position undefendable file) choose the sideways
-    // file at stage 5.
+    run_enumeration_with_threshold(target_file, finish, checkpoint, SHARD_THRESHOLD)
+}
+
+// Threshold parameterised for the lowered-threshold
+// fresh-run spill test (OOM is routine).
+pub(crate) fn run_enumeration_with_threshold(
+    target_file: u8,
+    finish: &[&str],
+    checkpoint: Option<(&Path, Option<usize>)>,
+    shard_threshold: usize,
+) -> io::Result<CoopCheckpointOutcome> {
+    // Codes 0/10/11 choose the sideways file at stage 5.
     assert!(
         target_file == 0
             || target_file == 10
@@ -67,23 +60,25 @@ pub(crate) fn run_enumeration(
             || ((1..=9).contains(&target_file) && target_file != 7)
     );
     assert!(finish.len() <= 9, "guide must end within 32 plies");
-    // Large saved frontiers expand sharded (streaming input,
-    // successors spilled to disk shards) instead of loading
-    // both frontier maps (the ply-22 OOM), one stage per
-    // iteration; a shrunken frontier continues in memory.
+    // Large saved frontiers expand sharded, one stage
+    // per iteration; a shrunken one continues in memory.
     let mut stage_budget = checkpoint.and_then(|(_, max)| max).unwrap_or(usize::MAX);
     assert!(stage_budget > 0, "stage budget must be positive");
     if let Some((path, _)) = checkpoint {
         while path.exists() {
             let header = load_header(path, target_file, finish)?;
-            if header.count <= SHARD_THRESHOLD {
+            if header.count <= shard_threshold {
                 break;
             }
             let threads = std::thread::available_parallelism()
                 .map(|n| n.get())
                 .unwrap_or(1);
-            let outcome = sharded::sharded_stage(path, target_file, finish, header, threads)?;
+            let mut outcome = sharded::sharded_stage(path, target_file, finish, header, threads)?;
             stage_budget -= 1;
+            outcome.stages_done = checkpoint
+                .and_then(|(_, max)| max)
+                .unwrap_or(usize::MAX)
+                .saturating_sub(stage_budget);
             if outcome.complete || stage_budget == 0 {
                 return Ok(outcome);
             }
@@ -105,6 +100,10 @@ pub(crate) fn run_enumeration(
             )
         }
     };
+    let sharded_done = checkpoint
+        .and_then(|(_, max)| max)
+        .unwrap_or(usize::MAX)
+        .saturating_sub(stage_budget);
     let max_stages = stage_budget;
     let threads = std::thread::available_parallelism()
         .map(|n| n.get())
@@ -113,12 +112,9 @@ pub(crate) fn run_enumeration(
     while !frontier.is_empty() && ply < 32 && stages_done < max_stages {
         out.states_expanded += frontier.len();
         let mut states: Vec<(State, u64)> = frontier.into_iter().collect();
-        // Waves of one chunk per thread, merged before the
-        // next wave: holding every chunk map at once
-        // OOM-killed the eighth-stage enumeration.
-        // Many small chunks: a wave holds one chunk map per
-        // thread, so smaller chunks shrink the chunk maps
-        // coexisting with the state vector and next map.
+        // Waves of one small chunk per thread, merged
+        // before the next wave (holding all chunk maps
+        // at once OOM-killed an earlier enumeration).
         let chunks = if states.len() > 4096 { threads * 64 } else { 1 };
         let size = states.len().div_ceil(chunks).max(1);
         let mut next: FastMap<State, u64> = FastMap::default();
@@ -158,12 +154,18 @@ pub(crate) fn run_enumeration(
         stages_done += 1;
         if let Some((path, _)) = checkpoint {
             save(path, target_file, finish, &out, &frontier, ply)?;
+            // Fresh-run spill: return at the saved
+            // boundary; rerunning expands sharded.
+            if frontier.len() > shard_threshold && ply < 32 {
+                break;
+            }
         }
     }
     Ok(CoopCheckpointOutcome {
         complete: frontier.is_empty() || ply >= 32,
         next_ply: ply,
         frontier_states: frontier.len(),
+        stages_done: sharded_done + stages_done,
         enumeration: out,
     })
 }
@@ -253,10 +255,7 @@ fn load_header(path: &Path, target_file: u8, finish: &[&str]) -> io::Result<Head
     })
 }
 
-// Read one frontier entry. Version 1 stored nine-word dense
-// keys and u128 path counts; version 2 stores six-word
-// sparse keys and u64 counts. Legacy entries convert on
-// load, so a saved frontier resumes in place.
+// Read one frontier entry (legacy v1 converts on load).
 fn read_entry(r: &mut Reader, legacy: bool) -> io::Result<(State, u64)> {
     if legacy {
         let mut words = [0u64; 9];

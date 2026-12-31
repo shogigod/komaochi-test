@@ -157,3 +157,41 @@ fn undefendable_sideways_target_follows_king() {
         other => panic!("expected 5f5c+, got {other:?}"),
     }
 }
+
+// Fresh-run spill pin: with the threshold lowered to one
+// state, a brand-new checkpointed enumeration must stop
+// at the first saved boundary over threshold (not expand
+// in memory), resume sharded, and still reach the exact
+// known target-6 counts. This is the new-run path; the
+// resume-only sharding it replaced OOMed fresh runs.
+#[test]
+fn fresh_run_spills_to_shards_and_matches_known_counts() {
+    use super::checkpoint::run_enumeration_with_threshold;
+    let path =
+        std::env::temp_dir().join(format!("komaochi-fresh-spill-{}.ckpt", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    let first =
+        run_enumeration_with_threshold(6, &[], Some((&path, None)), 1).expect("fresh stage");
+    assert!(!first.complete, "spill boundary returns incomplete");
+    assert_eq!(first.next_ply, 2);
+    assert!(first.frontier_states > 1);
+    assert_eq!(first.stages_done, 1);
+    assert!(std::fs::metadata(&path).expect("checkpoint").len() > 0);
+    let mut outcome = first;
+    for _ in 0..20 {
+        if outcome.complete {
+            break;
+        }
+        outcome =
+            run_enumeration_with_threshold(6, &[], Some((&path, None)), 1).expect("resumed stage");
+    }
+    assert!(outcome.complete, "enumeration completes via shards");
+    // Exact exhaustive counts, as pinned independently in
+    // tests/cooperative.rs for the in-memory enumeration.
+    assert_eq!(outcome.enumeration.mate_paths, 14);
+    assert_eq!(outcome.enumeration.mate_by_ply.get(&12), Some(&14));
+    assert_eq!(outcome.enumeration.undefined_paths, 5_658_138);
+    assert_eq!(outcome.enumeration.illegal_paths, 3_102_491);
+    assert_eq!(outcome.enumeration.total_paths(), 8_760_659);
+    let _ = std::fs::remove_file(&path);
+}

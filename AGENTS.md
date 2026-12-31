@@ -27,7 +27,10 @@ Read ARCHITECTURE.md first. Rules that bite:
   `CHECKPOINT` outside `src/checkpoint_env.rs`; the
   architecture test pins every binary to the gate or a named
   short-program exemption (bench, legal_moves). No blind
-  searching.
+  searching. OOM is routine: cooperative frontiers over the
+  shard threshold spill to disk shards on fresh runs too
+  (save, return, rerun sharded), pinned by a lowered-
+  threshold test; never rerun an OOMed command unchanged.
 - Gates before push: `cargo fmt --check`,
   `cargo clippy --release --all-targets -- -D warnings`,
   `cargo test --release`, full log read.

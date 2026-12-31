@@ -287,7 +287,11 @@ pub fn enumerate_sideways_guide_finish(target_file: u8, finish: &[&str]) -> Coop
 // over. `max_stages` bounds stages expanded in this call,
 // so a time-budgeted caller stops at a stage boundary with
 // the checkpoint saved; the outcome says whether the
-// enumeration is complete and where it resumes. A guide
+// enumeration is complete and where it resumes. A call may
+// also return incomplete at a spill boundary even with no
+// stage bound: the frontier crossed the shard threshold,
+// was saved, and rerunning expands it sharded from disk,
+// so fresh runs spill exactly like resumed ones. A guide
 // mismatch on resume is an error, never a silent restart.
 pub fn enumerate_sideways_guide_finish_checkpointed(
     target_file: u8,

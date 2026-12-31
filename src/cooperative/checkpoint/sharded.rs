@@ -186,6 +186,7 @@ pub(super) fn sharded_stage(
         complete: frontier_states == 0 || ply >= 32,
         next_ply: ply,
         frontier_states,
+        stages_done: 1,
         enumeration: header.out,
     })
 }
