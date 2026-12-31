@@ -1145,3 +1145,33 @@ against 175 s for the same enumeration before. A seventh
 and about 280 s at this rate, so it fits a slot started
 immediately with no control variant. This is a solver-side
 candidate guide, not an exact procedure.
+
+## Cooperative enumeration, seventh stage DdKc (2026-12-31)
+
+Probed a seventh finishing stage repeating `DdKc|DdKd`
+after `TcKb|TcKc|TcTr|TcTa`, `DdKb|DdKd`, then
+`DdKc|DdKd` four times (mate 73,501,941, undefined
+17,332,988,034 at target 1), against every uwate reply;
+capture-unavailable is 16 and stalemate 0. The probe
+enumeration took 270.86 s over 14,624,095 states:
+
+| Variant | Mate paths | Undefined | Illegal stage 13 | Total paths | States |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| baseline (six stages) | 73,501,941 | 17,332,988,034 | - | 31,679,674,677 | 6,685,965 |
+| seventh stage `DdKc\|DdKd` | 207,258,071 | 62,975,271,365 | 61,910,276,923 | 139,365,991,061 | 14,624,095 |
+
+The fifth rank-c repetition converts again, and more
+than the fourth: seven finishing stages mate 207,258,071
+paths (plies 14: 241,002; 16: 1,772,489; 18: 367,260;
+20: 4,340,865; 22: 15,381,295; 24: 50,898,822; 26:
+133,134,610; 28: 1,121,728; first move led by 8c8d:
+23,653,349), 133,756,130 over six stages. Mate paths
+roughly triple per repetition while states roughly
+double, so an eighth repetition extrapolates to roughly
+32M states and about 600 s, beyond one slot at the
+current rate; speed work or a checkpointed enumeration
+that can span slots is the next lever, not another
+repetition started blind. Exact counts for the
+seventh-stage row are pinned in `tests/cooperative.rs`,
+replacing the six-stage pin. This is a solver-side
+candidate guide, not an exact procedure.
