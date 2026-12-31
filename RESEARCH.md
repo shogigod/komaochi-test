@@ -1970,3 +1970,63 @@ illegal both fall in absolute terms while mate rises.
 Whether that conversion survives extension to the
 nine-template cap is open and is the next probe; the
 frontier is small, so the extension is cheap.
+
+## Cooperative enumeration, king-file `P*Kc` complete (2026-12-31)
+
+Extended target 10 with the stage-8 `P*Kc|DdKb|DdKd`
+template to the nine-template cap (`TcKb|TcKc|TcTr|TcTa`,
+`P*Kc|DdKb|DdKd`, then seven `DdKc|DdKd`), checkpointed
+through the gated binary in one call: complete in
+227.26 s, next ply 32, frontier empty, checkpoint now
+small at
+`~/workspace/komaochi-checkpoints/coop-cond10-s8pawnc-ninth.ckpt`,
+states expanded 19,976,830. Exact counts (mate-by-ply
+and illegal-by-stage each sum to their totals; total
+includes capture-unavailable 16):
+
+| Guide | Mate paths | Undefined | Illegal | Total paths | States |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| target 10 nine | 54,507,353 | 16,868,273,833 | 30,120,875,876 | 47,043,657,078 | 18,804,868 |
+| target 10 + stage-8 `P*Kc` nine | 55,191,132 | 17,234,634,546 | 29,855,554,175 | 47,145,379,869 | 19,976,830 |
+
+Mate by ply: 14: 399,446; 16: 186,014; 18: 214,261;
+20: 340,764; 22: 506,591; 24: 2,987,091; 26: 3,943,627;
+28: 18,199,995; 30: 26,657,399; 32: 1,755,944 (sums to
+the mate total). First move led by 8c8d: 10,033,604,
+then 2c2d: 7,295,062. Illegal by stage ends at stage
+15: 21,739,757,821 (stage 14: 6,261,561,626; sums to
+the illegal total); stalemate 0. The four-template
+conversion does not survive extension: mate rises only
+1.013x (+683,779), mate share is flat (0.117% against
+0.116%), undefined rises 1.022x in absolute terms
+(+366,360,713) while illegal falls 0.991x
+(-265,321,701), on a 1.062x larger tree. The drop
+converts illegal paths, not undefined ones, once the
+repetitions run to the cap.
+
+Same-slot four-template probes on target 10
+(checkpointed, about 6-7 s each; capture-unavailable
+16, stalemate 0, each total is mate + undefined +
+illegal + 16):
+
+| Variant | Mate paths | Undefined | Illegal | Total paths | States |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| baseline | 973,593 | 38,131,953 | 48,718,759 | 87,824,321 | 845,280 |
+| stage-8 `P*Kc` | 1,157,557 | 36,910,862 | 46,338,462 | 84,406,897 | 862,213 |
+| stage-9 `DdKa` first | 1,140,817 | 86,928,578 | 32,802,340 | 120,871,751 | 825,210 |
+| stage-8 `P*Kc` + stage-9 `DdKa` | 1,323,546 | 79,711,097 | 46,082,350 | 127,117,009 | 859,090 |
+
+Rank a first at stage 9 raises mate 1.172x alone and
+1.143x on top of the pawn drop, but undefined more
+than doubles in both cases: like fixed target 1, it
+widens the tree instead of converting undefined paths,
+so extending it to the cap is not the next lever.
+Neither conditional target nor these early-shape
+variants close the undefined mass; the next lever
+stays a different early guide shape within the
+fixed-target family. Not pinned as a test (a further
+nine-stage pin would multiply the heavy cooperative
+suite for a variant recorded here); full `cargo test`
+was not run in this slot (docs only, no code changed).
+This is a solver-side candidate guide, not an exact
+procedure.
