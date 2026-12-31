@@ -2256,3 +2256,43 @@ as a measured fallback. Full `cargo test`
 was not run in this slot (docs only, no code
 changed). This is a solver-side candidate guide, not
 an exact procedure.
+
+## Cooperative enumeration, per-position undefendable target (2026-12-31)
+
+Implemented target code 11, the per-position sideways
+choice: at stage 5 the rook moves to the file nearest
+the uwate king (smaller file on a tie, file 7 excluded
+as the identity) that the king is not on, whose sideways
+move is legal, and from which the king cannot defend
+the promotion square Tc -- no uwate reply to the
+sideways move, including staying put, leaves the king
+next to Tc ready to capture the dragon. Chebyshev
+distance at least 3 from Tc is undefendable by geometry;
+distance 2 is checked exactly against every legal king
+reply, since blockers can close the approach. Unit tests
+pin the representative choices 7f5f against a king on 8b
+and 7f3f against a king on 6b, an exactly-undefendable
+distance-2 file closed by own pawns, the blocked-rook
+illegal case, and promotion following the chosen file.
+Enumerated code 11 with four finishing templates
+(`TcKb|TcKc|TcTr|TcTa`, `DdKb|DdKd`, `DdKc|DdKd`,
+`DdKc|DdKd`), checkpointed, complete in 22.58 s: mate
+5,430,060 (by ply 14: 131,098; 16: 1,409,579; 18:
+317,285; 20: 3,116,326; 22: 455,772, summing to the
+mate total), undefined 946,585,067, illegal 335,994,508
+(stage 5 only 2,001; stage 6: 3,021,457; stages 9-10:
+322,262,592), capture-unavailable 16, stalemate 0,
+states expanded 4,312,155, total 1,288,009,651. Against
+the fixed target-1 baseline with the same templates
+(mate 5,963,554 of 1,246,892,952, share 0.478%), code 11
+mates fewer paths (0.422% share) on a slightly larger
+tree at four templates, so the undefendable promotion
+alone does not convert undefined paths at this depth;
+the nearest-file tie-break keeps the dragon close to
+the king for the finishing stages. The next slot
+extends code 11 to the nine-template cap for comparison
+with fixed target 1 there (mate 1,479,228,096) before
+judging the tie-break. `cargo fmt --check`, clippy with
+`-D warnings`, and the cooperative unit tests are green;
+full `cargo test` was not run in this slot. This is a
+solver-side candidate guide, not an exact procedure.

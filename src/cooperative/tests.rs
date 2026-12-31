@@ -111,3 +111,49 @@ fn legacy_packed_state_converts() {
         State::pack(&pos, 11, true, 0x12345)
     );
 }
+
+// Per-position undefendable sideways target (code 11):
+// nearest file to the king that the king is not on and
+// from which no king reply defends the promotion square.
+#[test]
+fn undefendable_sideways_target_follows_king() {
+    let mut scratch = Vec::new();
+    // King on 8b: files 6 and 9 are within one king step
+    // of defending their promotion square, file 5 is the
+    // nearest undefendable file (representative 7f5f).
+    let pos = Position::from_sfen("9/1k7/9/9/9/2R6/9/9/4K4 b -").expect("valid SFEN");
+    match guide_decision(&pos, 5, false, 11, &[], &mut scratch) {
+        GuideDecision::Play(mv) => assert_eq!(mv.to_usi(), "7f5f"),
+        other => panic!("expected 7f5f, got {other:?}"),
+    }
+    // King on 6b: files 3 and 9 are equally near and
+    // undefendable; the smaller file wins (7f3f).
+    let pos = Position::from_sfen("9/3k5/9/9/9/2R6/9/9/4K4 b -").expect("valid SFEN");
+    match guide_decision(&pos, 5, false, 11, &[], &mut scratch) {
+        GuideDecision::Play(mv) => assert_eq!(mv.to_usi(), "7f3f"),
+        other => panic!("expected 7f3f, got {other:?}"),
+    }
+    // King on 8b with own pawns on 7b and 7c closing every
+    // approach to 6c: file 6 is exactly undefendable at
+    // Chebyshev distance 2 and nearer than file 5.
+    let pos = Position::from_sfen("9/1kp6/2p6/9/9/2R6/9/9/4K4 b -").expect("valid SFEN");
+    match guide_decision(&pos, 5, false, 11, &[], &mut scratch) {
+        GuideDecision::Play(mv) => assert_eq!(mv.to_usi(), "7f6f"),
+        other => panic!("expected 7f6f, got {other:?}"),
+    }
+    // Own pawns on 8f and 6f block every sideways move:
+    // no undefendable file exists, so the stage is illegal
+    // rather than falling back to a defendable file.
+    let pos = Position::from_sfen("4k4/9/9/9/9/1PRP5/9/9/4K4 b -").expect("valid SFEN");
+    match guide_decision(&pos, 5, false, 11, &[], &mut scratch) {
+        GuideDecision::Illegal { stage: 5 } => {}
+        other => panic!("expected illegal stage 5, got {other:?}"),
+    }
+    // Rook already sideways on 5f: promotion names file 5
+    // under code 11, following the rook's actual file.
+    let pos = Position::from_sfen("9/1k7/9/9/9/4R4/9/9/4K4 b -").expect("valid SFEN");
+    match guide_decision(&pos, 6, false, 11, &[], &mut scratch) {
+        GuideDecision::Play(mv) => assert_eq!(mv.to_usi(), "5f5c+"),
+        other => panic!("expected 5f5c+, got {other:?}"),
+    }
+}

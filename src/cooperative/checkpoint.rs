@@ -57,11 +57,13 @@ pub(crate) fn run_enumeration(
     finish: &[&str],
     checkpoint: Option<(&Path, Option<usize>)>,
 ) -> io::Result<CoopCheckpointOutcome> {
-    // Codes 0 (far edge) and 10 (king file) choose the
-    // sideways file from the king's file at stage 5.
+    // Codes 0 (far edge), 10 (king file) and 11
+    // (per-position undefendable file) choose the sideways
+    // file at stage 5.
     assert!(
         target_file == 0
             || target_file == 10
+            || target_file == 11
             || ((1..=9).contains(&target_file) && target_file != 7)
     );
     assert!(finish.len() <= 9, "guide must end within 32 plies");

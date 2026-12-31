@@ -78,10 +78,12 @@ pub(crate) type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<FxHasher>>;
 mod checkpoint;
 mod expand;
 mod packed;
+mod target;
 #[cfg(test)]
 mod tests;
 pub use checkpoint::CoopCheckpointOutcome;
 use checkpoint::run_enumeration;
+use target::undefendable_sideways;
 
 // Terminal path counts for one sideways target file.
 #[derive(Clone, Default, PartialEq, Eq, Debug)]
@@ -168,14 +170,18 @@ pub(crate) fn guide_decision(
             })
             .copied()
     };
-    // Target codes 0 and 10 choose the sideways file from
-    // the uwate king's file at stage 5: 0 is the far edge
-    // (file 1 when the king is on files 1-5, else file 9),
-    // 10 is the king's own file (file 6 when the king is on
-    // file 7, where sideways would be the identity). From
-    // stage 6 on, `T` is then the shitate rook's actual
-    // file, so promotion and finishing templates follow
-    // the chosen file without storing it in the state.
+    // Target codes 0, 10 and 11 choose the sideways file
+    // at stage 5: 0 is the far edge, 10 the king's own
+    // file, 11 the per-position undefendable file (see
+    // target.rs). From stage 6 on, `T` is the rook's
+    // actual file, so later stages follow the choice
+    // without storing it in the state.
+    if target_file == 11 && stage == 5 {
+        return match undefendable_sideways(pos, &find_legal) {
+            Some(mv) => GuideDecision::Play(mv),
+            None => GuideDecision::Illegal { stage },
+        };
+    }
     let digit = if (1..=9).contains(&target_file) {
         b'0' + target_file
     } else if stage == 5 {
