@@ -1037,3 +1037,35 @@ next probe is a fifth stage-7 alternative or a fourth
 finishing stage after `TcTa`, since undefined mass is
 now 303,297,624. This is a solver-side candidate guide,
 not an exact procedure.
+
+## Cooperative enumeration, fourth stage DdKc (2026-12-31)
+
+Probed a fourth finishing stage after `TcKb|TcKc|TcTr|TcTa`,
+`DdKb|DdKd`, `DdKc|DdKd` (mate 2,382,263, undefined
+303,297,624 at target 1), and a fifth stage-7 alternative,
+against every uwate reply; capture-unavailable is 16 and
+stalemate 0 in every row:
+
+| Variant | Mate paths | Undefined | Illegal stage 10 | Total paths | States |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| baseline (three stages) | 2,382,263 | 303,297,624 | - | 538,711,576 | 1,057,589 |
+| fourth stage `DdKb\|DdKd` | 2,382,263 | 1,188,411,766 | 92,363,808 | 1,516,189,526 | 1,555,285 |
+| fourth stage `DdKc\|DdKd` | 6,758,408 | 1,140,826,992 | 135,572,437 | 1,516,189,526 | 1,555,285 |
+| stage 7 + `TcTd` fifth | 2,382,263 | 303,297,624 | - | 538,711,576 | 1,057,589 |
+
+Repeating the rank-c step is the converting fourth stage:
+four finishing stages mate 6,758,408 paths (plies 14:
+241,002; 16: 1,772,489; 18: 367,260; 20: 4,340,865; 22:
+36,792; first move led by 2c2d: 790,897), 4,376,145 over
+three stages, while a rank-b fourth stage is played yet
+mates in zero additional paths. Rank c therefore stays
+the working rank once the dragon is past rank b, and the
+alternating b/c pattern is wrong; a fifth stage repeating
+`DdKc|DdKd` again is the next probe, since undefined mass
+is now 1,140,826,992. `TcTd` as a fifth stage-7 alternative
+is never the first legal alternative (counts identical to
+baseline), so stage-7 illegal 213,907 is not a blocked
+rank-a slide. Exact counts for the `DdKc|DdKd` fourth-stage
+row are pinned in `tests/cooperative.rs`, replacing the
+three-stage pin. This is a solver-side candidate guide, not
+an exact procedure.
