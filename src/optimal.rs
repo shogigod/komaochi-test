@@ -158,6 +158,15 @@ impl MateSolver {
             }
         }
         if lines.is_empty() {
+            // Name the refuting position: an empty optimal
+            // set refutes the asserted DTM, and without the
+            // SFEN the slot cannot tell a table-bound error
+            // from a wrong assertion.
+            eprintln!(
+                "optimal: no optimal move remaining={} sfen={}",
+                remaining,
+                pos.to_sfen()
+            );
             return None;
         }
         let shared = Rc::new(lines);
@@ -234,21 +243,41 @@ impl MateSolver {
                 remaining, next.turn, self.nodes
             );
         }
+        // Unknown is never an exclusion: a time-boxed bound
+        // that did not settle must abort the enumeration,
+        // or a partial line set could pass as complete.
         if remaining >= 3 && next.turn == crate::SHITATE {
             // Uwate just moved: optimal only if no faster mate.
-            if self.prove_bound(next, remaining - 3) == SearchOutcome::Proven {
-                return false;
+            match self.prove_bound(next, remaining - 3) {
+                SearchOutcome::Proven => return false,
+                SearchOutcome::Unknown => {
+                    self.aborted = true;
+                    return false;
+                }
+                SearchOutcome::Disproven => {}
             }
             if self.aborted {
                 return false;
             }
         }
-        if self.prove_bound(next, remaining - 1) != SearchOutcome::Proven {
-            return false;
+        match self.prove_bound(next, remaining - 1) {
+            SearchOutcome::Proven => {}
+            SearchOutcome::Disproven => return false,
+            SearchOutcome::Unknown => {
+                self.aborted = true;
+                return false;
+            }
         }
         if remaining < 3 {
             return true;
         }
-        self.prove_bound(next, remaining - 3) == SearchOutcome::Disproven
+        match self.prove_bound(next, remaining - 3) {
+            SearchOutcome::Disproven => true,
+            SearchOutcome::Proven => false,
+            SearchOutcome::Unknown => {
+                self.aborted = true;
+                false
+            }
+        }
     }
 }

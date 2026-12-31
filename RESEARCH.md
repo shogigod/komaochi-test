@@ -2560,3 +2560,40 @@ before tie-or-escape candidates; completeness unchanged.
 Next slot: rerun and read whether 2h7h's within-16
 disproof settles; do not relabel the 1,619,897
 strategy-fixed lines as both-sides-optimal.
+
+## Optimal 20-ply enumeration, hint ordering reaches depth (2026-12-31)
+
+Resumed `~/workspace/komaochi-optimal20.ckpt`
+(15,141,185 entries) with the certificate strategy hint
+(241 entries), guide `2h7h,7g7f,7f7e,7h7f,7f5f,5f5c+`,
+`TABLE_CAP=40000000`, Lazy SMP `THREADS=4`,
+`SMP_SECONDS=150`. The hint-first ordering works: root
+5a5b (pinned, proven 19 / disproven 17) then 2h7h
+classified optimal from stored bounds (within 18 proven,
+within 16 disproven, 30 nodes), and enumeration recursed
+to remaining 3-7 with thousands of suffix lines counted
+at intermediate nodes (e.g. 1,979 lines at one
+remaining-6 node), 131,182 nodes total. It still returns
+no complete enumeration: a successor classified DTM 3
+has no optimal move at
+`6k2/3+P5/6+B2/9/9/9/PP1PPPPPP/2R6/LNSGKGSNL b -`
+(remaining 3, shitate to move), so either a stored table
+bound for that subtree is unsound (GHI / canonical-key
+collision) or the parity pinning in `table_pinned` /
+`successor_is_optimal` misclassifies at small remaining.
+That position is the next slot's first target: solve it
+fresh without the checkpoint table and compare bounds.
+Two fixes landed with this entry: `Unknown` from a
+time-boxed bound now sets `aborted` instead of silently
+excluding the successor (a partial set could otherwise
+pass as complete), and an empty optimal set logs its
+SFEN. Checkpoint saving was refused throughout: loading
+15,141,185 entries into the capped table drops to
+14,998,395 in memory, below the file, so the shrink
+guard refuses every save and new bounds are lost;
+raising `TABLE_CAP` past the load drop or fixing the
+load-side eviction is required before longer runs.
+`cargo fmt --check` and `cargo test --release --test
+optimal --test architecture` green (7 tests); full
+`cargo test` was not run in this slot. The 1,619,897
+strategy-fixed lines remain not both-sides-optimal.
