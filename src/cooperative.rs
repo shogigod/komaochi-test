@@ -1,28 +1,21 @@
-//! Cooperative-mate enumeration under a fixed shitate guide.
-//!
-//! Uwate branches over every legal move; shitate plays only
-//! the guide: the quoted conditional guide (78R, 76P, 75P,
-//! conditional capture, 76R), then the rook sideways on
-//! rank 6 to a chosen file and promotes on rank 3 of that
-//! file (for example 56R, 53R+). That sideways pattern is a
-//! solver-side generalisation of representative cooperative
-//! lines, not a claim about an exact procedure. Optional
-//! finishing templates (USI with `T` for the target file,
-//! `K`/`r` for the uwate king's file/rank at that stage,
-//! and `D`/`d` for the shitate dragon's file/rank, for
-//! example `TcTb`, `TbKb`, `DbDc`; a drop template such
-//! as `P*Ka` needs no placeholder) extend the guide past the
-//! promotion. One stage may list alternatives separated by
-//! `|`; the first legal alternative is played, so a stage
-//! can branch on king distance (for example `TcKb|TcKc`
-//! steps to rank b when the king is near and slides along
-//! rank c when it is far). After the last guide move the guide
-//! is undefined: a branch that has not mated by then stops
-//! and is counted as undefined, never extended by invented
-//! moves. Identical positions at the
-//! same stage with the same first move are merged and their
-//! path counts added, so the enumeration is complete over
-//! paths while expanding each distinct state once. Counts
+//!  Cooperative-mate enumeration under a fixed shitate guide.   Uwate branches
+//! over every legal move; shitate plays only  the guide: the quoted conditional
+//! guide (78R, 76P, 75P,  conditional capture, 76R), then the rook sideways on
+//! rank 6 to a chosen file and promotes on rank 3 of that  file (for example
+//! 56R, 53R+). That sideways pattern is a  solver-side generalisation of
+//! representative cooperative  lines, not a claim about an exact procedure.
+//! Optional  finishing templates (USI with `T` for the target file,  `K`/`r`
+//! for the uwate king's file/rank at that stage,  and `D`/`d` for the shitate
+//! dragon's file/rank, for  example `TcTb`, `TbKb`, `DbDc`; a drop template
+//! such  as `P*Ka` needs no placeholder) extend the guide past the  promotion.
+//! One stage may list alternatives separated by  `|`; the first legal
+//! alternative is played, so a stage  can branch on king distance (for example
+//! `TcKb|TcKc`  steps to rank b when the king is near and slides along  rank c
+//! when it is far). After the last guide move the guide  is undefined: a branch
+//! that has not mated by then stops  and is counted as undefined, never
+//! extended by invented  moves. Identical positions at the  same stage with the
+//! same first move are merged and their  path counts added, so the enumeration
+//! is complete over  paths while expanding each distinct state once. Counts
 //! are path counts, not position counts.
 
 use crate::guide::{GuideDecision, quoted_guide_move};

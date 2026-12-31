@@ -38,6 +38,12 @@ fn main() {
     solver.checkpoint_path = Some(checkpoint.path);
     solver.checkpoint_interval = checkpoint.interval;
     solver.node_limit = env_num("NODES").unwrap_or(0);
+    if let Some(threads) = env_num("THREADS") {
+        solver.smp_threads = threads;
+    }
+    if let Some(seconds) = env_num::<u64>("SMP_SECONDS") {
+        solver.smp_millis = seconds * 1000;
+    }
     if let Some(cap) = env_num("TABLE_CAP") {
         solver.table_capacity = cap;
     }

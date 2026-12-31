@@ -32,11 +32,13 @@ mod position;
 mod probe;
 mod proof;
 mod rollout;
+mod search;
 mod sfen;
 mod solver;
 mod stats;
 mod store;
 mod strategy;
+mod table;
 mod tt;
 mod zobrist;
 
@@ -62,7 +64,6 @@ pub(crate) use eval::{
     evaluate_with_uwate_king, king_capture_base, king_confinement, material_base,
 };
 pub use guide::{GuideDecision, GuideFrontier, quoted_guide_frontier, quoted_guide_move};
-pub(crate) use lazy_smp::Table;
 pub(crate) use mate1::mate_in_1;
 pub use movegen::legal_moves;
 pub(crate) use movegen::{
@@ -82,6 +83,7 @@ pub use proof::ProofSearch;
 pub use rollout::{ParallelConfig, mate_within_parallel, rollout};
 pub use solver::{MateSolver, SearchOutcome};
 pub use strategy::{Strategy, verify_strategy, verify_strategy_map};
+pub(crate) use table::Table;
 pub(crate) use tt::{BoundTable, Bounds, DEFAULT_TABLE_CAPACITY, class_usable};
 pub use zobrist::{
     FastBuildHasher, FastHasher, PosHash, board_hash, canonical_key, hash_after, mirror_canonical,

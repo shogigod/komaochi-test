@@ -28,3 +28,16 @@ fn optimal_lines_mate_in_one() {
     let mut solver = MateSolver::new();
     assert!(solver.optimal_lines(&pos, 3).is_none());
 }
+
+// Time-boxed SMP bound: a deep bound that cannot settle in
+// the box returns no enumeration (Unknown, aborted), never
+// a partial line set; the shared table keeps stored bounds.
+#[test]
+fn optimal_lines_smp_time_box_aborts_cleanly() {
+    let pos = komaochi_test::handicap("19").unwrap();
+    let mut solver = MateSolver::new();
+    solver.smp_threads = 4;
+    solver.smp_millis = 50;
+    assert!(solver.optimal_lines(&pos, 20).is_none());
+    assert!(solver.aborted);
+}

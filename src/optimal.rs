@@ -41,7 +41,7 @@ impl MateSolver {
         // is the caller's assertion, e.g. the 20-ply
         // strategy certificate; re-proving it by search is
         // exactly what the certificate exists to avoid.
-        if dtm >= 2 && self.prove_within_loaded(pos, dtm - 2) != SearchOutcome::Disproven {
+        if dtm >= 2 && self.prove_bound(pos, dtm - 2) != SearchOutcome::Disproven {
             if let Err(e) = self.save_checkpoint() {
                 eprintln!("checkpoint save failed: {e}");
             }
@@ -113,6 +113,30 @@ impl MateSolver {
         Some(shared)
     }
 
+    // One exact bound, by time-boxed Lazy SMP when threads
+    // are configured and the bound is deep enough to repay
+    // spawning them. SMP takes no node cap and no periodic
+    // checkpoint, so the time box is the bound's budget and
+    // the table is checkpointed right after it returns,
+    // settled or Unknown; a serial node cap stays serial.
+    fn prove_bound(&mut self, pos: &Position, depth: u32) -> SearchOutcome {
+        if self.smp_threads <= 1 || depth < 10 || self.node_limit > 0 {
+            return self.prove_within_loaded(pos, depth);
+        }
+        let interval = self.checkpoint_interval;
+        self.checkpoint_interval = 0;
+        let outcome = self.prove_within_smp(pos, depth, self.smp_threads);
+        self.checkpoint_interval = interval;
+        if let Err(e) = self.save_checkpoint() {
+            eprintln!("checkpoint save failed: {e}");
+        }
+        eprintln!(
+            "optimal: smp bound depth={} outcome={} nodes={} threads={:?}",
+            depth, outcome, self.nodes, self.smp_thread_nodes
+        );
+        outcome
+    }
+
     // Successor exact DTM is `remaining - 1`: proven within
     // it, disproven within `remaining - 3`. The cheaper
     // refutation runs first for the side that usually fails
@@ -132,19 +156,19 @@ impl MateSolver {
         }
         if remaining >= 3 && next.turn == crate::SHITATE {
             // Uwate just moved: optimal only if no faster mate.
-            if self.prove_within_loaded(next, remaining - 3) == SearchOutcome::Proven {
+            if self.prove_bound(next, remaining - 3) == SearchOutcome::Proven {
                 return false;
             }
             if self.aborted {
                 return false;
             }
         }
-        if self.prove_within_loaded(next, remaining - 1) != SearchOutcome::Proven {
+        if self.prove_bound(next, remaining - 1) != SearchOutcome::Proven {
             return false;
         }
         if remaining < 3 {
             return true;
         }
-        self.prove_within_loaded(next, remaining - 3) == SearchOutcome::Disproven
+        self.prove_bound(next, remaining - 3) == SearchOutcome::Disproven
     }
 }

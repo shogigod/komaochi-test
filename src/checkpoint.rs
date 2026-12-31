@@ -26,6 +26,14 @@ impl MateSolver {
                 count += 1;
             }
         });
+        if count < self.checkpoint_file_entries.get() {
+            eprintln!(
+                "checkpoint save refused: {count} entries would shrink {} ({} entries); raise TABLE_CAP",
+                path.display(),
+                self.checkpoint_file_entries.get()
+            );
+            return Ok(());
+        }
         // Append, never replace the extension: foo.14 and
         // foo.16 must not share one temp file.
         let mut tmp = path.clone().into_os_string();
@@ -71,6 +79,7 @@ impl MateSolver {
         out.flush()?;
         drop(out);
         std::fs::rename(&tmp, path)?;
+        self.checkpoint_file_entries.set(count);
         // Save evidence in the log: a long run must be able to
         // show periodic checkpointing, not merely claim it.
         eprintln!("checkpoint saved: {count} entries -> {}", path.display());
@@ -166,6 +175,8 @@ impl MateSolver {
                 loaded += 1;
             }
         }
+        self.checkpoint_file_entries
+            .set(self.checkpoint_file_entries.get().max(count));
         eprintln!(
             "checkpoint resumed: {loaded} entries from {}",
             path.display()
