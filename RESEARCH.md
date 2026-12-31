@@ -1559,3 +1559,41 @@ next slot should give the ply-28-to-30 stage a full
 budget instead of splitting it. Nothing is pinned, and
 full `cargo test` was not run in this slot. This is a
 solver-side candidate guide, not an exact procedure.
+
+## Cooperative enumeration, ninth stage at target 3 complete (2026-12-31)
+
+Resumed the target-3 nine-template finish from the ply-28
+checkpoint (17,680,123 frontier states) for the last two
+stages in one call: complete in 283.20 s including
+streaming load, next ply 32, frontier empty, checkpoint
+now 1.6 KiB at the same path
+(`~/workspace/komaochi-checkpoints/coop-target3-ninth.ckpt`),
+states expanded 42,964,183 in total. Exact target-3
+ninth-stage counts (every distribution sums to its total;
+total includes capture-unavailable 16):
+
+| Target | Mate paths | Undefined | Illegal | Total paths | States |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1,479,228,096 | 641,938,244,617 | 1,059,114,851,334 | 1,702,532,324,063 | 51,010,444 |
+| 3 | 892,834,975 | 372,515,258,140 | 680,766,216,434 | 1,054,174,309,565 | 42,964,183 |
+
+Mate by ply: 14: 768,116; 16: 266,556; 18: 43,091;
+20: 906,424; 22: 4,988,588; 24: 17,679,050;
+26: 63,592,782; 28: 174,752,741; 30: 615,290,547;
+32: 14,547,080 (sums to the mate total). First move led
+by 7c7d: 140,953,134, then 8c8d: 136,231,034. Illegal
+by stage adds stage 15: 518,837,326,326 (stage 14:
+124,766,236,974; sums to the illegal total);
+capture-unavailable 16, stalemate 0. Target 3 mates
+fewer paths than target 1 (892,834,975 vs 1,479,228,096)
+on a smaller tree, so the mate share is similar
+(0.085% vs 0.087%) and the undefined share is lower
+(35.3% vs 37.7%): moving the target file does not close
+the undefined mass. Nine templates is the structural cap
+(32 plies), so the next lever is a different guide shape
+for the undefined mass, not another target file or more
+repetitions. Not pinned as a test: a second nine-stage
+pin would double the heavy cooperative suite for a
+variant already recorded here; full `cargo test` was not
+run in this slot. This is a solver-side candidate guide,
+not an exact procedure.
