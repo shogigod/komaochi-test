@@ -1282,3 +1282,25 @@ states (~27M) and about 300 s, so it fits a slot started
 immediately; whether it still converts at the same rate
 under corrected semantics is the next probe. This is a
 solver-side candidate guide, not an exact procedure.
+
+## Cooperative enumeration, eighth stage OOM and wave merge (2026-12-31)
+
+Probed an eighth finishing stage repeating `DdKc|DdKd`
+after the seven-stage corrected-semantics finish (mate
+190,062,329, undefined 51,820,838,370 at target 1),
+against every uwate reply. The enumeration was OOM-killed
+(signal 9, 6 GiB shared-memory limit) after about 140 s,
+before printing any counts, so no eighth-stage numbers
+exist yet; the seventh-stage pin is unchanged. The peak
+was structural, not the frontier alone: every chunk map
+was held simultaneously with the merged next frontier and
+the drained states vector, roughly three copies of a
+~10M-state frontier. Expansion now runs in waves of one
+chunk per thread (16 chunks per thread per stage), merging
+and dropping each wave's chunk maps before expanding the
+next, bounding duplicate chunk maps to about 1/16 of the
+frontier; counts merge exactly as before. Verified only on
+the small exact pins in this slot (see commit message);
+the eighth-stage probe itself is the next slot, started
+immediately. This is a solver-side candidate guide, not an
+exact procedure.

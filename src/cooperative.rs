@@ -254,35 +254,40 @@ pub fn enumerate_sideways_guide_finish(target_file: u8, finish: &[&str]) -> Coop
     let mut ply = 0usize;
     while !frontier.is_empty() && ply < 32 {
         out.states_expanded += frontier.len();
-        let states: Vec<(State, u128)> = frontier.into_iter().collect();
-        let chunks = if states.len() > 4096 { threads } else { 1 };
-        let size = states.len().div_ceil(chunks);
-        let mut parts: Vec<Vec<(State, u128)>> = Vec::new();
-        let mut rest = states.into_iter();
-        loop {
-            let part: Vec<_> = rest.by_ref().take(size).collect();
-            if part.is_empty() {
-                break;
-            }
-            parts.push(part);
-        }
-        let results: Vec<_> = if parts.len() == 1 {
-            vec![expand_chunk(parts.pop().unwrap(), ply, target_file, finish)]
-        } else {
-            std::thread::scope(|scope| {
-                let handles: Vec<_> = parts
-                    .into_iter()
-                    .map(|part| scope.spawn(move || expand_chunk(part, ply, target_file, finish)))
-                    .collect();
-                handles.into_iter().map(|h| h.join().unwrap()).collect()
-            })
-        };
+        let mut states: Vec<(State, u128)> = frontier.into_iter().collect();
+        // Expand in waves of one chunk per thread and merge
+        // each wave before expanding the next: holding every
+        // chunk map plus the merged frontier at once OOM-killed
+        // the eighth-stage enumeration (frontier ~10M states,
+        // 6 GiB limit), while a wave bounds the duplicate
+        // chunk maps to 1/16 of the frontier.
+        let chunks = if states.len() > 4096 { threads * 16 } else { 1 };
+        let size = states.len().div_ceil(chunks).max(1);
         let mut next: FastMap<State, u128> = FastMap::default();
-        next.reserve(results.iter().map(|(part, _)| part.len()).sum());
-        for (part_next, part_counts) in results {
-            merge_counts(&mut out, part_counts);
-            for (state, paths) in part_next {
-                *next.entry(state).or_default() += paths;
+        while !states.is_empty() {
+            let mut parts: Vec<Vec<(State, u128)>> = Vec::new();
+            while parts.len() < threads && !states.is_empty() {
+                let split = states.len().saturating_sub(size);
+                parts.push(states.split_off(split));
+            }
+            let results: Vec<_> = if parts.len() == 1 {
+                vec![expand_chunk(parts.pop().unwrap(), ply, target_file, finish)]
+            } else {
+                std::thread::scope(|scope| {
+                    let handles: Vec<_> = parts
+                        .into_iter()
+                        .map(|part| {
+                            scope.spawn(move || expand_chunk(part, ply, target_file, finish))
+                        })
+                        .collect();
+                    handles.into_iter().map(|h| h.join().unwrap()).collect()
+                })
+            };
+            for (part_next, part_counts) in results {
+                merge_counts(&mut out, part_counts);
+                for (state, paths) in part_next {
+                    *next.entry(state).or_default() += paths;
+                }
             }
         }
         frontier = next;
