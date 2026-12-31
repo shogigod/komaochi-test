@@ -69,7 +69,8 @@ pub(crate) fn expand_chunk(
     let mut replies: Vec<Move> = Vec::new();
     let mut reply_scratch: Vec<Move> = Vec::new();
     let mut guide_scratch: Vec<Move> = Vec::new();
-    for ((pos, stage, reached, first), paths) in chunk {
+    for (packed, paths) in chunk {
+        let (pos, stage, reached, first) = packed.unpack();
         legal_moves_into(&pos, &mut replies, &mut reply_scratch, pos.king_squares());
         if replies.is_empty() {
             // Uwate to move with no reply: mate only if in
@@ -143,7 +144,7 @@ fn play_guide(
                     *out.total_by_first.entry(first).or_default() += paths;
                 } else {
                     *next
-                        .entry((after, (stage + 1) as u8, reached, first))
+                        .entry(State::pack(&after, (stage + 1) as u8, reached, first))
                         .or_default() += paths;
                 }
                 return;

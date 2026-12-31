@@ -20,3 +20,23 @@ fn king_rank_d_is_not_rewritten_as_dragon_rank() {
         other => panic!("expected 1c1d, got {other:?}"),
     }
 }
+
+// Packed frontier key round-trips exactly, including the
+// no-first-move sentinel and maximal hand counts, and is
+// 72 bytes against 112 for the unpacked tuple key.
+#[test]
+fn packed_state_round_trips() {
+    use super::State;
+    assert_eq!(std::mem::size_of::<State>(), 72);
+    let mut pos = crate::handicap("10").expect("10-piece handicap");
+    pos.hands = [[18, 4, 4, 4, 4, 2, 2], [0, 1, 2, 3, 4, 1, 0]];
+    for (stage, reached, first) in [(0, false, u32::MAX), (14, true, 0), (7, true, 0x4_3210)] {
+        let (back, stage_back, reached_back, first_back) =
+            State::pack(&pos, stage, reached, first).unpack();
+        assert_eq!(back, pos);
+        assert_eq!(
+            (stage_back, reached_back, first_back),
+            (stage, reached, first)
+        );
+    }
+}

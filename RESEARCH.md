@@ -1344,3 +1344,26 @@ in `tests/cooperative.rs`, replacing the seven-stage
 pin; the pin rerun and full `cargo test` were not run
 in this slot. This is a solver-side candidate guide,
 not an exact procedure.
+
+## Cooperative enumeration packed frontier key (2026-12-31)
+
+Packed the frontier DP key from 112 bytes to 72
+(`src/cooperative/packed.rs`): board cells are under 64,
+so 6 bits per square is 486 bits in eight words, whose
+26 spare bits hold stage, reached-rank-6, turn and the
+19-bit first move; hands take one word at 21 bits per
+owner (pawn 5, lance/knight/silver/gold 3, bishop/rook
+2). A unit test pins the 72-byte size and exact
+round-trip including maximal hand counts and the
+no-first-move sentinel. Exact pins reproduced in
+release: target-1 fallback finish mate 2,061,170 in
+2.42 s, target-3 `TcKb,KbKc` second step in 2.17 s.
+The eighth-stage pin rerun (304.37 s probe, peak RSS
+about 3.8 GiB unpacked) was not run in this slot, so
+the packed peak and any speed change on the large
+frontier are unmeasured; rerun it first next slot
+before judging whether a ninth `DdKc|DdKd` repetition
+fits memory, and note it still extrapolates beyond one
+slot in time, so a checkpointed enumeration spanning
+slots remains the other lever. This is a solver-side
+candidate guide, not an exact procedure.

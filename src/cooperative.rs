@@ -76,6 +76,7 @@ impl Hasher for FxHasher {
 pub(crate) type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<FxHasher>>;
 
 mod expand;
+mod packed;
 #[cfg(test)]
 mod tests;
 use expand::{expand_chunk, merge_counts};
@@ -218,10 +219,10 @@ pub(crate) fn guide_decision(
     }
 }
 
-// DP state: position, guide stage, rank-6 flag, first move
-// as packed bits (u32::MAX before uwate's first reply), so
-// hashing and cloning a state never touch a string.
-pub(crate) type State = (Position, u8, bool, u32);
+// DP state key: position, guide stage, rank-6 flag and
+// first move packed into nine words (see packed.rs), so
+// the frontier hash map holds 72-byte keys, not 112.
+pub(crate) use packed::PackedState as State;
 
 // Enumerate every uwate reply against the sideways guide
 // for `target_file` (1-9 except 7, where sideways is the
@@ -247,7 +248,7 @@ pub fn enumerate_sideways_guide_finish(target_file: u8, finish: &[&str]) -> Coop
     };
     let start = handicap("10").expect("10-piece handicap");
     let mut frontier: FastMap<State, u128> = FastMap::default();
-    frontier.insert((start, 0, false, u32::MAX), 1);
+    frontier.insert(State::pack(&start, 0, false, u32::MAX), 1);
     let threads = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(1);
