@@ -1304,3 +1304,43 @@ the small exact pins in this slot (see commit message);
 the eighth-stage probe itself is the next slot, started
 immediately. This is a solver-side candidate guide, not an
 exact procedure.
+
+## Cooperative enumeration, eighth stage DdKc (2026-12-31)
+
+Probed an eighth finishing stage repeating `DdKc|DdKd`
+after the seven-stage corrected-semantics finish (mate
+190,062,329, undefined 51,820,838,370 at target 1),
+against every uwate reply; capture-unavailable is 16 and
+stalemate 0. The previous attempt OOM-killed; this run
+added, on top of the wave merge, reserving the next
+frontier up front (no doubling peak), shrinking the
+drained states vector at half capacity, and reserving
+chunk maps at chunk size instead of twice it. Peak RSS
+observed about 3.8 GiB. The enumeration took 304.37 s
+over 27,014,210 states:
+
+| Variant | Mate paths | Undefined | Illegal stage 14 | Total paths | States |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| baseline (seven stages) | 190,062,329 | 51,820,838,370 | - | 111,189,190,000 | 13,307,424 |
+| eighth stage `DdKc\|DdKd` | 540,247,025 | 186,655,523,943 | 194,477,391,289 | 440,851,451,558 | 27,014,210 |
+
+The sixth rank-c repetition converts again, and more
+than the fifth: eight finishing stages mate 540,247,025
+paths (plies 14: 241,002; 16: 1,852,814; 18: 267,566;
+20: 3,569,980; 22: 14,008,463; 24: 46,663,724; 26:
+122,376,628; 28: 348,199,400; 30: 3,067,448; first move
+led by 8c8d: 63,770,549), 350,184,696 over seven stages.
+Illegal by stage sums to 253,655,680,574 with stage 14
+at 194,477,391,289; earlier stages are unchanged from
+the seventh-stage pin, as they must be. Mate paths
+roughly triple per repetition while states roughly
+double, so a ninth repetition extrapolates to roughly
+54M states and about 610 s, beyond one slot and likely
+beyond memory at the current state size; a packed state
+representation or a checkpointed enumeration spanning
+slots is the next lever, not another repetition started
+blind. Exact counts for the eighth-stage row are pinned
+in `tests/cooperative.rs`, replacing the seven-stage
+pin; the pin rerun and full `cargo test` were not run
+in this slot. This is a solver-side candidate guide,
+not an exact procedure.

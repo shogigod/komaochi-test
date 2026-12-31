@@ -264,6 +264,10 @@ pub fn enumerate_sideways_guide_finish(target_file: u8, finish: &[&str]) -> Coop
         let chunks = if states.len() > 4096 { threads * 16 } else { 1 };
         let size = states.len().div_ceil(chunks).max(1);
         let mut next: FastMap<State, u128> = FastMap::default();
+        // Reserve the next frontier up front: growing by
+        // doubling holds the old and new tables together at
+        // the largest frontier, on top of the states vector.
+        next.reserve(states.len());
         while !states.is_empty() {
             let mut parts: Vec<Vec<(State, u128)>> = Vec::new();
             while parts.len() < threads && !states.is_empty() {
@@ -288,6 +292,12 @@ pub fn enumerate_sideways_guide_finish(target_file: u8, finish: &[&str]) -> Coop
                 for (state, paths) in part_next {
                     *next.entry(state).or_default() += paths;
                 }
+            }
+            // Release the drained half of the states vector:
+            // split_off keeps the full capacity alive beside
+            // the growing next frontier for the whole stage.
+            if states.len() * 2 < states.capacity() {
+                states.shrink_to_fit();
             }
         }
         frontier = next;

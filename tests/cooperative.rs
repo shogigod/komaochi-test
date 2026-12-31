@@ -168,10 +168,10 @@ fn sideways_guide_finish_target_3_king_file_second_step() {
 // King-rank third alternative TcTr (r = uwate king rank)
 // and rank-a fourth alternative TcTa, a dragon-relative
 // second stage DdKb|DdKd (d = dragon rank), and third to
-// seventh stages DdKc|DdKd: the dragon steps or slides onto
-// the king's file, first on rank b, then five times on
-// rank c. At target 1 seven finishing stages mate
-// 190,062,329 paths under the corrected simultaneous
+// eighth stages DdKc|DdKd: the dragon steps or slides onto
+// the king's file, first on rank b, then six times on
+// rank c. At target 1 eight finishing stages mate
+// 540,247,025 paths under the corrected simultaneous
 // substitution (r = king rank, including rank d; the old
 // sequential replace rewrote rank d and pinned 207,258,071
 // under those buggy semantics, not comparable). Each
@@ -190,17 +190,18 @@ fn sideways_guide_finish_target_1_king_rank() {
             "DdKc|DdKd",
             "DdKc|DdKd",
             "DdKc|DdKd",
+            "DdKc|DdKd",
         ],
     );
     eprintln!(
-        "sideways target 1 finish TcKb|TcKc|TcTr|TcTa,DdKb|DdKd,DdKc|DdKd,DdKc|DdKd,DdKc|DdKd,DdKc|DdKd,DdKc|DdKd: {e:?}"
+        "sideways target 1 finish TcKb|TcKc|TcTr|TcTa,DdKb|DdKd,DdKc|DdKd,DdKc|DdKd,DdKc|DdKd,DdKc|DdKd,DdKc|DdKd,DdKc|DdKd: {e:?}"
     );
     assert_eq!(e.mate_by_ply.values().sum::<u128>(), e.mate_paths);
     assert_eq!(e.mate_by_first.values().sum::<u128>(), e.mate_paths);
     assert_eq!(e.total_by_first.values().sum::<u128>(), e.total_paths());
     assert_eq!(e.illegal_by_stage.values().sum::<u128>(), e.illegal_paths);
     assert!(e.mate_by_ply.keys().all(|&ply| ply <= 32));
-    assert_eq!(e.mate_paths, 190_062_329);
+    assert_eq!(e.mate_paths, 540_247_025);
     assert_eq!(e.mate_by_ply.get(&14), Some(&241_002));
     assert_eq!(e.mate_by_ply.get(&16), Some(&1_852_814));
     assert_eq!(e.mate_by_ply.get(&18), Some(&267_566));
@@ -208,10 +209,11 @@ fn sideways_guide_finish_target_1_king_rank() {
     assert_eq!(e.mate_by_ply.get(&22), Some(&14_008_463));
     assert_eq!(e.mate_by_ply.get(&24), Some(&46_663_724));
     assert_eq!(e.mate_by_ply.get(&26), Some(&122_376_628));
-    assert_eq!(e.mate_by_ply.get(&28), Some(&1_082_152));
-    assert_eq!(e.mate_by_first.get("8c8d"), Some(&22_030_415));
-    assert_eq!(e.undefined_paths, 51_820_838_370);
-    assert_eq!(e.illegal_paths, 59_178_289_285);
+    assert_eq!(e.mate_by_ply.get(&28), Some(&348_199_400));
+    assert_eq!(e.mate_by_ply.get(&30), Some(&3_067_448));
+    assert_eq!(e.mate_by_first.get("8c8d"), Some(&63_770_549));
+    assert_eq!(e.undefined_paths, 186_655_523_943);
+    assert_eq!(e.illegal_paths, 253_655_680_574);
     assert_eq!(e.illegal_by_stage.get(&2), Some(&1));
     assert_eq!(e.illegal_by_stage.get(&5), Some(&59_798));
     assert_eq!(e.illegal_by_stage.get(&6), Some(&2_816_028));
@@ -222,9 +224,10 @@ fn sideways_guide_finish_target_1_king_rank() {
     assert_eq!(e.illegal_by_stage.get(&11), Some(&1_399_184_920));
     assert_eq!(e.illegal_by_stage.get(&12), Some(&9_269_844_647));
     assert_eq!(e.illegal_by_stage.get(&13), Some(&48_199_724_885));
+    assert_eq!(e.illegal_by_stage.get(&14), Some(&194_477_391_289));
     assert_eq!(e.capture_unavailable_paths, 16);
     assert_eq!(e.stalemate_paths, 0);
-    assert_eq!(e.total_paths(), 111_189_190_000);
+    assert_eq!(e.total_paths(), 440_851_451_558);
 }
 
 // Fallback alternatives branch on king distance: TcKb

@@ -63,7 +63,7 @@ pub(crate) fn expand_chunk(
 ) -> (FastMap<State, u128>, ChunkCounts) {
     let mut out = ChunkCounts::default();
     let mut next: FastMap<State, u128> = FastMap::default();
-    next.reserve(chunk.len() * 2);
+    next.reserve(chunk.len());
     // Reusable move buffers: one allocation per chunk, not
     // per state or per reply.
     let mut replies: Vec<Move> = Vec::new();
