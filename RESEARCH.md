@@ -1597,3 +1597,39 @@ pin would double the heavy cooperative suite for a
 variant already recorded here; full `cargo test` was not
 run in this slot. This is a solver-side candidate guide,
 not an exact procedure.
+
+## Cooperative enumeration, stage-10 guide shapes (2026-12-31)
+
+Probed different guide shapes at the fourth finishing
+stage (stage 10) instead of repeating `DdKc|DdKd`, at
+target 1 after `TcKb|TcKc|TcTr|TcTa`, `DdKb|DdKd`,
+`DdKc|DdKd`, against every uwate reply, checkpointed
+through the gated binary (about 10 s per variant,
+1,452,468 states in every row; capture-unavailable 16
+and stalemate 0 in every row, and every row sums to
+the same total 1,246,892,952):
+
+| Stage 10 | Mate paths | Undefined | Illegal stage 10 |
+| --- | ---: | ---: | ---: |
+| `DdKc\|DdKd` (baseline) | 5,963,554 | 931,394,549 | 72,303,186 |
+| `DdKa\|DdKd` | 3,149,379 | 523,880,550 | 482,631,360 |
+| `DdKb\|DdKc\|DdKd` | 2,467,217 | 940,074,107 | 67,119,965 |
+| `P*Kb\|DdKc\|DdKd` | 5,904,318 | 932,893,094 | 70,863,877 |
+| `DdKc\|P*Kb\|DdKd` | 5,963,554 | 932,833,858 | 70,863,877 |
+| `DdKc\|DdKa\|DdKd` | 5,963,554 | 936,320,380 | 67,377,355 |
+
+No shape beats the rank-c repetition. Rank a or rank b
+ahead of rank c collapses mate (the dragon must land on
+rank c first, as at stage 8), a pawn drop ahead of the
+dragon steals 59,236 mate paths while rescuing
+1,439,309 illegal paths into undefined, and rescue
+alternatives after `DdKc` (pawn drop, rank a) mate in
+zero additional paths: they only move illegal mass
+into undefined, which then branches wider at the next
+stage. The undefined mass is therefore not closable by
+reordering or rescuing at a late stage; the next lever
+stays earlier in the guide (the stage-7/8 choice or the
+sideways target chosen by king file), not a late-stage
+shape. Full `cargo test` was not run in this slot (no
+code changed). This is a solver-side candidate guide,
+not an exact procedure.
