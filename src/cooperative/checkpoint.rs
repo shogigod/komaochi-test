@@ -20,6 +20,10 @@ use std::collections::BTreeMap;
 use std::io::{self, BufWriter, Write};
 use std::path::Path;
 
+mod reader;
+
+use reader::{Reader, invalid};
+
 // Outcome of one checkpointed run: the counts so far,
 // whether the enumeration is complete, and where the
 // saved frontier resumes (next ply, frontier size).
@@ -139,7 +143,7 @@ fn save(
     tmp.push(".tmp");
     let tmp = std::path::PathBuf::from(tmp);
     {
-        let mut w = BufWriter::new(std::fs::File::create(&tmp)?);
+        let mut w = BufWriter::with_capacity(1 << 20, std::fs::File::create(&tmp)?);
         w.write_all(MAGIC)?;
         w.write_all(&[target_file])?;
         put_u64(&mut w, ply as u64)?;
@@ -179,12 +183,10 @@ fn load(
     target_file: u8,
     finish: &[&str],
 ) -> io::Result<(CoopEnumeration, FastMap<State, u128>, usize)> {
-    let bytes = std::fs::read(path)?;
-    let mut r = Reader {
-        bytes: &bytes,
-        at: 0,
-    };
-    if r.take(8)? != MAGIC {
+    // Streaming load: the ninth-stage checkpoint is 1.8 GiB,
+    // so the whole file must not sit beside the frontier map.
+    let mut r = Reader::open(path)?;
+    if &r.array::<8>()? != MAGIC {
         return Err(invalid("cooperative checkpoint magic mismatch"));
     }
     if r.u8()? != target_file {
@@ -222,14 +224,10 @@ fn load(
         let paths = r.u128()?;
         *frontier.entry(State::from_words(words)).or_default() += paths;
     }
-    if r.at != bytes.len() {
+    if r.has_more()? {
         return Err(invalid("cooperative checkpoint trailing bytes"));
     }
     Ok((out, frontier, ply))
-}
-
-fn invalid(message: &str) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, message.to_string())
 }
 
 fn put_u64(w: &mut impl Write, value: u64) -> io::Result<()> {
@@ -257,45 +255,4 @@ fn put_str_map(w: &mut impl Write, map: &BTreeMap<String, u128>) -> io::Result<(
         put_u128(w, *value)?;
     }
     Ok(())
-}
-
-// Cursor over the checkpoint bytes; every read is bounded.
-struct Reader<'a> {
-    bytes: &'a [u8],
-    at: usize,
-}
-
-impl Reader<'_> {
-    fn take(&mut self, n: usize) -> io::Result<&[u8]> {
-        let slice = self
-            .bytes
-            .get(self.at..self.at + n)
-            .ok_or_else(|| invalid("cooperative checkpoint truncated"))?;
-        self.at += n;
-        Ok(slice)
-    }
-    fn u8(&mut self) -> io::Result<u8> {
-        Ok(self.take(1)?[0])
-    }
-    fn u64(&mut self) -> io::Result<u64> {
-        Ok(u64::from_le_bytes(self.take(8)?.try_into().unwrap()))
-    }
-    fn u128(&mut self) -> io::Result<u128> {
-        Ok(u128::from_le_bytes(self.take(16)?.try_into().unwrap()))
-    }
-    fn string(&mut self) -> io::Result<String> {
-        let len = self.u64()? as usize;
-        String::from_utf8(self.take(len)?.to_vec())
-            .map_err(|_| invalid("cooperative checkpoint bad string"))
-    }
-    fn usize_map(&mut self) -> io::Result<BTreeMap<usize, u128>> {
-        (0..self.u64()?)
-            .map(|_| Ok((self.u64()? as usize, self.u128()?)))
-            .collect()
-    }
-    fn str_map(&mut self) -> io::Result<BTreeMap<String, u128>> {
-        (0..self.u64()?)
-            .map(|_| Ok((self.string()?, self.u128()?)))
-            .collect()
-    }
 }

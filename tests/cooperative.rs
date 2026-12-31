@@ -298,5 +298,18 @@ fn checkpointed_enumeration_resumes_exactly() {
     let mismatch =
         komaochi_test::enumerate_sideways_guide_finish_checkpointed(6, &["TcTb"], &path, None);
     assert!(mismatch.is_err());
+    // Streaming load still refuses trailing and truncated
+    // bytes instead of silently resuming a partial frontier.
+    let mut bytes = std::fs::read(&path).expect("checkpoint bytes");
+    bytes.push(0);
+    std::fs::write(&path, &bytes).expect("append trailing byte");
+    assert!(
+        komaochi_test::enumerate_sideways_guide_finish_checkpointed(6, &[], &path, None).is_err()
+    );
+    bytes.truncate(bytes.len() / 2);
+    std::fs::write(&path, &bytes).expect("truncate checkpoint");
+    assert!(
+        komaochi_test::enumerate_sideways_guide_finish_checkpointed(6, &[], &path, None).is_err()
+    );
     let _ = std::fs::remove_file(&path);
 }

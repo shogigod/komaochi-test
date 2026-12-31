@@ -1452,3 +1452,27 @@ stage at a time from the same checkpoint path with the
 same nine templates. No ninth-stage counts exist yet;
 nothing is pinned. This is a solver-side candidate
 guide, not an exact procedure.
+
+## Cooperative enumeration, ninth repetition part 2 (2026-12-31)
+
+Made checkpoint load streaming before resuming: the
+reader (`src/cooperative/checkpoint/reader.rs`) reads
+fixed-size fields through a 1 MiB `BufReader`, so load
+memory is the frontier map plus the buffer instead of
+the whole 1.8 GiB file beside the map; save uses a
+1 MiB `BufWriter` for the same reason. Trailing and
+truncated checkpoints are still refused, pinned in the
+resume test. Resumed the ninth finishing stage from
+the ply-28 checkpoint for one stage (278.83 s including
+streaming load of 21,961,931 states and the save):
+next ply 30, frontier collapsed to 4,263,805 states,
+checkpoint now 358 MiB at the same path
+(`~/workspace/komaochi-checkpoints/coop-target1-ninth.ckpt`),
+mate so far 1,470,696,228 (ply 30 alone 933,516,651;
+led by first move 8c8d: 173,806,387), illegal so far
+1,039,918,207,602, capture-unavailable 16, stalemate 0,
+states expanded 46,746,639. One stage remains (ply 30
+to 32); with a 4.3M frontier it should finish in one
+call next slot, giving the exact ninth-stage counts to
+pin. No ninth-stage counts are pinned yet. This is a
+solver-side candidate guide, not an exact procedure.
