@@ -40,3 +40,37 @@ fn packed_state_round_trips() {
         );
     }
 }
+
+// King-file-conditional sideways targets: code 0 is the
+// far edge from the king, code 10 the king's own file;
+// from stage 6, T follows the rook's actual file.
+#[test]
+fn conditional_sideways_targets_follow_king_file() {
+    let mut scratch = Vec::new();
+    // King on 8a, rook on 7f: far edge is file 9, king
+    // file is 8.
+    let pos = Position::from_sfen("1k7/9/9/9/9/2R6/9/9/4K4 b -").expect("valid SFEN");
+    for (code, want) in [(0, "7f9f"), (10, "7f8f")] {
+        match guide_decision(&pos, 5, false, code, &[], &mut scratch) {
+            GuideDecision::Play(mv) => assert_eq!(mv.to_usi(), want),
+            other => panic!("expected {want}, got {other:?}"),
+        }
+    }
+    // King on 2a: far edge is file 1, king file is 2.
+    let pos = Position::from_sfen("7k1/9/9/9/9/2R6/9/9/4K4 b -").expect("valid SFEN");
+    for (code, want) in [(0, "7f1f"), (10, "7f2f")] {
+        match guide_decision(&pos, 5, false, code, &[], &mut scratch) {
+            GuideDecision::Play(mv) => assert_eq!(mv.to_usi(), want),
+            other => panic!("expected {want}, got {other:?}"),
+        }
+    }
+    // Rook already sideways on 9f: promotion names file 9
+    // under either conditional code.
+    let pos = Position::from_sfen("7k1/9/9/9/9/R8/9/9/4K4 b -").expect("valid SFEN");
+    for code in [0, 10] {
+        match guide_decision(&pos, 6, false, code, &[], &mut scratch) {
+            GuideDecision::Play(mv) => assert_eq!(mv.to_usi(), "9f9c+"),
+            other => panic!("expected 9f9c+, got {other:?}"),
+        }
+    }
+}

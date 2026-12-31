@@ -1830,3 +1830,42 @@ within the current template language. Full `cargo test`
 was not run in this slot (docs only, no code changed).
 This is a solver-side candidate guide, not an exact
 procedure.
+
+## Cooperative enumeration, king-file-conditional sideways target (2026-12-31)
+
+Target codes 0 and 10 now choose the sideways file from
+the uwate king's file at stage 5: 0 is the far edge
+(file 1 when the king is on files 1-5, else file 9), 10
+is the king's own file (file 6 when the king is on file
+7, where sideways would be the identity). From stage 6
+on, `T` is the shitate rook's actual file, so promotion
+and finishing templates follow the chosen file without
+storing it in the state; unit tests pin both choices and
+the stage-6 follow. Probed both codes with the baseline
+four finishing templates (`TcKb|TcKc|TcTr|TcTa`,
+`DdKb|DdKd`, `DdKc|DdKd`, `DdKc|DdKd`), checkpointed
+through the gated binary; capture-unavailable is 16 and
+stalemate 0 in every row, and each total is
+mate + undefined + illegal + 16:
+
+| Target | Mate paths | Mate share | Undefined | Illegal | Total paths | States |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 (fixed baseline) | 5,963,554 | 0.478% | 931,394,549 | 309,534,833 | 1,246,892,952 | 1,452,468 |
+| 0 (far edge) | 5,250,565 | 0.451% | 855,841,752 | 301,914,686 | 1,163,007,019 | 2,161,994 |
+| 10 (king file) | 973,593 | 1.109% | 38,131,953 | 48,718,759 | 87,824,321 | 845,280 |
+
+Far-edge choice does not beat fixed target 1: mate share
+falls and states expanded rise 1.49x, because mirroring
+to file 9 splits the frontier without converting
+undefined paths (73.6% against 74.7%). King-file choice
+is the opposite shape: mate share more than doubles to
+1.109% and undefined share falls to 43.4%, but absolute
+mate is only 973,593 because most branches die illegal
+early (stage 8 alone 15,800,111 of 48,718,759 illegal)
+on a tree 14x smaller. Whether king-file's share
+advantage survives extension toward the nine-template
+cap, where fixed target 1 reaches 1,479,228,096 mate
+paths, is the next probe; its frontier is far smaller,
+so the extension is cheap. Full `cargo test` was not
+run in this slot (only the new unit test, green). This
+is a solver-side candidate guide, not an exact procedure.

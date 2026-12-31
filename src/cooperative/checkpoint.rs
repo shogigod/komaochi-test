@@ -52,7 +52,13 @@ pub(crate) fn run_enumeration(
     finish: &[&str],
     checkpoint: Option<(&Path, Option<usize>)>,
 ) -> io::Result<CoopCheckpointOutcome> {
-    assert!((1..=9).contains(&target_file) && target_file != 7);
+    // Codes 0 (far edge) and 10 (king file) choose the
+    // sideways file from the king's file at stage 5.
+    assert!(
+        target_file == 0
+            || target_file == 10
+            || ((1..=9).contains(&target_file) && target_file != 7)
+    );
     assert!(finish.len() <= 9, "guide must end within 32 plies");
     let (mut out, mut frontier, mut ply) = match checkpoint {
         Some((path, _)) if path.exists() => load(path, target_file, finish)?,

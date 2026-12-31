@@ -168,7 +168,34 @@ pub(crate) fn guide_decision(
             })
             .copied()
     };
-    let digit = b'0' + target_file;
+    // Target codes 0 and 10 choose the sideways file from
+    // the uwate king's file at stage 5: 0 is the far edge
+    // (file 1 when the king is on files 1-5, else file 9),
+    // 10 is the king's own file (file 6 when the king is on
+    // file 7, where sideways would be the identity). From
+    // stage 6 on, `T` is then the shitate rook's actual
+    // file, so promotion and finishing templates follow
+    // the chosen file without storing it in the state.
+    let digit = if (1..=9).contains(&target_file) {
+        b'0' + target_file
+    } else if stage == 5 {
+        let king_file = pos
+            .king_square(UWATE)
+            .map(|s| 9 - file_of(s) as u8)
+            .unwrap_or(0);
+        match target_file {
+            0 if king_file <= 5 => b'1',
+            0 => b'9',
+            10 if king_file == 7 => b'6',
+            _ => b'0' + king_file,
+        }
+    } else {
+        pos.board
+            .iter()
+            .position(|&c| c != 0 && cell_kind(c) == ROOK && cell_owner(c) == SHITATE)
+            .map(|s| b'9' - file_of(s) as u8)
+            .unwrap_or(b'0')
+    };
     let found = match (stage, template) {
         (5, _) => find_legal(&[b'7', b'f', digit, b'f']),
         (6, _) => find_legal(&[digit, b'f', digit, b'c', b'+']),
