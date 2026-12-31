@@ -1367,3 +1367,27 @@ fits memory, and note it still extrapolates beyond one
 slot in time, so a checkpointed enumeration spanning
 slots remains the other lever. This is a solver-side
 candidate guide, not an exact procedure.
+
+## Cooperative enumeration, eighth pin rerun packed (2026-12-31)
+
+Reran the eighth-stage pin in release after packing the
+frontier key from 112 bytes to 72: exact reproduction in
+298.53 s (304.37 s unpacked probe) over 27,014,210
+states, mate 540,247,025, undefined 186,655,523,943,
+illegal 253,655,680,574, capture-unavailable 16,
+stalemate 0, total 440,851,451,558, with the same
+mate-by-ply, mate-by-first (led by 8c8d: 63,770,549)
+and illegal-by-stage distributions. The packed key is
+therefore count-neutral on the large frontier, not only
+on the small pins. Peak RSS was not measured in this
+slot (the process-group sampler returned 0), so the
+memory saving against the unpacked ~3.8 GiB peak stays
+unmeasured; do not claim it. A ninth `DdKc|DdKd`
+repetition still extrapolates to roughly double the
+states and about 600 s, beyond one slot in time
+regardless of memory, so a checkpointed enumeration
+spanning slots (save frontier plus accumulators per
+stage, resume in the next slot) is the next lever
+before a ninth repetition is attempted. Full
+`cargo test` was not run in this slot. This is a
+solver-side candidate guide, not an exact procedure.
