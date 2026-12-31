@@ -1869,3 +1869,50 @@ paths, is the next probe; its frontier is far smaller,
 so the extension is cheap. Full `cargo test` was not
 run in this slot (only the new unit test, green). This
 is a solver-side candidate guide, not an exact procedure.
+
+## Cooperative enumeration, king-file target extended (2026-12-31)
+
+Extended target 10 (king-file sideways choice) from four
+finishing templates toward the nine-template cap
+(`TcKb|TcKc|TcTr|TcTa`, `DdKb|DdKd`, then seven
+`DdKc|DdKd`), checkpointed through the gated binary in
+stage-boundary steps: 12 stages in 23.00 s to ply 24
+(frontier 2,172,575 states), one resumed stage in
+26.19 s to ply 26 (frontier 3,965,958), one more in
+51.04 s to ply 28 (frontier 6,892,729 states, checkpoint
+579 MiB at
+`~/workspace/komaochi-checkpoints/coop-cond10-ninth.ckpt`).
+The four-template prefix reproduced the previous slot
+exactly (mate 973,593, undefined 38,131,953, illegal
+48,718,759); note mate by ply mixes stages, because
+branches skipping the conditional capture reach each
+finishing stage two plies earlier, so ply-22 mate in the
+extended guide (506,543) includes stage-11 mates the
+four-template guide never plays. Undefined is 0 so far
+(tallied only when the guide ends);
+capture-unavailable 16, stalemate 0, illegal so far
+7,711,093,245, states expanded 8,521,522.
+
+| Through ply | Target 10 mate | Target 1 mate | Ratio |
+| --- | ---: | ---: | ---: |
+| 24 | 4,433,024 | 66,603,583 | 0.067 |
+| 26 | 8,344,844 | 188,980,211 | 0.044 |
+| 28 | 26,408,211 | 537,179,611 | 0.049 |
+
+Mate by ply through 28: 14: 399,446; 16: 186,014;
+18: 55,841; 20: 315,220; 22: 506,543; 24: 2,969,960;
+26: 3,911,820; 28: 18,063,367 (sums to the mate
+total). First move led by 8c8d: 4,853,149, then
+2c2d: 3,466,464. The four-template mate-share advantage
+(1.109% against 0.478%) does not survive extension:
+absolute mate is only about a twentieth of fixed
+target 1 at every ply, because most king-file branches
+die illegal before the repetitions can convert them
+(illegal already 7.71B paths against 26.4M mate).
+Two stages remain (ply 28 to 30, 30 to 32); the
+frontier is 6,892,729 states and the last stage took
+51.04 s, so the next slot resumes the checkpoint for
+ply 28 to 30 and completes if the frontier shrinks.
+Full `cargo test` was not run in this slot (docs only,
+no code changed). This is a solver-side candidate
+guide, not an exact procedure.
