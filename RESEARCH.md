@@ -1096,3 +1096,35 @@ alone. Exact counts for the fifth-stage row are pinned
 in `tests/cooperative.rs`, replacing the four-stage pin.
 This is a solver-side candidate guide, not an exact
 procedure.
+
+## Cooperative enumeration, sixth stage DdKc (2026-12-31)
+
+Probed a sixth finishing stage repeating `DdKc|DdKd`
+after `TcKb|TcKc|TcTr|TcTa`, `DdKb|DdKd`, then
+`DdKc|DdKd` three times (mate 22,247,107, undefined
+4,570,119,252 at target 1), against every uwate reply;
+capture-unavailable is 16 and stalemate 0. The probe
+ran on the optimised enumeration (packed first move,
+FxHash frontier, no USI allocation in guide matching;
+the fifth-stage pin reproduced exactly in 71 s first):
+
+| Variant | Mate paths | Undefined | Illegal stage 12 | Total paths | States |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| baseline (five stages) | 22,247,107 | 4,570,119,252 | - | 7,079,972,175 | 2,967,615 |
+| sixth stage `DdKc\|DdKd` | 73,501,941 | 17,332,988,034 | 11,785,578,886 | 31,679,674,677 | 6,685,965 |
+
+The fourth rank-c repetition converts again, and more
+than the third: six finishing stages mate 73,501,941
+paths (plies 14: 241,002; 16: 1,772,489; 18: 367,260;
+20: 4,340,865; 22: 15,381,295; 24: 50,898,822; 26:
+500,208; first move led by 8c8d: 7,990,275),
+51,254,834 over five stages. Each repetition roughly
+triples mate paths while undefined mass roughly
+quadruples, so a seventh repetition is the next probe;
+its enumeration expands well over 6,685,965 states
+(sixth took 175 s), so it needs the slot reserved for
+it alone and further speed work first. Exact counts
+for the sixth-stage row are pinned in
+`tests/cooperative.rs`, replacing the five-stage pin.
+This is a solver-side candidate guide, not an exact
+procedure.
