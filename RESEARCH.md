@@ -2431,3 +2431,30 @@ not classify 5a6b, the ordering inside the
 within-17 disproof (uwate escape moves first at AND
 nodes) is the lever, not a larger node cap alone.
 Docs only in this slot; full `cargo test` was not run.
+
+## Optimal 20-ply enumeration, Lazy SMP bound (2026-12-31)
+
+Resumed `~/workspace/komaochi-optimal20.ckpt`
+(10,828,260 entries) with the certificate strategy hint
+(241 entries), the fixed guide ordering,
+`TABLE_CAP=40000000`, and Lazy SMP (`THREADS=4`,
+`SMP_SECONDS=150` per bound). The root depth-18 lower
+bound answered Disproven from the table (1 node). The
+first root successor 5a6b then consumed the whole time
+box: mate-within-17 is still Unknown after 89,612,118
+summed thread nodes (32,777,678 / 19,482,343 /
+19,614,561 / 17,737,535), so 5a6b is neither classified
+optimal nor excluded, and no optimal lines are obtained
+yet. The checkpoint grew to 11,786,291 persisted entries
+(360 MiB) and is the resume state; do not restart from
+an older checkpoint. Note the initial save after the
+root bound was refused (10,460,838 in-memory entries
+would have shrunk the 10,828,260-entry file): loading
+into a capped table drops entries, and the shrink guard
+is what kept the file intact until the SMP bound pushed
+the persisted count past the loaded count. Raising
+`TABLE_CAP` is the lever if a future slot sees the
+refusal persist after a full bound. `cargo test
+--release --test optimal --test architecture` green
+(5 tests, including the SMP time-box abort test); full
+`cargo test` was not run in this slot.
