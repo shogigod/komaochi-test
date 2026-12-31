@@ -39,7 +39,7 @@ fn limited_failure_stores_no_disproof() {
         // bound may reach the checkpoint.
         assert_eq!(solver.prove_within(&pos, 4), SearchOutcome::Unknown);
         let (magic, bounds) = checkpoint_bounds(&path);
-        assert_eq!(magic, b"KOMAOCHI5");
+        assert_eq!(magic, b"KOMAOCHI6");
         assert!(bounds.iter().all(|&(_, disproven, ..)| disproven < 0));
         // Every limited search memoises class-relative bounds
         // with its class encoding (filters in bits 0-1,

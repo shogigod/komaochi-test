@@ -40,17 +40,19 @@ impl MateSolver {
         tmp.push(".tmp");
         let tmp = std::path::PathBuf::from(tmp);
         let mut out = std::io::BufWriter::new(std::fs::File::create(&tmp)?);
-        // Version 5 widens the class-relative limited bound's
-        // class to u16 (candidate limit in bits 2+); version 4
-        // stored filter bits only in one byte. Version 3 has
-        // no limited bound; version-2 files may contain
-        // disproven bounds written by limited searches, which
-        // are not disproofs (see store()). The trailing u16,
-        // padding in early version-5 files, now holds the
-        // entry's best move (0 = none, as old files read):
-        // ordering survives resume, format and size unchanged,
-        // and old readers ignore the field.
-        out.write_all(b"KOMAOCHI5")?;
+        // Version 6 has the version-5 layout; the bump marks
+        // bounds written after the analytic mate-in-1 fix
+        // (escape squares tested with the king vacated).
+        // Earlier files may contain disproven bounds from
+        // searches that missed such mates, so they load
+        // proven bounds only. Version 5 widened the
+        // class-relative limited bound's class to u16
+        // (candidate limit in bits 2+); version 4 stored
+        // filter bits only in one byte. Version 3 has no
+        // limited bound; version-2 files may also contain
+        // disproven bounds written by limited searches. The
+        // trailing u16 holds the entry's best move.
+        out.write_all(b"KOMAOCHI6")?;
         out.write_all(&(count as u64).to_le_bytes())?;
         // Streamed entry by entry; a shared table locks one
         // shard at a time, never a whole-table copy.
@@ -88,9 +90,12 @@ impl MateSolver {
 
     // Load saved bounds, merging with any existing table.
     // Returns usable entries loaded; a missing file loads
-    // zero. Version-2 files are contaminated (see above):
-    // only their proven bounds load, disproven bounds are
-    // dropped, so an old checkpoint cannot poison exact work.
+    // zero. Pre-version-6 files are contaminated (see
+    // above): only their proven bounds load, disproven
+    // bounds are dropped, so an old checkpoint cannot
+    // poison exact work. Proven bounds stay sound: a missed
+    // mate-in-1 only ever turned a proof into a failure,
+    // never a failure into a proof.
     pub fn load_checkpoint(&mut self) -> std::io::Result<usize> {
         self.sync_table_capacity();
         let Some(path) = self.checkpoint_path.clone() else {
@@ -104,18 +109,19 @@ impl MateSolver {
             }
             Err(e) => return Err(e),
         };
-        let contaminated = buf.len() >= 17 && &buf[..9] == b"KOMAOCHI2";
         let version = if buf.len() >= 17 {
             match &buf[..9] {
                 b"KOMAOCHI2" => 2,
                 b"KOMAOCHI3" => 3,
                 b"KOMAOCHI4" => 4,
                 b"KOMAOCHI5" => 5,
+                b"KOMAOCHI6" => 6,
                 _ => 0,
             }
         } else {
             0
         };
+        let contaminated = (2..=5).contains(&version);
         if version == 0 {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
@@ -131,6 +137,7 @@ impl MateSolver {
             ));
         }
         let mut loaded = 0usize;
+        let mut loaded_keep = 0usize;
         for i in 0..count {
             let at = 17 + i * entry;
             let key = (
@@ -143,9 +150,11 @@ impl MateSolver {
             } else {
                 i32::from_le_bytes(buf[at + 20..at + 24].try_into().unwrap())
             };
-            let limited = if version >= 4 {
+            // Limited bounds drop too: a limited search could
+            // have read a false disproof from the table.
+            let limited = if version >= 6 {
                 let d = i32::from_le_bytes(buf[at + 24..at + 28].try_into().unwrap());
-                let class = if version == 5 {
+                let class = if version >= 5 {
                     u16::from_le_bytes(buf[at + 28..at + 30].try_into().unwrap())
                 } else {
                     buf[at + 28] as u16
@@ -157,8 +166,8 @@ impl MateSolver {
             if proven < 0 && disproven < 0 && limited.is_none() {
                 continue;
             }
-            // Best move: v5 trailing u16 (zero in old files).
-            let best = if version == 5 {
+            // Best move: v5+ trailing u16 (zero in old files).
+            let best = if version >= 5 {
                 u16::from_le_bytes(buf[at + 30..at + 32].try_into().unwrap())
             } else {
                 0
@@ -173,10 +182,20 @@ impl MateSolver {
                 best,
             ) {
                 loaded += 1;
+                if proven >= 4 {
+                    loaded_keep += 1;
+                }
             }
         }
-        self.checkpoint_file_entries
-            .set(self.checkpoint_file_entries.get().max(count));
+        // A contaminated file's dropped disproofs must not
+        // trip the shrink guard forever: the baseline is
+        // what actually loaded and would be re-saved.
+        if contaminated {
+            self.checkpoint_file_entries.set(loaded_keep);
+        } else {
+            self.checkpoint_file_entries
+                .set(self.checkpoint_file_entries.get().max(count));
+        }
         eprintln!(
             "checkpoint resumed: {loaded} entries from {}",
             path.display()

@@ -68,7 +68,7 @@ pub(crate) fn piece_attacks(pos: &Position, s: usize, target: usize) -> bool {
     piece_attacks_override(pos, s, target, None)
 }
 
-fn piece_attacks_override(
+pub(crate) fn piece_attacks_override(
     pos: &Position,
     s: usize,
     target: usize,

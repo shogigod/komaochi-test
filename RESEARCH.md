@@ -2597,3 +2597,43 @@ load-side eviction is required before longer runs.
 optimal --test architecture` green (7 tests); full
 `cargo test` was not run in this slot. The 1,619,897
 strategy-fixed lines remain not both-sides-optimal.
+
+## Analytic mate-in-1 missed escape beyond king; checkpoint v6 (2026-12-31)
+
+The refuting position from the previous slot,
+`6k2/3+P5/6+B2/9/9/9/PP1PPPPPP/2R6/LNSGKGSNL b -`, is mate
+in 1 by 7h7a, not DTM 3: the horse on 3c covers 2b/3b/4b,
+and the rook on 7a covers 4a and 2a. Root cause in
+`mate_in_1`: escape-square attack tests used the king still
+on 3a, blocking the rook's line to 2a, although the king
+vacates 3a to escape there. `has_king_escape` already used
+the king-move override; `mate_in_1` now uses
+`is_attacked_override` / `piece_attacks_override` with
+`Some((king, u))` for the escape set, the capture-defence
+test, moved-piece coverage, and discovered coverage.
+Regression pinned by
+`optimal_lines_rook_covers_escape_beyond_king`.
+
+Consequences: every disproven bound written by a search
+with analytic mate-in-1 may be false (a missed mate turned
+proofs into failures; proven bounds stay sound, since a
+failure never became a proof). Checkpoint format is now
+KOMAOCHI6 with the version-5 layout; pre-v6 files load
+proven bounds only, disproven and limited bounds drop, and
+the shrink-guard baseline becomes the loaded keep-eligible
+count so the first v6 save is not refused over dropped
+entries. `~/workspace/komaochi-optimal20.ckpt` therefore
+resumes as proven bounds only: the root depth-18 disproof
+and all successor disproofs must be re-searched with the
+fixed mate-in-1 before any both-sides-optimal enumeration
+can complete; do not relabel the 1,619,897 strategy-fixed
+lines. The DTM = 20 claim itself predates analytic
+mate-in-1 (depth-18 disproof commit before the mate1
+commit in history), so it does not depend on the buggy
+code. `cargo test --release --test optimal --test
+checkpoint --test architecture` green (12 tests) and
+`--test verification` green earlier this slot; full
+`cargo test` was not run. Next slot: resume the optimal
+enumeration from the proven-only checkpoint with
+`TABLE_CAP=40000000`, strategy hint, and Lazy SMP; expect
+the root bound to re-search rather than answer from table.

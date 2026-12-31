@@ -114,3 +114,20 @@ fn strategy_lines_19_piece_representatives() {
         assert!(komaochi_test::legal_moves(&pos).is_empty(), "{line}");
     }
 }
+
+// Refuting position from the optimal enumeration: the uwate
+// king on 3a, horse on 3c covering 2b/3b/4b, rook on 7h.
+// 7h7a mates in one: the rook covers 4a and, through the
+// vacated king square 3a, the escape 2a beyond it. The
+// analytic mate-in-1 once tested 2a with the king still on
+// 3a blocking the rook, missed the mate, and stored a false
+// disproof that classified this position as DTM 3.
+#[test]
+fn optimal_lines_rook_covers_escape_beyond_king() {
+    let pos = Position::from_sfen("6k2/3+P5/6+B2/9/9/9/PP1PPPPPP/2R6/LNSGKGSNL b -").unwrap();
+    let mut solver = MateSolver::new();
+    let lines = solver.optimal_lines(&pos, 1).expect("mate in one");
+    assert!(lines.iter().all(|line| line.len() == 1));
+    let usi: Vec<String> = lines.iter().map(|line| line[0].to_usi()).collect();
+    assert!(usi.iter().any(|mv| mv == "7h7a"), "{usi:?}");
+}

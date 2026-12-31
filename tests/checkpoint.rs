@@ -1,6 +1,6 @@
-//! Checkpoint format regressions: contaminated version-2
-//! files load proven bounds only, and version-5 best moves
-//! survive a save/load round trip.
+//! Checkpoint format regressions: contaminated pre-v6
+//! files load proven bounds only, and best moves survive a
+//! save/load round trip.
 
 mod common;
 
@@ -11,8 +11,8 @@ use komaochi_test::{
 
 #[test]
 fn contaminated_v2_checkpoint_drops_disproofs() {
-    // Version-2 files may hold limited-search failures stored
-    // as disproofs: only proven bounds may load from them.
+    // Pre-v6 files may hold false disproofs: only proven
+    // bounds may load from them.
     let dir = std::env::temp_dir().join(format!("komaochi-v2-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("old.ckpt");
@@ -33,7 +33,7 @@ fn contaminated_v2_checkpoint_drops_disproofs() {
     // Saving upgrades the file and keeps no disproof.
     solver.save_checkpoint().unwrap();
     let (magic, bounds) = checkpoint_bounds(&path);
-    assert_eq!(magic, b"KOMAOCHI5");
+    assert_eq!(magic, b"KOMAOCHI6");
     assert_eq!(bounds, vec![(5, -1, -1, 0, 0)]);
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -89,4 +89,37 @@ fn checkpoint_gate_refuses_unconfigured_long_programs() {
         );
     }
     assert_eq!(MAX_CHECKPOINT_INTERVAL, 50_000_000);
+}
+
+#[test]
+fn contaminated_v5_checkpoint_drops_disproofs_and_saves() {
+    // Version-5 files predate the analytic mate-in-1 fix:
+    // their disproven bounds may be false and must drop,
+    // proven bounds load, and the shrink guard must not
+    // refuse the first version-6 save over the dropped
+    // entries.
+    let dir = std::env::temp_dir().join(format!("komaochi-v5-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("old.ckpt");
+    let mut buf = Vec::new();
+    buf.extend_from_slice(b"KOMAOCHI5");
+    buf.extend_from_slice(&2u64.to_le_bytes());
+    for (key, proven, disproven) in [(1u64, -1i32, 18i32), (2, 7, 18)] {
+        buf.extend_from_slice(&key.to_le_bytes());
+        buf.extend_from_slice(&0u64.to_le_bytes());
+        buf.extend_from_slice(&proven.to_le_bytes());
+        buf.extend_from_slice(&disproven.to_le_bytes());
+        buf.extend_from_slice(&(-1i32).to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes());
+        buf.extend_from_slice(&0u16.to_le_bytes());
+    }
+    std::fs::write(&path, buf).unwrap();
+    let mut solver = MateSolver::new();
+    solver.checkpoint_path = Some(path.clone());
+    assert_eq!(solver.load_checkpoint().unwrap(), 1);
+    solver.save_checkpoint().unwrap();
+    let (magic, bounds) = checkpoint_bounds(&path);
+    assert_eq!(magic, b"KOMAOCHI6");
+    assert_eq!(bounds, vec![(7, -1, -1, 0, 0)]);
+    std::fs::remove_dir_all(&dir).unwrap();
 }

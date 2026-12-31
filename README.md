@@ -30,9 +30,10 @@ formal benchmark is the one exemption: its cases are fixed
 in code and a loaded checkpoint would contaminate node
 counts. Heuristic `ROLLOUT`/`ENGINE` modes have no resumable
 state and are capped as short probes instead. Checkpoint format
-KOMAOCHI5; version-2 files may contain limited-search
-failures mis-stored as disproofs, so only their proven
-bounds load. Entries also carry a class-relative limited
+KOMAOCHI6; pre-version-6 files may contain disproven
+bounds from searches whose analytic mate-in-1 missed mates
+covering the escape square beyond the king, so only their
+proven bounds load. Entries also carry a class-relative limited
 bound: no proof within N plies using only sente moves of a
 recorded strategy class (attacker restriction, no-capture
 filter, candidate limit). That bound is not a disproof and

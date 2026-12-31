@@ -2,7 +2,8 @@
 
 use crate::{
     KING, Move, Position, SHITATE, UWATE, apply, cell_kind, cell_owner, cell_promoted, file_of,
-    has_any_non_king_move, has_king_escape, is_attacked, on_board, piece_attacks, rank_of, sq,
+    has_any_non_king_move, has_king_escape, is_attacked_override, on_board, piece_attacks_override,
+    rank_of, sq,
 };
 
 // Attack geometry as 81-bit masks in u128: the prefilter
@@ -132,7 +133,7 @@ pub(crate) fn mate_in_1(
             if dest != 0 && (cell_owner(dest) == UWATE || cell_kind(dest) == KING) {
                 continue;
             }
-            if !is_attacked(pos, u, SHITATE) {
+            if !is_attacked_override(pos, u, SHITATE, Some((king, u))) {
                 escapes[n_escapes] = u;
                 n_escapes += 1;
                 escape_mask |= 1u128 << u;
@@ -159,15 +160,15 @@ pub(crate) fn mate_in_1(
         for &u in &escapes[..n_escapes] {
             if u == mv.to() {
                 // King captures the landing piece unless defended.
-                if !is_attacked(&next, u, SHITATE) {
+                if !is_attacked_override(&next, u, SHITATE, Some((king, u))) {
                     continue 'moves;
                 }
-            } else if piece_attacks(&next, mv.to(), u) {
+            } else if piece_attacks_override(&next, mv.to(), u, Some((king, u))) {
                 // Covered by the moved piece.
             } else if mv
                 .from()
                 .is_some_and(|from| ALIGNED_MASK[from] >> u & 1 == 1)
-                && is_attacked(&next, u, SHITATE)
+                && is_attacked_override(&next, u, SHITATE, Some((king, u)))
             {
                 // Covered by a discovered attack.
             } else {
