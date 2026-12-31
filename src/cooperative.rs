@@ -8,8 +8,8 @@
 //! solver-side generalisation of representative cooperative
 //! lines, not a claim about an exact procedure. Optional
 //! finishing templates (USI with `T` for the target file,
-//! `K` for the uwate king's file at that stage, and `D`
-//! for the shitate dragon's file at that stage, for
+//! `K`/`r` for the uwate king's file/rank at that stage,
+//! and `D`/`d` for the shitate dragon's file/rank, for
 //! example `TcTb`, `TbKb`, `DbDc`; a drop template such
 //! as `P*Ka` needs no placeholder) extend the guide past the
 //! promotion. One stage may list alternatives separated by
@@ -89,24 +89,27 @@ fn guide_decision(
         6 => vec![format!("{target_file}f{target_file}c+")],
         _ => match finish.get(stage - 7) {
             Some(template) => {
-                // King-file conditional: K is the uwate
-                // king's shogi file (9 - file index). D is
-                // the shitate dragon's file, so a second
-                // step follows the dragon wherever it went
-                // even after the king left that file; 0
-                // (no dragon) makes the template illegal.
-                let king_file = pos.king_square(UWATE).map(|s| 9 - file_of(s)).unwrap_or(0);
-                let dragon_file = pos
-                    .board
-                    .iter()
-                    .position(|&c| {
-                        c != 0
-                            && cell_kind(c) == ROOK
-                            && cell_owner(c) == SHITATE
-                            && cell_promoted(c)
-                    })
-                    .map(|s| 9 - file_of(s))
-                    .unwrap_or(0);
+                // King conditional: K is the uwate king's
+                // shogi file (9 - file index) and r its rank
+                // letter, so `TcKr` slides the dragon along
+                // the target file onto the king's rank and
+                // checks along that rank. D is the shitate
+                // dragon's file and d its rank letter, so a
+                // second step follows the dragon wherever
+                // it went even after the king left that
+                // file; 0 (no dragon) makes it illegal.
+                let king = pos.king_square(UWATE);
+                let king_file = king.map(|s| 9 - file_of(s)).unwrap_or(0);
+                let king_rank = king
+                    .map(|s| (b'a' + rank_of(s) as u8) as char)
+                    .unwrap_or('0');
+                let dragon = pos.board.iter().position(|&c| {
+                    c != 0 && cell_kind(c) == ROOK && cell_owner(c) == SHITATE && cell_promoted(c)
+                });
+                let dragon_file = dragon.map(|s| 9 - file_of(s)).unwrap_or(0);
+                let dragon_rank = dragon
+                    .map(|s| (b'a' + rank_of(s) as u8) as char)
+                    .unwrap_or('0');
                 // Alternatives separated by `|`, in
                 // priority order; first legal wins.
                 template
@@ -115,6 +118,8 @@ fn guide_decision(
                         one.replace('T', &target_file.to_string())
                             .replace('K', &king_file.to_string())
                             .replace('D', &dragon_file.to_string())
+                            .replace('r', &king_rank.to_string())
+                            .replace('d', &dragon_rank.to_string())
                     })
                     .collect()
             }
@@ -144,8 +149,8 @@ pub fn enumerate_sideways_guide(target_file: u8) -> CoopEnumeration {
 }
 
 // Same enumeration with finishing templates after the
-// promotion (`T` = target file, `K` = uwate king file, `D` =
-// shitate dragon file, all at that stage), still within 32 plies.
+// promotion (`T` = target file, `K`/`r` = uwate king file/rank,
+// `D`/`d` = shitate dragon file/rank, all at that stage), still within 32 plies.
 pub fn enumerate_sideways_guide_finish(target_file: u8, finish: &[&str]) -> CoopEnumeration {
     assert!((1..=9).contains(&target_file) && target_file != 7);
     assert!(finish.len() <= 9, "guide must end within 32 plies");
