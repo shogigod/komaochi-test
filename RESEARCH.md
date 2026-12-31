@@ -1745,3 +1745,43 @@ if capped. Whether any lead survives to ply 32 is still
 open. Full `cargo test` was not run in this slot (docs
 only, no code changed). This is a solver-side candidate
 guide, not an exact procedure.
+
+## Cooperative enumeration, stage-8 `P*Kc` complete (2026-12-31)
+
+Resumed the stage-8 `P*Kc|DdKb|DdKd` nine-template guide
+at target 1 from the ply-28 checkpoint for the last two
+stages: ply 28 to 30 in 326.22 s (frontier 4,859,157
+states, checkpoint 408 MiB), then ply 30 to 32 in
+54.39 s, complete, frontier empty, checkpoint now
+1.6 KiB at the same path
+(`~/workspace/komaochi-checkpoints/coop-target1-s8pawnc-ninth.ckpt`),
+states expanded 60,996,710 in total. Exact counts
+(every distribution sums to its total; total includes
+capture-unavailable 16):
+
+| Guide | Mate paths | Undefined | Illegal | Total paths | States |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| baseline nine | 1,479,228,096 | 641,938,244,617 | 1,059,114,851,334 | 1,702,532,324,063 | 51,010,444 |
+| stage-8 `P*Kc` nine | 1,522,580,102 | 666,183,970,372 | 1,081,411,610,687 | 1,749,118,161,177 | 60,996,710 |
+
+Mate by ply: 14: 241,002; 16: 1,850,848; 18: 15,440,064;
+20: 4,126,963; 22: 14,013,233; 24: 47,657,915;
+26: 124,564,297; 28: 355,704,982; 30: 950,245,426;
+32: 8,735,372 (sums to the mate total). First move led
+by 8c8d: 178,983,198, then 7c7d: 163,879,061. Illegal
+by stage ends at stage 15: 819,242,474,982 (sums to the
+illegal total); stalemate 0. The `P*Kc` lead survives
+to ply 32 but only as 1.029x mate paths
+(+43,352,006) on a 1.027x larger tree, with undefined
+also up 1.038x (+24,245,725,755): the drop mostly
+front-loads mates and widens every mass, it does not
+close the undefined mass. The early 3.64x four-template
+gain was therefore a timing effect, not a better guide
+shape at the cap. Next lever is not this drop; it stays
+a different early guide shape or king-file-conditional
+sideways target. Not pinned as a test (a second
+nine-stage pin would double the heavy cooperative
+suite for a variant recorded here); full `cargo test`
+was not run in this slot (docs only, no code changed).
+This is a solver-side candidate guide, not an exact
+procedure.
