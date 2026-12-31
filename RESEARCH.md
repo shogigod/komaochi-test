@@ -638,3 +638,48 @@ the dragon's own current square (so the second step
 follows the dragon wherever the king went), or a drop
 finish such as `P*Kb`, is the next lever. This is a
 solver-side candidate guide, not an exact procedure.
+
+## Cooperative enumeration, dragon-file and drop finishes (2026-12-31)
+
+Finishing templates now admit `D`, the shitate dragon's
+file at that stage, beside `T` and `K`; a drop template
+such as `P*Ka` needed no placeholder. Probed the two
+levers named above against every uwate reply, targets
+1 and 3, after `TcKb`. Mate paths within 32 plies;
+capture-unavailable is 16 and stalemate 0 in every row:
+
+| Target | Finish | Mate paths | Undefined | Illegal | Total paths |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 1 | TcKb,DbDc | 244,182 | 81,672 | 72,850,692 | 73,176,562 |
+| 1 | TcKb,DbDa | 244,182 | 81,672 | 72,850,692 | 73,176,562 |
+| 1 | TcKb,P*Ka | 244,182 | 0 | 72,932,364 | 73,176,562 |
+| 1 | TcKb,P*Kc | 244,182 | 80 | 72,932,284 | 73,176,562 |
+| 1 | TcKb,DbDc,DcKb | 244,182 | 339,140 | 72,884,372 | 73,467,710 |
+| 3 | TcKb,DbDc | 732,480 | 165,910 | 59,077,626 | 59,976,032 |
+| 3 | TcKb,DbDa | 732,400 | 165,990 | 59,077,626 | 59,976,032 |
+| 3 | TcKb,P*Ka | 732,400 | 0 | 59,243,616 | 59,976,032 |
+| 3 | TcKb,P*Kc | 732,400 | 4,176 | 59,239,440 | 59,976,032 |
+| 3 | TcKb,DbDc,DcKb | 732,480 | 776,496 | 59,184,591 | 60,693,583 |
+
+Neither lever mates more. `DbDc` reproduces exactly the
+`KbKc` mate count at target 3 (732,480; mate plies
+14: 699,736, 16: 32,744) with more undefined
+(165,910 against 118,833), so following the dragon
+instead of naming the king's file buys no mate the
+king-file template missed; at target 1 it adds nothing
+over `TcKb` alone (244,182). `DbDa` loses the 80 mates
+`DbDc` gains at target 3. Pawn drops on the king file
+(`P*Ka`, `P*Kc`) mate in zero additional paths at both
+targets: `P*Ka` is illegal in every surviving branch
+(undefined 0), so the hand, the square, or the pawn-drop
+mate rule blocks it everywhere the guide reaches. A
+third step `DcKb` after `DbDc` also adds nothing. The
+best finish remains `TcKb,KbKc` at target 3. Exact
+counts for the target-3 `TcKb,DbDc` row are pinned in
+`tests/cooperative.rs` as the `D` regression. The next
+lever is not another step after `TcKb` but the first
+finish itself in the branches where `TcKb` is illegal
+(king more than one file from the target): a template
+that branches on king distance, or a different target
+chosen by the king's file. This is a solver-side
+candidate guide, not an exact procedure.

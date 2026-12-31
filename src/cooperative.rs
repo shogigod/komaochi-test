@@ -7,9 +7,11 @@
 //! file (for example 56R, 53R+). That sideways pattern is a
 //! solver-side generalisation of representative cooperative
 //! lines, not a claim about an exact procedure. Optional
-//! finishing templates (USI with `T` for the target file
-//! and `K` for the uwate king's file at that stage, for
-//! example `TcTb`, `TbKb`) extend the guide past the
+//! finishing templates (USI with `T` for the target file,
+//! `K` for the uwate king's file at that stage, and `D`
+//! for the shitate dragon's file at that stage, for
+//! example `TcTb`, `TbKb`, `DbDc`; a drop template such
+//! as `P*Ka` needs no placeholder) extend the guide past the
 //! promotion. After the last guide move the guide
 //! is undefined: a branch that has not mated by then stops
 //! and is counted as undefined, never extended by invented
@@ -20,7 +22,9 @@
 //! are path counts, not position counts.
 
 use crate::guide::{GuideDecision, quoted_guide_move};
-use crate::position::{PAWN, UWATE, file_of, rank_of};
+use crate::position::{
+    PAWN, ROOK, SHITATE, UWATE, cell_kind, cell_owner, cell_promoted, file_of, rank_of,
+};
 use crate::{Position, apply, handicap, in_check, legal_moves};
 use std::collections::{BTreeMap, HashMap};
 
@@ -78,11 +82,27 @@ fn guide_decision(
         _ => match finish.get(stage - 7) {
             Some(template) => {
                 // King-file conditional: K is the uwate
-                // king's shogi file (9 - file index).
+                // king's shogi file (9 - file index). D is
+                // the shitate dragon's file, so a second
+                // step follows the dragon wherever it went
+                // even after the king left that file; 0
+                // (no dragon) makes the template illegal.
                 let king_file = pos.king_square(UWATE).map(|s| 9 - file_of(s)).unwrap_or(0);
+                let dragon_file = pos
+                    .board
+                    .iter()
+                    .position(|&c| {
+                        c != 0
+                            && cell_kind(c) == ROOK
+                            && cell_owner(c) == SHITATE
+                            && cell_promoted(c)
+                    })
+                    .map(|s| 9 - file_of(s))
+                    .unwrap_or(0);
                 template
                     .replace('T', &target_file.to_string())
                     .replace('K', &king_file.to_string())
+                    .replace('D', &dragon_file.to_string())
             }
             None => return GuideDecision::Undefined,
         },
@@ -106,8 +126,8 @@ pub fn enumerate_sideways_guide(target_file: u8) -> CoopEnumeration {
 }
 
 // Same enumeration with finishing templates after the
-// promotion (`T` = target file, `K` = uwate king file at
-// that stage), still within 32 plies.
+// promotion (`T` = target file, `K` = uwate king file, `D` =
+// shitate dragon file, all at that stage), still within 32 plies.
 pub fn enumerate_sideways_guide_finish(target_file: u8, finish: &[&str]) -> CoopEnumeration {
     assert!((1..=9).contains(&target_file) && target_file != 7);
     assert!(finish.len() <= 9, "guide must end within 32 plies");
