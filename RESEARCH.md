@@ -1128,3 +1128,20 @@ for the sixth-stage row are pinned in
 `tests/cooperative.rs`, replacing the five-stage pin.
 This is a solver-side candidate guide, not an exact
 procedure.
+
+## Cooperative enumeration speed, sixth pin rerun (2026-12-31)
+
+Early-exit legality in the enumeration hot path: the guide
+move is found among pseudo-legal moves and only the match
+is checked for full legality, mate/stalemate after a guide
+move is `has_any_legal_move` (king escape first, then any
+legal non-king move) instead of generating every legal
+move, and frontier maps reserve capacity before merging.
+The sixth-stage pin reproduced exactly (mate 73,501,941;
+undefined 17,332,988,034; illegal stage 12 11,785,578,886;
+total 31,679,674,677; 6,685,965 states) in 124.66 s,
+against 175 s for the same enumeration before. A seventh
+`DdKc|DdKd` repetition extrapolates to roughly 15M states
+and about 280 s at this rate, so it fits a slot started
+immediately with no control variant. This is a solver-side
+candidate guide, not an exact procedure.

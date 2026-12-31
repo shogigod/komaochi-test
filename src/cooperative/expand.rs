@@ -5,7 +5,7 @@
 use super::{CoopEnumeration, FastMap, State, guide_decision};
 use crate::guide::GuideDecision;
 use crate::position::{PAWN, rank_of};
-use crate::{Move, Position, UWATE, apply, in_check, legal_moves};
+use crate::{Move, Position, UWATE, apply, has_any_legal_move, in_check, legal_moves};
 use std::collections::{BTreeMap, HashMap};
 
 // Chunk-local counts: first move stays packed bits, so
@@ -64,6 +64,7 @@ pub(crate) fn expand_chunk(
     let _ = target_file;
     let mut out = ChunkCounts::default();
     let mut next: FastMap<State, u128> = FastMap::default();
+    next.reserve(chunk.len() * 2);
     for ((pos, stage, reached, first), paths) in chunk {
         let replies = legal_moves(&pos);
         if replies.is_empty() {
@@ -121,7 +122,7 @@ fn play_guide(
             GuideDecision::Play(mv) => {
                 let after = apply(pos, mv);
                 let ply = ply + 1;
-                if legal_moves(&after).is_empty() {
+                if !has_any_legal_move(&after) {
                     if in_check(&after, UWATE) {
                         out.mate_paths += paths;
                         *out.mate_by_ply.entry(ply).or_default() += paths;

@@ -61,7 +61,8 @@ pub(crate) use lazy_smp::Table;
 pub(crate) use mate1::mate_in_1;
 pub use movegen::legal_moves;
 pub(crate) use movegen::{
-    has_any_non_king_move, has_capture_by, has_king_escape, legal_moves_into,
+    has_any_legal_move, has_any_non_king_move, has_capture_by, has_king_escape, is_legal_move,
+    legal_moves_into, pseudo_moves_into,
 };
 pub use movetype::Move;
 pub use ordering::allows_defender_capture;

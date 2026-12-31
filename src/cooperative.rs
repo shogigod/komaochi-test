@@ -29,7 +29,7 @@ use crate::guide::{GuideDecision, quoted_guide_move};
 use crate::position::{
     ROOK, SHITATE, UWATE, cell_kind, cell_owner, cell_promoted, file_of, rank_of,
 };
-use crate::{Move, Position, handicap, legal_moves};
+use crate::{Move, Position, handicap, is_legal_move, pseudo_moves_into};
 use std::collections::{BTreeMap, HashMap};
 use std::hash::{BuildHasherDefault, Hasher};
 
@@ -172,7 +172,12 @@ pub(crate) fn guide_decision(
             None => return GuideDecision::Undefined,
         },
     };
-    let legal = legal_moves(pos);
+    // Pseudo-legal candidates only: the one matching move is
+    // then checked for full legality, instead of filtering
+    // every legal move to find it.
+    let mut legal = Vec::new();
+    pseudo_moves_into(pos, &mut legal);
+    let kings = pos.king_squares();
     // Compare packed fields, never allocate USI per legal move.
     let matches = |mv: &Move, want: &Move| {
         mv.from() == want.from()
@@ -182,7 +187,10 @@ pub(crate) fn guide_decision(
     };
     match alternatives.iter().find_map(|usi| {
         let want = Move::from_usi(usi)?;
-        legal.iter().find(|mv| matches(mv, &want)).copied()
+        legal
+            .iter()
+            .find(|mv| matches(mv, &want) && is_legal_move(pos, **mv, kings))
+            .copied()
     }) {
         Some(mv) => GuideDecision::Play(mv),
         None => GuideDecision::Illegal { stage },
@@ -249,6 +257,7 @@ pub fn enumerate_sideways_guide_finish(target_file: u8, finish: &[&str]) -> Coop
             })
         };
         let mut next: FastMap<State, u128> = FastMap::default();
+        next.reserve(results.iter().map(|(part, _)| part.len()).sum());
         for (part_next, part_counts) in results {
             merge_counts(&mut out, part_counts);
             for (state, paths) in part_next {

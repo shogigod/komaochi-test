@@ -105,3 +105,19 @@ pub(crate) fn has_capture_by(pos: &Position, owner: u8) -> bool {
         .iter()
         .any(|&mv| mv.from().is_some() && pos.board[mv.to()] != 0 && is_legal_move(pos, mv, kings))
 }
+
+// Any legal move for the side to move? King escape first:
+// most positions answer there without generating every move,
+// which is all cooperative enumeration needs after a guide
+// move (mate or stalemate versus play continues).
+pub(crate) fn has_any_legal_move(pos: &Position) -> bool {
+    let kings = pos.king_squares();
+    if kings[pos.turn as usize].is_some_and(|k| has_king_escape(pos, k)) {
+        return true;
+    }
+    let mut pseudo = Vec::new();
+    pseudo_moves_into(pos, &mut pseudo);
+    pseudo
+        .iter()
+        .any(|&mv| mv.kind() != KING && is_legal_move(pos, mv, kings))
+}

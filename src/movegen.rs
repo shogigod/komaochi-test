@@ -7,7 +7,9 @@ use crate::{
 };
 
 mod existence;
-pub(crate) use existence::{has_any_non_king_move, has_capture_by, has_king_escape};
+pub(crate) use existence::{
+    has_any_legal_move, has_any_non_king_move, has_capture_by, has_king_escape, is_legal_move,
+};
 pub(crate) fn pseudo_moves_into(pos: &Position, moves: &mut Vec<Move>) {
     let owner = pos.turn;
     let dir = if owner == SHITATE { 1 } else { -1 };
