@@ -74,6 +74,20 @@ fn shortest_cooperative_lines_all_mate_in_12() {
         "5a5b 2h7h 4c4d 7g7f 5b4c 7f7e 4c5d 7h7f 4d4e 7f6f 5d5e 6f6c+"
     );
 
+    // Pages data is the same set, not a second copy that
+    // can drift: every stored line appears verbatim in
+    // docs/cooperative-12.json, which the page lists and
+    // replays.
+    let pages = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/docs/cooperative-12.json"
+    ))
+    .unwrap();
+    assert!(pages.contains("\"count\": 14"), "{pages}");
+    for line in LINES_12_PLY {
+        assert!(pages.contains(&format!("\"{line}\"")), "{line}");
+    }
+
     // Completeness for this guide: the exhaustive
     // enumeration over every uwate reply counts exactly
     // these 14 mate paths, all at ply 12, with the same

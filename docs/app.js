@@ -1,7 +1,8 @@
-// Replay of one longest 20-ply certificate line, 19-piece handicap.
+// Replay: 19-piece certificate line, or any of the 14
+// 12-ply cooperative lines of the 10-piece handicap.
 const GLYPH = {P:"P",L:"L",N:"N",S:"S",G:"G",B:"B",R:"R",K:"K",
   "+P":"+P","+L":"+L","+N":"+N","+S":"+S","+B":"+B","+R":"+R"};
-let moves = [], ply = 0;
+let moves = [], ply = 0, handicap = "19", line19 = [];
 function initial() {
   const b = Array(81).fill(null);
   const back = ["L","N","S","G","K","G","S","N","L"];
@@ -9,6 +10,7 @@ function initial() {
   b[63+1]={k:"B",g:false}; b[63+7]={k:"R",g:false};
   for (let i=0;i<9;i++) b[54+i]={k:"P",g:false};
   b[4]={k:"K",g:true};
+  if (handicap==="10") for (let i=0;i<9;i++) b[18+i]={k:"P",g:true};
   return {board:b, hands:[{},{}]};
 }
 function sq(file,rank){ return rank*9+(9-file); }
@@ -57,8 +59,29 @@ function render() {
     list.appendChild(s);
   });
 }
+function select(nextHandicap, nextMoves, label, button) {
+  handicap=nextHandicap; moves=nextMoves; ply=0;
+  document.getElementById("replay-label").textContent=label;
+  document.querySelectorAll("#lines button").forEach(b=>b.classList.toggle("selected", b===button));
+  render();
+}
 fetch("data.json").then(r=>r.json()).then(data=>{
-  moves=data.moves; render();
+  line19=data.moves; moves=data.moves; render();
 });
+fetch("cooperative-12.json").then(r=>r.json()).then(data=>{
+  const list=document.getElementById("lines");
+  data.lines.forEach((line,i)=>{
+    const li=document.createElement("li");
+    const button=document.createElement("button");
+    button.textContent=line;
+    button.onclick=()=>select("10", line.split(" "),
+      "10-piece handicap, cooperative line "+(i+1)+" of "+data.lines.length+": 12 plies to checkmate. UWATE cooperates; this is not a strategy.",
+      button);
+    li.appendChild(button); list.appendChild(li);
+  });
+});
+document.getElementById("line-19").onclick=()=>select("19", line19,
+  "19-piece handicap: one longest line of the certificate, 20 plies to checkmate. The certificate, not this line, is the proof.",
+  null);
 document.getElementById("prev").onclick=()=>{ if(ply>0) ply--; render(); };
 document.getElementById("next").onclick=()=>{ if(ply<moves.length) ply++; render(); };

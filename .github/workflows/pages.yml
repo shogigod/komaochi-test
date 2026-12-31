@@ -25,7 +25,7 @@ jobs:
       - name: Download static site files
         run: |
           mkdir -p _site
-          for f in index.html app.js data.json; do
+          for f in index.html app.js data.json cooperative-12.json strategy-20.json; do
             curl -fsSL --retry 10 --retry-delay 15 --retry-all-errors "https://raw.githubusercontent.com/${{ github.repository }}/main/docs/$f" -o "_site/$f"
           done
       - uses: actions/configure-pages@v5
