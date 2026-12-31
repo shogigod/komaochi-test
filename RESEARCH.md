@@ -1916,3 +1916,57 @@ ply 28 to 30 and completes if the frontier shrinks.
 Full `cargo test` was not run in this slot (docs only,
 no code changed). This is a solver-side candidate
 guide, not an exact procedure.
+
+## Cooperative enumeration, king-file target complete (2026-12-31)
+
+Resumed target 10 (king-file sideways choice) from the
+ply-28 checkpoint (6,892,729 frontier states) for the
+last two stages in one call: complete in 114.60 s
+including streaming load, next ply 32, frontier empty,
+checkpoint now 1.6 KiB at the same path
+(`~/workspace/komaochi-checkpoints/coop-cond10-ninth.ckpt`),
+states expanded 18,804,868 in total. Exact counts
+(mate-by-ply and illegal-by-stage each sum to their
+totals; total includes capture-unavailable 16):
+
+| Guide | Mate paths | Undefined | Illegal | Total paths | States |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| target 1 nine | 1,479,228,096 | 641,938,244,617 | 1,059,114,851,334 | 1,702,532,324,063 | 51,010,444 |
+| target 10 nine | 54,507,353 | 16,868,273,833 | 30,120,875,876 | 47,043,657,078 | 18,804,868 |
+
+Mate by ply: 14: 399,446; 16: 186,014; 18: 55,841;
+20: 315,220; 22: 506,543; 24: 2,969,960; 26: 3,911,820;
+28: 18,063,367; 30: 26,370,402; 32: 1,728,740 (sums
+to the mate total). First move led by 8c8d: 9,973,104,
+then 2c2d: 7,242,053. Illegal by stage ends at stage
+15: 21,802,088,951 (stage 14: 6,401,020,419; sums to
+the illegal total); stalemate 0. King-file choice ends
+at 0.037x the mate paths of fixed target 1 on a 0.028x
+tree, mate share 0.116% against 0.087%, undefined
+share 35.9% against 37.7%: the share advantage is real
+but small at the cap, and the absolute mate mass is
+lost to early illegal death, so neither conditional
+target closes the undefined mass. The conditional-target
+line is closed; the next lever is a different early
+guide shape within the fixed-target family, not another
+sideways-file choice. Not pinned as a test (a further
+nine-stage pin would multiply the heavy cooperative
+suite for a variant recorded here); full `cargo test`
+was not run in this slot (docs only, no code changed).
+This is a solver-side candidate guide, not an exact
+procedure.
+
+Interaction probe in the same slot: target 10 with the
+stage-8 `P*Kc|DdKb|DdKd` template at four finishing
+templates, checkpointed, complete in 5.41 s. Mate
+1,157,557 (1.189x the target-10 four-template
+973,593), undefined 36,910,862, illegal 46,338,462,
+total 84,406,897, states 862,213, capture-unavailable
+16, stalemate 0; mate by ply 14: 399,446; 16: 186,014;
+18: 214,261; 20: 340,764; 22: 17,072 (sums to the
+mate total). Unlike fixed target 1, where the drop
+widened every mass, here it converts: undefined and
+illegal both fall in absolute terms while mate rises.
+Whether that conversion survives extension to the
+nine-template cap is open and is the next probe; the
+frontier is small, so the extension is cheap.
