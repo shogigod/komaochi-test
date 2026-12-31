@@ -190,32 +190,30 @@ fn sideways_guide_finish_target_3_dragon_file_second_step() {
     assert_eq!(e.total_paths(), 59_976_032);
 }
 
+// Fallback alternatives branch on king distance: TcKb
+// when the king is within one file, else slide TcKc,
+// then DbDc or DcKb by where the dragon stands, then
+// DcKb or DbDc. At target 1 this mates 2,049,948 paths,
+// x8.4 the TcKb,KbKc finish's 244,182, because the
+// far-king branches that were illegal now slide and mate
+// two plies later. Exact exhaustive counts.
 #[test]
-fn probe_fallback_finishes() {
-    let cases: &[(u8, &[&str])] = &[
-        (3, &["TcKb|TcKc", "DbDc|DcKb"]),
-        (3, &["TcKb|TcKc", "DbDc|DcKb", "DcKb|DbDc"]),
-        (3, &["TcKb|TcTb", "DbDc|DbDa"]),
-        (3, &["TcKb|TcKa", "DbDc|DaDb"]),
-        (3, &["TcKb|TcKc|TcTb", "DbDc|DcKb|DbDa"]),
-        (1, &["TcKb|TcKc", "DbDc|DcKb"]),
-        (1, &["TcKb|TcKc", "DbDc|DcKb", "DcKb|DbDc"]),
-        (1, &["TcKb|TcKc|TcTb", "DbDc|DcKb|DbDa"]),
-        (5, &["TcKb|TcKc", "DbDc|DcKb"]),
-        (6, &["TcKb|TcKc", "DbDc|DcKb"]),
-        (3, &["TcKb|TcKc"]),
-        (3, &["TcKc|TcKb", "DcKb|DbDc"]),
-    ];
-    for (target, finish) in cases {
-        let e = komaochi_test::enumerate_sideways_guide_finish(*target, finish);
-        eprintln!(
-            "PROBE target={target} finish={finish:?} mate={} by_ply={:?} undef={} illegal={} total={} first_top={:?}",
-            e.mate_paths,
-            e.mate_by_ply,
-            e.undefined_paths,
-            e.illegal_paths,
-            e.total_paths(),
-            e.mate_by_first.iter().max_by_key(|(_, v)| *v)
-        );
-    }
+fn sideways_guide_fallback_finish_target_1() {
+    let e =
+        komaochi_test::enumerate_sideways_guide_finish(1, &["TcKb|TcKc", "DbDc|DcKb", "DcKb|DbDc"]);
+    eprintln!("sideways target 1 fallback finish: {e:?}");
+    assert_eq!(e.mate_by_ply.values().sum::<u128>(), e.mate_paths);
+    assert_eq!(e.mate_by_first.values().sum::<u128>(), e.mate_paths);
+    assert_eq!(e.total_by_first.values().sum::<u128>(), e.total_paths());
+    assert!(e.mate_by_ply.keys().all(|&ply| ply <= 32));
+    assert_eq!(e.mate_paths, 2_049_948);
+    assert_eq!(e.mate_by_ply.get(&14), Some(&240_444));
+    assert_eq!(e.mate_by_ply.get(&16), Some(&1_765_634));
+    assert_eq!(e.mate_by_ply.get(&18), Some(&43_870));
+    assert_eq!(e.mate_by_first.get("5a4b"), Some(&336_529));
+    assert_eq!(e.undefined_paths, 1_097_730);
+    assert_eq!(e.illegal_paths, 80_443_428);
+    assert_eq!(e.capture_unavailable_paths, 16);
+    assert_eq!(e.stalemate_paths, 0);
+    assert_eq!(e.total_paths(), 83_591_122);
 }

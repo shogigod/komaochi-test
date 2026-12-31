@@ -683,3 +683,41 @@ finish itself in the branches where `TcKb` is illegal
 that branches on king distance, or a different target
 chosen by the king's file. This is a solver-side
 candidate guide, not an exact procedure.
+
+## Cooperative enumeration, fallback finishes (2026-12-31)
+
+One finishing stage may now list alternatives separated
+by `|`; the first legal alternative is played, so a stage
+branches on king distance instead of going illegal when
+the king is more than one file from the target. Probed
+against every uwate reply; capture-unavailable is 16 and
+stalemate 0 in every row:
+
+| Target | Finish | Mate paths | Undefined | Illegal | Total paths |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 3 | TcKb\|TcKc, DbDc\|DcKb | 841,934 | 23,594,673 | 53,090,044 | 77,526,667 |
+| 3 | TcKb\|TcKc, DbDc\|DcKb, DcKb\|DbDc | 842,564 | 3,811,814 | 76,392,071 | 81,046,465 |
+| 3 | TcKb\|TcTb, DbDc\|DbDa | 853,004 | 343,389,893 | 11,323,241 | 355,566,154 |
+| 3 | TcKb\|TcKc\|TcTb, DbDc\|DcKb\|DbDa | 917,078 | 288,711,713 | 16,985,224 | 306,614,031 |
+| 1 | TcKb\|TcKc, DbDc\|DcKb | 2,049,294 | 12,111,992 | 68,456,290 | 82,617,592 |
+| 1 | TcKb\|TcKc, DbDc\|DcKb, DcKb\|DbDc | 2,049,948 | 1,097,730 | 80,443,428 | 83,591,122 |
+| 5 | TcKb\|TcKc, DbDc\|DcKb | 680,728 | 12,901,700 | 37,912,646 | 51,495,090 |
+| 6 | TcKb\|TcKc, DbDc\|DcKb | 179,596 | 18,434,928 | 44,886,582 | 63,501,122 |
+
+Fallback is the largest lever so far. Target 1 mates
+2,049,948 paths (mate plies 14: 240,444; 16: 1,765,634;
+18: 43,870; first move led by 5a4b: 336,529), x8.4 its
+`TcKb,KbKc` count, because far-king branches slide along
+rank c and mate at ply 16 instead of stopping illegal.
+Target 5 jumps from 458 to 680,728 and target 6 from 92
+to 179,596 under the two-stage fallback; target 3 gains
+least in relative terms (732,480 to 842,564) and its
+best probed row adds a `TcTb` third alternative for
+917,078 at the cost of 288,711,713 undefined paths.
+Priority order matters: slide-first `TcKc|TcKb` at
+target 3 mates only 141,506. Exact counts for the
+target-1 three-stage row are pinned in
+`tests/cooperative.rs`. The next lever is the same
+fallback idea one stage earlier (sideways/promotion
+illegal branches) or a fourth fallback stage. This is a
+solver-side candidate guide, not an exact procedure.
