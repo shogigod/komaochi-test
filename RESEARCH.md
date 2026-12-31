@@ -968,3 +968,39 @@ next probe. Exact counts for the `DdKc|DdKd` row are
 pinned in `tests/cooperative.rs`, replacing the
 two-stage pin. This is a solver-side candidate guide,
 not an exact procedure.
+
+## Cooperative enumeration, bishop/pawn rescue and fourth stage (2026-12-31)
+
+Probed rescuing the stage-9 illegal mass (212,353,516
+paths under `TcKb|TcKc|TcTr`, `DdKb|DdKd`, `DdKc|DdKd`
+at target 1) with bishop/pawn alternatives appended to
+stage 9, and adding a fourth finishing stage after it,
+against every uwate reply; capture-unavailable is 16 and
+stalemate 0 in every row, and mate is 2,125,833 paths
+(plies 14: 241,002; 16: 1,772,489; 18: 111,822;
+20: 520; first move led by 2c2d: 342,709) in every row:
+
+| Variant | Undefined | Illegal stage 9 | Illegal stage 10 | Total paths | States |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| baseline (three stages) | 100,852,727 | 212,353,516 | - | 327,249,776 | 914,740 |
+| stage 9 + `P*Kb` | 102,006,274 | 211,199,969 | - | 327,249,776 | 914,740 |
+| stage 9 + `8hKa+` | 100,852,727 | 212,353,516 | - | 327,249,776 | 914,740 |
+| stage 9 + `P*Kb\|P*Kc\|8hKa+` | 104,395,198 | 208,811,045 | - | 327,249,776 | 914,740 |
+| fourth stage `DdKb\|DdKd` | 172,564,739 | 212,353,516 | 34,783,974 | 433,745,762 | 1,144,907 |
+| fourth stage `P*Kb\|DdKb\|DdKd` | 173,522,753 | 212,353,516 | 33,825,960 | 433,745,762 | 1,144,907 |
+| stage-9 rescue, then `DdKb\|DdKd` | 172,564,739 | 208,811,045 | 58,553,002 | 453,972,319 | 1,167,200 |
+
+No variant mates one additional path. `8hKa+` is never
+the first legal alternative where both dragon moves are
+illegal (identical counts to baseline), pawn drops rescue
+at most 3,542,471 illegal paths into undefined, and a
+fourth dragon step is played (total paths and states
+grow, stage-10 illegal appears) yet mates in zero of the
+surviving branches. The three-stage finish has therefore
+saturated this template family: the remaining mass is
+branches where the dragon is captured, blocked, or too
+far from the king for any named one-step finish, and the
+next lever is earlier in the guide (the sideways target
+or the stage-7/8 choice), not a later finish. The pinned
+counts in `tests/cooperative.rs` are unchanged. This is
+a solver-side candidate guide, not an exact procedure.
