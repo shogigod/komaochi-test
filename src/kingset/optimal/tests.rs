@@ -193,3 +193,59 @@
             }
         }
     }
+    // Non-bare decompose threshold (ignored benchmark,
+    // A5f 2027-01-01): production bounds growth is
+    // dominated by non-bare d=10 legacy leaves (uwate
+    // hand pawn, ~2s / ~1M legacy nodes each, ~40/min).
+    // Decomposing those probes ply-by-ply (above=8 or 6)
+    // shares EnumState.bounds across sibling probes and
+    // routes bare sub-leaves to w() instead of legacy.
+    // Replay the first logged SFENs (all disproven in
+    // production) sharing bounds/TT/legacy per arm,
+    // fresh per arm. Nodes primary (calls + legacy).
+    // Run: NONBARE_N=4 cargo test --release --lib
+    // nonbare_decompose_threshold -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn nonbare_decompose_threshold() {
+        use crate::kingset::enum_state::EnumState;
+        use crate::KingSetConfig;
+        const SFENS: &[&str] = &[
+            "6+B2/9/9/9/9/P3k4/1PPP1PPPP/7RL/LNSGKGSN1 w p",
+            "6+B2/9/9/9/9/PP2k4/2PP1PPPP/7R1/LNSGKGSNL w p",
+            "6+B2/9/9/9/9/P1P1k4/1P1P1PPPP/7R1/LNSGKGSNL w p",
+            "6+B2/9/9/9/9/P3kP3/1PPP2PPP/7R1/LNSGKGSNL w p",
+            "6+B2/9/9/9/9/P3k1P2/1PPP1P1PP/7R1/LNSGKGSNL w p",
+            "6+B2/9/9/9/9/P3k2P1/1PPP1P1PP/7R1/LNSGKGSNL w p",
+        ];
+        let n: usize = std::env::var("NONBARE_N").ok()
+            .and_then(|v| v.parse().ok()).unwrap_or(4);
+        let cfg = || KingSetConfig {
+            main_tt_bytes: 32 << 20, d2_tt_bytes: 8 << 20,
+            legacy_table_capacity: 2_097_152,
+            fallback_cache_cap: 100_000, checkpoint_secs: 120,
+        };
+        for above in [99u32, 8, 6] {
+            let mut ks = KingSet::with_config(cfg());
+            ks.decompose_above = above;
+            let first = Position::from_sfen(SFENS[0]).unwrap();
+            let mut st = EnumState::new(&first, 10);
+            let t = std::time::Instant::now();
+            for (i, sfen) in SFENS.iter().take(n).enumerate() {
+                let pos = Position::from_sfen(sfen).unwrap();
+                let (c0, l0) = (ks.stats.calls, ks.legacy.nodes);
+                let proven = ks.mate_within_bounded(&mut st, &pos, 10);
+                assert!(!proven, "probe {i} disproven in production");
+                eprintln!("above={above} probe={i} calls={} \
+                    legacy_nodes={} bounds={}",
+                    ks.stats.calls - c0, ks.legacy.nodes - l0,
+                    st.bounds.len());
+            }
+            eprintln!("arm above={above} n={n} calls={} \
+                legacy_probes={} legacy_nodes={} bounds={} \
+                mate_calls={} secs={:.2}",
+                ks.stats.calls, ks.stats.legacy_probes,
+                ks.legacy.nodes, st.bounds.len(), st.mate_calls,
+                t.elapsed().as_secs_f64());
+        }
+    }
