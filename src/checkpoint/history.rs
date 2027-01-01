@@ -1,9 +1,10 @@
 //! Move-history sidecar checkpoint: ordering state only,
 //! never a bound, so a stale or missing file costs nodes,
-//! never correctness. Dense 18x82x81 u32 = 1.9MB beside
-//! the ~102MB legacy bound file; saved on every bound
-//! checkpoint (interval >= 60s in production), so the
-//! I/O share is under 2% of the bound write it rides on.
+//! never correctness. Dense 18x82x81 u32 = 478,233 bytes
+//! beside the ~102MB legacy bound file; saved on every
+//! bound checkpoint (interval >= 60s in production,
+//! measured 0.05-0.11s with fsync), so the I/O share is
+//! under 0.5% of the bound write it rides on.
 //! Without it every death cold-resets the history
 //! heuristic (A5r/A5s: -11.8% nodes warm) and retraversal
 //! repeats the cold-ordering cost exactly.
