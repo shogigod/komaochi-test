@@ -229,7 +229,29 @@ fn attacker_weights_parameterise_scores() {
     let mut solver = MateSolver::new();
     assert!(scored(&solver).iter().any(|&(score, _)| score > 0));
     solver.attacker_weights = [0, 0, 0, 0];
+    solver.attacker_check_weight = 0;
     let zero = scored(&solver);
     assert!(zero.iter().all(|&(score, _)| score == 0));
     assert_eq!(zero.len(), moves.len());
+    // Check weight alone scores only checking moves:
+    // pawn 5c-5b checks the king on 5a, king moves do
+    // not, so scores are exactly {77, 0} with both seen.
+    let pos = crate::Position::from_sfen("4k4/9/4P4/9/9/9/9/9/4K4 b -").unwrap();
+    let moves = legal_moves(&pos);
+    solver.attacker_check_weight = 77;
+    let mut checked = Vec::new();
+    solver.order_children(
+        &pos,
+        position_hash(&pos),
+        pos.king_squares(),
+        18,
+        &path,
+        &moves,
+        &mut checked,
+        None,
+    );
+    assert_eq!(checked.len(), moves.len());
+    assert!(checked.iter().all(|&(score, _)| score == 0 || score == 77));
+    assert!(checked.iter().any(|&(score, _)| score == 77));
+    assert!(checked.iter().any(|&(score, _)| score == 0));
 }

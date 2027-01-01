@@ -90,6 +90,10 @@ pub struct MateSolver {
     // ratio 5 (was 25): -3.4% nodes probes 1-8, -1.7%
     // held-out 9-16 (tests/legacy_probe.rs, A5l).
     pub attacker_weights: [i32; 4],
+    // Exact-ordering check bonus: 40 = 5 distance steps
+    // (A5m: -10.9% nodes probes 1-4, -6.5% held-out
+    // 9-16, secs down despite apply() per move).
+    pub attacker_check_weight: i32,
     pub mate1_stats: (u64, u64),
     pub(crate) last_checkpoint_nodes: u64,
 }
@@ -135,6 +139,7 @@ impl MateSolver {
             store_depth1: true,
             attacker_order_mode: 0,
             attacker_weights: [40, 30, 15, 8],
+            attacker_check_weight: 40,
             mate1_stats: (0, 0),
             last_checkpoint_nodes: 0,
         }

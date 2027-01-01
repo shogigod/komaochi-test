@@ -1,13 +1,14 @@
 //! Move ordering for both sides.
 
 use crate::{
-    KING, MateSolver, Move, PosHash, Position, SHITATE, UWATE, apply, attacker_relevant,
-    file_of, rank_of, sq,
+    KING, MateSolver, Move, PosHash, Position, SHITATE, UWATE, apply, attacker_relevant, sq,
 };
 
 mod scores;
 pub use scores::allows_defender_capture;
-pub(crate) use scores::{attacker_score, defender_base, defender_score, defender_score_cached};
+pub(crate) use scores::{
+    attacker_score, defender_base, defender_score, defender_score_cached, exact_attacker_score,
+};
 // Same move for guide/best matching: origin, destination,
 // promotion, and kind for drops (origin fixes the kind).
 pub(crate) fn same_move(a: Move, b: Move) -> bool {
@@ -46,10 +47,6 @@ impl MateSolver {
     ) {
         // Children with ordering scores, best first for the mover.
         let king = kings[UWATE as usize];
-        // King and shitate coordinates once per node; scoring
-        // loops over moves and shitate pieces would otherwise
-        // repeat the same table lookups.
-        let king_coords = king.map(|k| (file_of(k), rank_of(k)));
         children.clear();
         // Guide-only class: a legal guide move is the sole
         // shitate child, with no candidate ranking at all.
@@ -203,20 +200,13 @@ impl MateSolver {
                     if best.is_some_and(|b| same_move(b, mv)) {
                         score += 50_000;
                     }
-                    if pos.board[mv.to()] != 0 {
-                        score += self.attacker_weights[0];
-                    }
-                    if mv.promote() {
-                        score += self.attacker_weights[1];
-                    }
-                    if mv.from().is_none() {
-                        score += self.attacker_weights[2];
-                    }
-                    if let Some((kf, kr)) = king_coords {
-                        let dist = (file_of(mv.to()) - kf).abs() + (rank_of(mv.to()) - kr).abs();
-                        score += (12 - dist) * self.attacker_weights[3];
-                    }
-                    score
+                    score + exact_attacker_score(
+                        pos,
+                        mv,
+                        king,
+                        self.attacker_weights,
+                        self.attacker_check_weight,
+                    )
                 } else {
                     // Fixed-axis shuttle first: the king
                     // returns to the same squares regardless

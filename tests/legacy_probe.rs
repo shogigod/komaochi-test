@@ -68,6 +68,10 @@ fn arm(n: usize, cap: usize, shared: bool) -> (u64, usize) {
 }
 
 fn arm_cfg(n: usize, cap: usize, shared: bool, axis: u8, best: bool, depth1: bool, attacker: u8, weights: [i32; 4]) -> (u64, usize) {
+    arm_check(n, cap, shared, axis, best, depth1, attacker, weights, 0)
+}
+#[allow(clippy::too_many_arguments)]
+fn arm_check(n: usize, cap: usize, shared: bool, axis: u8, best: bool, depth1: bool, attacker: u8, weights: [i32; 4], check: i32) -> (u64, usize) {
     let mut solver = MateSolver::new();
     solver.table_capacity = cap;
     solver.axis_mode = axis;
@@ -75,6 +79,7 @@ fn arm_cfg(n: usize, cap: usize, shared: bool, axis: u8, best: bool, depth1: boo
     solver.store_depth1 = depth1;
     solver.attacker_order_mode = attacker;
     solver.attacker_weights = weights;
+    solver.attacker_check_weight = check;
     let t = Instant::now();
     let mut proven = 0usize;
     let offset: usize = std::env::var("LEGACY_PROBE_OFFSET")
@@ -88,6 +93,7 @@ fn arm_cfg(n: usize, cap: usize, shared: bool, axis: u8, best: bool, depth1: boo
             solver.store_depth1 = depth1;
             solver.attacker_order_mode = attacker;
             solver.attacker_weights = weights;
+            solver.attacker_check_weight = check;
         }
         let pos = Position::from_sfen(sfen).expect("sfen");
         let before = solver.nodes;
@@ -102,7 +108,7 @@ fn arm_cfg(n: usize, cap: usize, shared: bool, axis: u8, best: bool, depth1: boo
             nodes={} table_len={}",
             solver.nodes - before, solver.table_len());
     }
-    eprintln!("arm cap={cap} shared={shared} axis={axis} best={best} depth1={depth1} attacker={attacker} weights={weights:?} n={n} \
+    eprintln!("arm cap={cap} shared={shared} axis={axis} best={best} depth1={depth1} attacker={attacker} weights={weights:?} check={check} n={n} \
         nodes={} table_len={} secs={:.2}",
         solver.nodes, solver.table_len(),
         t.elapsed().as_secs_f64());
@@ -210,5 +216,25 @@ fn legacy_probe_attacker_weights() {
         [20, 15, 8, 8],
     ] {
         arm_cfg(n, 4_194_304, true, 3, true, true, 0, weights);
+    }
+}
+
+// Attacker check-term arms (2027-01-01 14:50 JST,
+// A5m): full attacker_score gives check +1000, exact
+// ordering omitted it. Check bonuses of 5 and 20
+// distance steps (40/160 at step 8) on ratio-5
+// weights; apply() per shitate move is the cost, so
+// secs matter alongside nodes. Validate any winner
+// on held-out probes 9-16 before a default change.
+#[test]
+#[ignore]
+fn legacy_probe_attacker_check() {
+    let n: usize = std::env::var("LEGACY_PROBE_N")
+        .ok().and_then(|v| v.parse().ok()).unwrap_or(4);
+    let checks: Vec<i32> = std::env::var("LEGACY_PROBE_CHECKS")
+        .unwrap_or_else(|_| "0,40,160".into())
+        .split(',').filter_map(|v| v.parse().ok()).collect();
+    for check in checks {
+        arm_check(n, 4_194_304, true, 3, true, true, 0, [40, 30, 15, 8], check);
     }
 }
