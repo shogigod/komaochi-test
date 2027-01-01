@@ -64,14 +64,15 @@ const SFENS: &[&str] = &[
 ];
 
 fn arm(n: usize, cap: usize, shared: bool) -> (u64, usize) {
-    arm_cfg(n, cap, shared, 3, true)
+    arm_cfg(n, cap, shared, 3, true, true)
 }
 
-fn arm_cfg(n: usize, cap: usize, shared: bool, axis: u8, best: bool) -> (u64, usize) {
+fn arm_cfg(n: usize, cap: usize, shared: bool, axis: u8, best: bool, depth1: bool) -> (u64, usize) {
     let mut solver = MateSolver::new();
     solver.table_capacity = cap;
     solver.axis_mode = axis;
     solver.use_best = best;
+    solver.store_depth1 = depth1;
     let t = Instant::now();
     let mut proven = 0usize;
     for (i, sfen) in SFENS.iter().take(n).enumerate() {
@@ -80,6 +81,7 @@ fn arm_cfg(n: usize, cap: usize, shared: bool, axis: u8, best: bool) -> (u64, us
             solver.table_capacity = cap;
             solver.axis_mode = axis;
             solver.use_best = best;
+            solver.store_depth1 = depth1;
         }
         let pos = Position::from_sfen(sfen).expect("sfen");
         let before = solver.nodes;
@@ -94,7 +96,7 @@ fn arm_cfg(n: usize, cap: usize, shared: bool, axis: u8, best: bool) -> (u64, us
             nodes={} table_len={}",
             solver.nodes - before, solver.table_len());
     }
-    eprintln!("arm cap={cap} shared={shared} axis={axis} best={best} n={n} \
+    eprintln!("arm cap={cap} shared={shared} axis={axis} best={best} depth1={depth1} n={n} \
         nodes={} table_len={} secs={:.2}",
         solver.nodes, solver.table_len(),
         t.elapsed().as_secs_f64());
@@ -130,6 +132,22 @@ fn legacy_probe_ordering_arms() {
     let n: usize = std::env::var("LEGACY_PROBE_N")
         .ok().and_then(|v| v.parse().ok()).unwrap_or(4);
     for (axis, best) in [(3u8, true), (0, true), (3, false), (0, false)] {
-        arm_cfg(n, 4_194_304, true, axis, best);
+        arm_cfg(n, 4_194_304, true, axis, best, true);
+    }
+}
+
+// store_depth1 arm (2027-01-01 14:10 JST, A5i): depth<=1
+// entries are the most numerous and least reusable; at
+// 75% table load they may evict useful deep bounds and
+// cost store time. Production default is true (bench.rs
+// disables it). Same SFEN prefix, fresh shared cap-4M
+// table per arm; nodes primary, secs secondary.
+#[test]
+#[ignore]
+fn legacy_probe_store_depth1() {
+    let n: usize = std::env::var("LEGACY_PROBE_N")
+        .ok().and_then(|v| v.parse().ok()).unwrap_or(4);
+    for depth1 in [true, false] {
+        arm_cfg(n, 4_194_304, true, 3, true, depth1);
     }
 }
