@@ -8,7 +8,7 @@ mod scores;
 pub use scores::allows_defender_capture;
 pub(crate) use scores::{
     attacker_score, defender_base, defender_score, defender_score_cached, exact_attacker_score,
-    history_bonus, history_slot,
+    history_bonus, history_slot, killer_bonus,
 };
 // Same move for guide/best matching: origin, destination,
 // promotion, and kind for drops (origin fixes the kind).
@@ -271,7 +271,7 @@ impl MateSolver {
                 // (seed, position, move), strong enough to
                 // reorder near-ties, far below guide, best,
                 // and axis bonuses. Seed 0 is serial order.
-                let score = score + history_bonus(&self.move_history, mv, self.history_weight, self.history_kind);
+                let score = score + history_bonus(&self.move_history, mv, self.history_weight, self.history_kind) + killer_bonus(&self.killers, depth, mv, self.killer_weight);
                 let score = if self.order_seed == 0 {
                     score
                 } else {

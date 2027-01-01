@@ -268,6 +268,14 @@ pub(crate) fn history_bonus(
     let count = history[history_slot(mv, kind_key)][mv.from().unwrap_or(81)][mv.to()];
     weight * (31 - count.leading_zeros() as i32).max(0)
 }
+// Killer bonus: full for the latest settling move at
+// this remaining depth, half for the previous one.
+pub(crate) fn killer_bonus(k: &[[Option<Move>; 2]; 64],
+    depth: u32, mv: Move, weight: i32) -> i32 {
+    let k = &k[(depth as usize).min(63)];
+    if k[0] == Some(mv) { weight }
+    else if k[1] == Some(mv) { weight / 2 } else { 0 }
+}
 // Defender ordering score: captures, distance from shitate pieces,
 // and king mobility first, so an escape is found early.
 pub(crate) fn defender_score(pos: &Position, mv: Move, king: Option<usize>) -> i32 {

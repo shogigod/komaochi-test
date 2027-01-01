@@ -117,6 +117,12 @@ pub struct MateSolver {
     pub history_sides: u8,
     pub history_power: u32,
     pub history_kind: bool,
+    // Killer-move bonus (A5u: -1.2% probes 1-4 at
+    // 1000 but +7.0% held-out 9-12, cliff at 1250+;
+    // default 0 = off, knob kept for retest).
+    // Last two settling moves per remaining depth.
+    pub killer_weight: i32,
+    pub(crate) killers: [[Option<Move>; 2]; 64],
     pub(crate) move_history: Box<[[[u32; 81]; 82]; 18]>,
     pub mate1_stats: (u64, u64),
     pub(crate) last_checkpoint_nodes: u64,
@@ -169,6 +175,8 @@ impl MateSolver {
             history_sides: 3,
             history_power: 3,
             history_kind: true,
+            killer_weight: 0,
+            killers: [[None; 2]; 64],
             move_history: Box::new([[[0; 81]; 82]; 18]),
             mate1_stats: (0, 0),
             last_checkpoint_nodes: 0,

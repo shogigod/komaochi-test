@@ -104,3 +104,19 @@ fn history_ablation_knobs() {
     solver.note_history(gold_drop, 9, SHITATE);
     assert_eq!(history_bonus(&solver.move_history, gold_drop, 10, true), 10);
 }
+
+#[test]
+fn killer_bonus_latest_full_previous_half() {
+    use super::scores::killer_bonus;
+    use crate::{Move, PAWN, SHITATE};
+    let mut solver = MateSolver::new();
+    let a = Move::new(None, 40, PAWN, false);
+    let b = Move::new(None, 41, PAWN, false);
+    solver.note_history(a, 6, SHITATE);
+    solver.note_history(b, 6, SHITATE);
+    solver.note_history(b, 6, SHITATE); // no self-shift
+    assert_eq!(killer_bonus(&solver.killers, 6, b, 1000), 1000);
+    assert_eq!(killer_bonus(&solver.killers, 6, a, 1000), 500);
+    assert_eq!(killer_bonus(&solver.killers, 5, b, 1000), 0);
+    assert_eq!(killer_bonus(&solver.killers, 6, b, 0), 0);
+}

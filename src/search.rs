@@ -11,6 +11,8 @@ impl MateSolver {
     // weight change mid-search sees warm counts, at the
     // cost of one saturating add per settled node).
     pub(crate) fn note_history(&mut self, mv: Move, depth: u32, turn: u8) {
+        let k = &mut self.killers[(depth as usize).min(63)];
+        if k[0] != Some(mv) { k[1] = k[0]; k[0] = Some(mv); }
         let side = if turn == SHITATE { 1 } else { 2 };
         if self.history_sides & side == 0 {
             return;
