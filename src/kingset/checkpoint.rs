@@ -9,13 +9,15 @@ use std::io::{self, BufReader, BufWriter, Read, Write};
 const MAGIC: &[u8; 8] = b"KSCHK002";
 const MAGIC_V1: &[u8; 8] = b"KSCHK001";
 // Algorithm version: bump when bound semantics change.
+// v4 = depth-tiered TT (shallow d=3..4, deep d>=5,
+// d=2 cache); three table sizes in the header.
 // v3 = cross-depth TT bucket placement (key-only hash);
 // older files would probe wrong buckets, refused.
 // v2 = Unknown never cached as disproven (A3c). v1 files
 // load with a warning: Unknown was unreachable in the
 // production path (unlimited legacy solver), so v1
 // bounds stand, but the reuse is never silent.
-const ALGO_VERSION: u32 = 3;
+const ALGO_VERSION: u32 = 4;
 impl KingSet {
     pub(crate) fn fallback_record(&mut self, key: (u64, u64), bound: u32, proven: bool) {
         // Bounded memo: past the cap, new keys are dropped
@@ -61,8 +63,10 @@ impl KingSet {
             out.write_all(MAGIC)?;
             out.write_all(&ALGO_VERSION.to_le_bytes())?;
             out.write_all(&(self.tt.capacity_bytes() as u64).to_le_bytes())?;
+            out.write_all(&(self.tt_deep.capacity_bytes() as u64).to_le_bytes())?;
             out.write_all(&(self.tt_d2.capacity_bytes() as u64).to_le_bytes())?;
             self.tt.save(&mut out)?;
+            self.tt_deep.save(&mut out)?;
             self.tt_d2.save(&mut out)?;
             let nrec: u64 = self.fallback_cache.values().map(|&(ub, lb)| (ub != u32::MAX) as u64 + (lb >= 0) as u64).sum();
             out.write_all(&nrec.to_le_bytes())?;
@@ -108,7 +112,7 @@ impl KingSet {
                 return Err(io::Error::new(io::ErrorKind::InvalidData,
                     format!("kingset checkpoint algo version {version} != {ALGO_VERSION}; refusing reuse")));
             }
-            28usize
+            36usize
         } else if &magic == MAGIC_V1 {
             return Err(io::Error::new(io::ErrorKind::InvalidData,
                 "kingset checkpoint v1 predates cross-depth TT placement; refusing reuse"));
@@ -117,16 +121,20 @@ impl KingSet {
         } else {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "bad kingset checkpoint magic"));
         };
-        let mut sizes = [0u8; 16];
+        let mut sizes = [0u8; 24];
         inp.read_exact(&mut sizes)?;
         let main = u64::from_le_bytes(sizes[0..8].try_into().unwrap()) as usize;
-        let d2 = u64::from_le_bytes(sizes[8..16].try_into().unwrap()) as usize;
-        if main != self.tt.capacity_bytes() || d2 != self.tt_d2.capacity_bytes() {
+        let deep = u64::from_le_bytes(sizes[8..16].try_into().unwrap()) as usize;
+        let d2 = u64::from_le_bytes(sizes[16..24].try_into().unwrap()) as usize;
+        if main != self.tt.capacity_bytes() || deep != self.tt_deep.capacity_bytes()
+            || d2 != self.tt_d2.capacity_bytes() {
             return Err(io::Error::new(io::ErrorKind::InvalidData,
-                format!("kingset checkpoint tt sizes {main}/{d2} != configured {}/{}",
-                    self.tt.capacity_bytes(), self.tt_d2.capacity_bytes())));
+                format!("kingset checkpoint tt sizes {main}/{deep}/{d2} != configured {}/{}/{}",
+                    self.tt.capacity_bytes(), self.tt_deep.capacity_bytes(),
+                    self.tt_d2.capacity_bytes())));
         }
         self.tt.load(&mut inp)?;
+        self.tt_deep.load(&mut inp)?;
         self.tt_d2.load(&mut inp)?;
         let mut n = [0u8; 8]; inp.read_exact(&mut n)?;
         let count = u64::from_le_bytes(n) as usize;
@@ -136,7 +144,7 @@ impl KingSet {
         // cache cap binds, keep proven records first, then
         // deepest disproofs: two passes over the file, the
         // first only histogramming (proven, depth).
-        let rec_offset = header_len + main + d2 + 8;
+        let rec_offset = header_len + main + deep + d2 + 8;
         let cap = self.fallback_cache_cap;
         let mut keep: Option<(bool, u8)> = None; // (proven, min depth) threshold
         if count > cap {
@@ -206,8 +214,8 @@ mod tests {
     #[test]
     fn fallback_cap_and_legacy_sync() {
         let cfg = KingSetConfig {
-            main_tt_bytes: 160 * 64, d2_tt_bytes: 160 * 64,
-            legacy_table_capacity: 4_194_304, fallback_cache_cap: 10, checkpoint_secs: 120, set_cover: true, hand_dominance: true, safe_d1: true, cross_depth_tt: true,
+            main_tt_bytes: 160 * 64, deep_tt_bytes: 160 * 64, d2_tt_bytes: 160 * 64,
+            legacy_table_capacity: 4_194_304, fallback_cache_cap: 10, checkpoint_secs: 120, set_cover: true, set_cover_min_d: 4, hand_dominance: true, safe_d1: true, cross_depth_tt: true,
         };
         let mut ks = KingSet::with_config(cfg);
         assert_eq!(ks.legacy_table_max_entries(), 4_194_304);
@@ -222,8 +230,8 @@ mod tests {
     #[test]
     fn checkpoint_algo_version() {
         let cfg = KingSetConfig {
-            main_tt_bytes: 160 * 64, d2_tt_bytes: 160 * 64,
-            legacy_table_capacity: 4096, fallback_cache_cap: 10, checkpoint_secs: 120, set_cover: true, hand_dominance: true, safe_d1: true, cross_depth_tt: true,
+            main_tt_bytes: 160 * 64, deep_tt_bytes: 160 * 64, d2_tt_bytes: 160 * 64,
+            legacy_table_capacity: 4096, fallback_cache_cap: 10, checkpoint_secs: 120, set_cover: true, set_cover_min_d: 4, hand_dominance: true, safe_d1: true, cross_depth_tt: true,
         };
         let base = std::env::temp_dir()
             .join(format!("kschk-ver-{}", std::process::id()));
@@ -233,7 +241,7 @@ mod tests {
         ks.save_checkpoint().unwrap();
         let bytes = std::fs::read(&base).unwrap();
         assert_eq!(&bytes[..8], b"KSCHK002");
-        assert_eq!(u32::from_le_bytes(bytes[8..12].try_into().unwrap()), 3);
+        assert_eq!(u32::from_le_bytes(bytes[8..12].try_into().unwrap()), 4);
         let mut ks2 = KingSet::with_config(cfg);
         ks2.set_checkpoint(base.clone(), 0);
         assert!(ks2.load_checkpoint().unwrap());
@@ -260,8 +268,8 @@ mod tests {
     #[test]
     fn legacy_checkpoint_wiring() {
         let cfg = KingSetConfig {
-            main_tt_bytes: 160 * 64, d2_tt_bytes: 160 * 64,
-            legacy_table_capacity: 4096, fallback_cache_cap: 10, checkpoint_secs: 120, set_cover: true, hand_dominance: true, safe_d1: true, cross_depth_tt: true,
+            main_tt_bytes: 160 * 64, deep_tt_bytes: 160 * 64, d2_tt_bytes: 160 * 64,
+            legacy_table_capacity: 4096, fallback_cache_cap: 10, checkpoint_secs: 120, set_cover: true, set_cover_min_d: 4, hand_dominance: true, safe_d1: true, cross_depth_tt: true,
         };
         let base = std::env::temp_dir()
             .join(format!("kschk-legacy-{}", std::process::id()));

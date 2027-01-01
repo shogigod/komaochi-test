@@ -18,7 +18,18 @@ impl KingSet {
         // every need square has an escape, instead of
         // proving mate for destinations nobody needs.
         let mut candidate = need;
-        if self.set_cover && d >= 4 {
+        // Singleton set-cover at d>=set_cover_min_d
+        // (default 4). Raising the threshold to 6
+        // (bulk at d=4) was measured worse at exact14:
+        // calls 27.28M -> 28.96M and capture fallbacks
+        // 2,558 -> 19,702, because bulk d=4 leaves
+        // candidate squares to the legacy fallback.
+        // The threshold stays env-tunable
+        // (KINGSET_SET_COVER_MIN_D) for the d=17 shape,
+        // where the balance may differ. TT entry
+        // semantics are identical either way, so mixed
+        // reuse is sound with no flag in the entry.
+        if self.set_cover && d >= self.set_cover_min_d.max(4) {
             let mut proven_dests = 0u128;
             // TT prefilter on the child board (mirror-aware):
             // known disproven destinations clear their whole
@@ -26,15 +37,13 @@ impl KingSet {
             if d - 1 >= 3 {
                 let flipped = child.hash.mirror < child.hash.normal;
                 let key = if flipped { child.hash.mirror } else { child.hash.normal };
-                let entries: [(u8, u128, u128); 4] = if self.cross_depth_tt {
-                    self.tt.get_all(key)
-                } else {
-                    let mut e = [(0u8, 0u128, 0u128); 4];
-                    if let Some((p, dis)) = self.tt.get(key, (d - 1) as u8) {
-                        e[0] = ((d - 1) as u8, p, dis);
-                    }
-                    e
-                };
+                let mut entries = [(0u8, 0u128, 0u128); 8];
+                if self.cross_depth_tt {
+                    entries[..4].copy_from_slice(&self.tt.get_all(key));
+                    entries[4..].copy_from_slice(&self.tt_deep.get_all(key));
+                } else if let Some((p, dis)) = self.tt_for(d - 1).get(key, (d - 1) as u8) {
+                    entries[0] = ((d - 1) as u8, p, dis);
+                }
                 for (ed, p, dis) in entries {
                     if ed == 0 { continue; }
                     let (p, dis) = if flipped {
@@ -49,7 +58,7 @@ impl KingSet {
                 }
             }
             while candidate != 0 {
-                // Greedy choice: axis (5-file) destinations
+                // Greedy choice: axis (5a-5d) destinations
                 // first (the 5a-5b-5c-5d shuttle merges
                 // sibling subtrees), then most candidate
                 // squares covered, then most escape liberty.
@@ -58,7 +67,10 @@ impl KingSet {
                 let mut best = usize::MAX; let mut best_key = (0u8, 0u32, 0u32);
                 let mut y = reach;
                 while y != 0 { let sq = y.trailing_zeros() as usize; y &= y - 1;
-                    let axis = (sq % 9 == 4) as u8;
+                    // Axis shuttle squares only (5a-5d):
+                    // the whole 5-file would also boost
+                    // 5f/5g in front of the shitate pawns.
+                    let axis = (sq % 9 == 4 && sq / 9 <= 3) as u8;
                     let key = (axis, (ADJ[sq] & candidate).count_ones(),
                         (ADJ[sq] & dests).count_ones());
                     if best == usize::MAX || key > best_key { best = sq; best_key = key; } }
@@ -68,7 +80,17 @@ impl KingSet {
                 else { candidate &= !ADJ[best]; }
             }
         } else {
-            let child_need = dilate(need) & dests;
+            // safe_d1 lifted to d=2: destinations that
+            // cannot be mated in 1 are disproven escapes;
+            // excluding them from child_need can skip the
+            // d=1 call entirely instead of paying hash,
+            // mirror and tt_d2 store for a foregone 0.
+            let safe = if d == 2 && self.safe_d1 {
+                let m = safe_d1_mask(&ctx.pos, ctx.occ, atk, ctx.sk, dests);
+                self.stats.safe_d1_skips += (m & dilate(need) & dests).count_ones() as u64;
+                m
+            } else { 0 };
+            let child_need = dilate(need) & dests & !safe;
             let child_proven = if child_need != 0 {
                 self.w_node(child, d - 1, child_need)
             } else { 0 };

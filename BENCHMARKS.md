@@ -170,13 +170,43 @@ head plus the strategy reply; override with
 `KINGSET_BENCH_CANDIDATES`). The TT stays warm across
 candidates, so later rows show incremental cost. Each
 row splits bundle vs main wall time, calls, and
-fallbacks, and reports the seeded upper bound when the
-strategy certificate already proves the child (the
-bundle probe still runs first, as in enumeration).
-Deadlines bound the run: `KINGSET_BENCH_TOTAL_SECS`
-(default 300) and `KINGSET_BENCH_CANDIDATE_SECS`
-(default 180). Expiry is reported as unknown, never a
-disproof, and stores no partial bound.
+fallbacks. A seeded child (strategy certificate ub)
+is checked first and costs no search. Deadlines bound
+the run: `KINGSET_BENCH_TOTAL_SECS` (default 300) and
+`KINGSET_BENCH_CANDIDATE_SECS` (default 180). Expiry
+is reported as unknown, never a disproof, and stores
+no partial bound. `KINGSET_BENCH_BUNDLE_DEPTH`
+(default 17) and `KINGSET_BENCH_SKIP_BUNDLE=1` support
+the growth-curve and bundle-premise ablations.
 
-Status: implemented, Mac numbers not yet measured; rows
-will be added here after the Mac run.
+Mac run 2027-01-01 (warm depth-16 checkpoint, TT main
+2304MiB / d2 384MiB, seed checked after the bundle
+probe in that version): `9g9f` bundle unknown at the
+180.002 s candidate cap (538,476,544 calls, 157,001
+fallbacks), `8g8f` unknown after the remaining
+120.000 s (277,639,168 calls, 65,208 fallbacks),
+`2h7h` unrun (total budget exhausted). Totals:
+816,115,712 calls, 302.079 s, evictions 157,917,797,
+fallback ratio 0.000, calls_by_d d1+d2 = 88.5%, and
+d=17/d=16/d=15 calls of 2/6/5: both probes died in
+the first few shitate replies of the bundle board.
+One bundle probe therefore costs more than 2.7x the
+whole exact16 search (197,792,116 calls, 63.507 s).
+
+Fixes after that run (same day): seed bounds checked
+before the bundle probe; bundle results persisted in
+the enum checkpoint; depth-tiered TT (shallow d=3..4
+1792MiB, deep d>=5 512MiB, d2 384MiB; checkpoint
+format v4, older files refused) so the shallow flood
+cannot evict deep bounds; evictions split by tier and
+tt_hits in the report line; axis priority restricted
+to 5a-5d; safe-d1 lifted into the d=2 uwate node.
+Bulk-at-d<=4 hybrid set-cover was measured and
+rejected as the default (VM exact14, TT shallow
+384MiB + deep 128MiB + d2 128MiB, fresh: threshold 6
+gives 28,956,144 calls / 19,702 fallbacks vs
+threshold 4 giving 27,284,118 calls / 2,558
+fallbacks; the pre-fix baseline at TT 512/128MiB was
+27,407,765 calls / 2,595 fallbacks). The threshold
+stays env-tunable (`KINGSET_SET_COVER_MIN_D`) for the
+d=17 shape. Mac re-measurement is pending.

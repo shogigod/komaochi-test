@@ -72,7 +72,7 @@
     #[test]
     fn tiny_tt_eviction_still_exact() {
         let start = handicap("19").unwrap();
-        let cfg = KingSetConfig { main_tt_bytes: 160 * 64, d2_tt_bytes: 160 * 64, legacy_table_capacity: 8_000_000, fallback_cache_cap: usize::MAX, checkpoint_secs: 120, set_cover: true, hand_dominance: true, safe_d1: true, cross_depth_tt: true };
+        let cfg = KingSetConfig { main_tt_bytes: 160 * 64, deep_tt_bytes: 160 * 64, d2_tt_bytes: 160 * 64, legacy_table_capacity: 8_000_000, fallback_cache_cap: usize::MAX, checkpoint_secs: 120, set_cover: true, set_cover_min_d: 4, hand_dominance: true, safe_d1: true, cross_depth_tt: true };
         let mut ks = KingSet::with_config(cfg);
         let k = start.king_square(UWATE).unwrap(); let mut b = start; b.board[k] = 0;
         assert_eq!(ks.w(&b, 10, bit(k)) & bit(k) != 0, legacy_mate(&start, 10));
@@ -143,6 +143,12 @@
                     .w(&b, d, bit(k));
                 assert_eq!(got, want, "d={d} flags={flags:?}");
             }
+            // Hybrid threshold variant (bulk at d<=4)
+            // must also be mask-identical.
+            let mut cfg = cfg_flags(true, true, true, true);
+            cfg.set_cover_min_d = 6;
+            assert_eq!(KingSet::with_config(cfg).w(&b, d, bit(k)), want,
+                "d={d} set_cover_min_d=6");
         }
     }
     // SafeSquare_D1 cover bound, exhaustive: geometric

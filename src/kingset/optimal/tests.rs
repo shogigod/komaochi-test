@@ -169,9 +169,9 @@
         let d: u32 = std::env::var("DECOMP_PROBE_D").ok()
             .and_then(|v| v.parse().ok()).unwrap_or(12);
         let cfg = || KingSetConfig {
-            main_tt_bytes: 32 << 20, d2_tt_bytes: 8 << 20,
+            main_tt_bytes: 32 << 20, deep_tt_bytes: 8 << 20, d2_tt_bytes: 8 << 20,
             legacy_table_capacity: 262_144,
-            fallback_cache_cap: 100_000, checkpoint_secs: 120, set_cover: true, hand_dominance: true, safe_d1: true, cross_depth_tt: true,
+            fallback_cache_cap: 100_000, checkpoint_secs: 120, set_cover: true, set_cover_min_d: 4, hand_dominance: true, safe_d1: true, cross_depth_tt: true,
         };
         let mut want = None;
         for above in [99u32, 12, 10, 8] {
@@ -221,9 +221,9 @@
         let n: usize = std::env::var("NONBARE_N").ok()
             .and_then(|v| v.parse().ok()).unwrap_or(4);
         let cfg = || KingSetConfig {
-            main_tt_bytes: 32 << 20, d2_tt_bytes: 8 << 20,
+            main_tt_bytes: 32 << 20, deep_tt_bytes: 8 << 20, d2_tt_bytes: 8 << 20,
             legacy_table_capacity: 2_097_152,
-            fallback_cache_cap: 100_000, checkpoint_secs: 120, set_cover: true, hand_dominance: true, safe_d1: true, cross_depth_tt: true,
+            fallback_cache_cap: 100_000, checkpoint_secs: 120, set_cover: true, set_cover_min_d: 4, hand_dominance: true, safe_d1: true, cross_depth_tt: true,
         };
         for above in [99u32, 8, 6] {
             let mut ks = KingSet::with_config(cfg());

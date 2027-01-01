@@ -14,7 +14,7 @@ use std::time::Instant;
 
 fn cfg() -> KingSetConfig {
     KingSetConfig {
-        main_tt_bytes: std::env::var("GROUP_PROBE_TT_MB").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(128) << 20,
+        main_tt_bytes: std::env::var("GROUP_PROBE_TT_MB").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(128) << 20, deep_tt_bytes: 16 << 20,
         d2_tt_bytes: 32 << 20,
         legacy_table_capacity: 1_048_576,
         fallback_cache_cap: 500_000,

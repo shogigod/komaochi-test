@@ -10,12 +10,12 @@ pub use config::{KingSetConfig, KingSetStats};
 pub use optimal::bench::{Rem19BenchConfig, Rem19BenchRow};
 pub use tables::{ALL81, adj_mask, attack_mask, bit, mirror_mask};
 pub struct KingSet {
-    tt: KingTt, tt_d2: KingTt,
+    tt: KingTt, tt_deep: KingTt, tt_d2: KingTt,
     checkpoint_path: Option<std::path::PathBuf>,
     checkpoint_interval: u64, last_checkpoint_calls: u64, last_checkpoint_time: std::time::Instant, checkpoint_secs: u64, fallback_cache_cap: usize,
     fallback_cache: HashMap<(u64, u64), (u32, i64), FastBuildHasher>, // key -> (ub proven, lb disproven)
     decompose_above: u32, move_pool: Vec<Vec<Move>>,
-    set_cover: bool, hand_dominance: bool, safe_d1: bool, cross_depth_tt: bool,
+    set_cover: bool, set_cover_min_d: u32, hand_dominance: bool, safe_d1: bool, cross_depth_tt: bool,
     seed_bounds: Vec<((u64, u64), u32)>,
     deadline: Option<std::time::Instant>, aborted: bool,
     pub stats: KingSetStats,
@@ -29,21 +29,40 @@ impl KingSet {
         let env_flag = |name: &str, default: bool| std::env::var(name)
             .map(|v| v != "0").unwrap_or(default);
         Self { tt: KingTt::with_bytes(cfg.main_tt_bytes, env_flag("KINGSET_CROSS_DEPTH_TT", cfg.cross_depth_tt)),
+            tt_deep: KingTt::with_bytes(cfg.deep_tt_bytes, env_flag("KINGSET_CROSS_DEPTH_TT", cfg.cross_depth_tt)),
             tt_d2: KingTt::with_bytes(cfg.d2_tt_bytes, false),
             checkpoint_path: None, checkpoint_interval: 0, last_checkpoint_calls: 0, last_checkpoint_time: std::time::Instant::now(), checkpoint_secs: cfg.checkpoint_secs.max(1),
             fallback_cache: HashMap::default(), fallback_cache_cap: cfg.fallback_cache_cap,
             decompose_above: std::env::var("KINGSET_DECOMPOSE_ABOVE").ok().and_then(|v| v.parse().ok()).unwrap_or(u32::MAX),
             move_pool: vec![Vec::new(); 32], stats: KingSetStats::default(), legacy,
             set_cover: env_flag("KINGSET_SET_COVER", cfg.set_cover),
+            set_cover_min_d: std::env::var("KINGSET_SET_COVER_MIN_D").ok().and_then(|v| v.parse().ok()).unwrap_or(cfg.set_cover_min_d),
             hand_dominance: env_flag("KINGSET_HAND_DOMINANCE", cfg.hand_dominance),
             safe_d1: env_flag("KINGSET_SAFE_D1", cfg.safe_d1),
             cross_depth_tt: env_flag("KINGSET_CROSS_DEPTH_TT", cfg.cross_depth_tt),
             seed_bounds: Vec::new(), deadline: None, aborted: false }
     }
     pub fn tt_len(&self) -> usize { self.tt.len }
+    pub fn tt_deep_len(&self) -> usize { self.tt_deep.len }
     pub fn tt_d2_len(&self) -> usize { self.tt_d2.len }
-    pub fn tt_evictions(&self) -> u64 { self.tt.evictions + self.tt_d2.evictions }
-    pub fn tt_capacity_bytes(&self) -> (usize, usize) { (self.tt.capacity_bytes(), self.tt_d2.capacity_bytes()) }
+    pub fn tt_evictions(&self) -> u64 { self.tt.evictions + self.tt_deep.evictions + self.tt_d2.evictions }
+    /// (shallow d=3..4, deep d>=5, d=2) evictions, split
+    /// so a thrashing tier is attributable from one log line.
+    pub fn tt_evictions_split(&self) -> (u64, u64, u64) {
+        (self.tt.evictions, self.tt_deep.evictions, self.tt_d2.evictions)
+    }
+    pub fn tt_capacity_bytes(&self) -> (usize, usize, usize) {
+        (self.tt.capacity_bytes(), self.tt_deep.capacity_bytes(), self.tt_d2.capacity_bytes())
+    }
+    /// Depth-tiered table: d>=5 entries are few and the
+    /// costliest to recompute; d=3..4 entries flood in
+    /// bulk and must not evict them.
+    pub(super) fn tt_for(&self, d: u32) -> &KingTt {
+        if d >= 5 { &self.tt_deep } else { &self.tt }
+    }
+    pub(super) fn tt_for_mut(&mut self, d: u32) -> &mut KingTt {
+        if d >= 5 { &mut self.tt_deep } else { &mut self.tt }
+    }
     pub fn unique_b(&self) -> usize { self.tt.len }
     pub fn legacy_table_max_entries(&self) -> usize { self.legacy.table_max_entries() }
     pub fn fallback_cache_len(&self) -> usize { self.fallback_cache.len() }
@@ -87,7 +106,7 @@ impl KingSet {
             && self.last_checkpoint_time.elapsed().as_secs() >= self.checkpoint_secs {
             self.last_checkpoint_calls = self.stats.calls;
             self.last_checkpoint_time = std::time::Instant::now();
-            eprintln!("kingset-progress calls={} fallbacks={} fallback_secs={:.1} legacy_probes={} legacy_probe_secs={:.1} legacy_nodes={} tt_main={} tt_d2={} evictions={}", self.stats.calls, self.stats.fallbacks, self.stats.fallback_secs, self.stats.legacy_probes, self.stats.legacy_probe_secs, self.legacy.nodes, self.tt.len, self.tt_d2.len, self.tt.evictions + self.tt_d2.evictions);
+            eprintln!("kingset-progress calls={} fallbacks={} fallback_secs={:.1} legacy_probes={} legacy_probe_secs={:.1} legacy_nodes={} tt_main={} tt_d2={} evictions={}", self.stats.calls, self.stats.fallbacks, self.stats.fallback_secs, self.stats.legacy_probes, self.stats.legacy_probe_secs, self.legacy.nodes, self.tt.len, self.tt_d2.len, self.tt_evictions());
             let save_t = std::time::Instant::now();
             match self.save_checkpoint() {
                 Ok(()) => eprintln!("kingset-checkpoint saved calls={} secs={:.2}",
@@ -114,11 +133,17 @@ impl KingSet {
                 // proven within d; disproven within d'>=d is
                 // disproven within d. Same key = same board
                 // and turn, so parity is already pinned.
-                for (ed, p, dis) in self.tt.get_all(key) {
-                    if (ed as u32) <= d { proven_c |= p; }
-                    if (ed as u32) >= d { disproven_c |= dis; }
+                // Both tiers are probed: a deep query reuses
+                // shallow proofs and a shallow query reuses
+                // deep disproofs.
+                for table in [&self.tt, &self.tt_deep] {
+                    for (ed, p, dis) in table.get_all(key) {
+                        if ed == 0 { continue; }
+                        if (ed as u32) <= d { proven_c |= p; }
+                        if (ed as u32) >= d { disproven_c |= dis; }
+                    }
                 }
-            } else if let Some((p, dis)) = self.tt.get(key, d as u8) {
+            } else if let Some((p, dis)) = self.tt_for(d).get(key, d as u8) {
                 proven_c |= p; disproven_c |= dis;
             }
         }
@@ -136,7 +161,7 @@ impl KingSet {
         // Aborted subtree: result is partial, store nothing.
         if !self.aborted {
             if d == 2 { self.tt_d2.store(key, d as u8, result_c, remaining_c & !result_c); }
-            else if d >= 3 { self.tt.store(key, d as u8, result_c, remaining_c & !result_c); }
+            else if d >= 3 { self.tt_for_mut(d).store(key, d as u8, result_c, remaining_c & !result_c); }
         }
         let proven = if flipped { mirror_mask(proven_c) } else { proven_c };
         proven | result

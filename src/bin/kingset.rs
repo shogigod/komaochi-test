@@ -1,10 +1,13 @@
 //! King-Set exact search: bench / exact18 re-proof / optimal.
 //! Usage: kingset <depth> [optimal|count-dag|rem19-bench]
-//! Env: KINGSET_TT_MB (default 2304), KINGSET_D2_MB (384),
+//! Env: KINGSET_TT_MB shallow d=3..4 (default 1792),
+//! KINGSET_DEEP_MB d>=5 (512), KINGSET_D2_MB (384),
 //! CHECKPOINT (required, streaming TT save/load/resume). KINGSET_LEGACY_CAP entries.
 //! rem19-bench: KINGSET_BENCH_CANDIDATES (default
 //! 9g9f,8g8f,2h7h), KINGSET_BENCH_TOTAL_SECS (300),
-//! KINGSET_BENCH_CANDIDATE_SECS (180), STRATEGY_JSON seed.
+//! KINGSET_BENCH_CANDIDATE_SECS (180),
+//! KINGSET_BENCH_BUNDLE_DEPTH (17),
+//! KINGSET_BENCH_SKIP_BUNDLE (0), STRATEGY_JSON seed.
 use komaochi_test::{KingSet, KingSetConfig, Position, Rem19BenchConfig, apply, audit_strategy, bit, handicap, legal_moves, parse_strategy_json, require_checkpoint_or_exit};
 use std::io::{BufWriter, Write};
 use std::time::Instant;
@@ -12,10 +15,13 @@ fn env_mb(name: &str, default: usize) -> usize {
     std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(default)
 }
 fn report(tag: &str, ks: &KingSet, t: Instant) {
-    let (main, d2) = ks.tt_capacity_bytes();
-    eprintln!("{tag} calls={} tt_main={}/{}MiB tt_d2={}/{}MiB evictions={} fallbacks={} fallback_secs={:.3} fallback_ratio={:.3} legacy_max={} fallback_cache={} dominance={}/{} safe_d1_skips={} calls_by_d={:?} secs={:.3}",
-        ks.stats.calls, ks.tt_len(), main >> 20, ks.tt_d2_len(), d2 >> 20,
-        ks.tt_evictions(), ks.stats.fallbacks, ks.stats.fallback_secs,
+    let (main, deep, d2) = ks.tt_capacity_bytes();
+    let (ev_main, ev_deep, ev_d2) = ks.tt_evictions_split();
+    eprintln!("{tag} calls={} tt_main={}/{}MiB tt_deep={}/{}MiB tt_d2={}/{}MiB evictions={} evictions_main={} evictions_deep={} evictions_d2={} tt_hits={} fallbacks={} fallback_secs={:.3} fallback_ratio={:.3} legacy_max={} fallback_cache={} dominance={}/{} safe_d1_skips={} calls_by_d={:?} secs={:.3}",
+        ks.stats.calls, ks.tt_len(), main >> 20, ks.tt_deep_len(), deep >> 20,
+        ks.tt_d2_len(), d2 >> 20,
+        ks.tt_evictions(), ev_main, ev_deep, ev_d2, ks.stats.tt_hits,
+        ks.stats.fallbacks, ks.stats.fallback_secs,
         ks.stats.fallback_secs / t.elapsed().as_secs_f64().max(1e-9),
         ks.legacy_table_max_entries(), ks.fallback_cache_len(), ks.stats.dominance_skips, ks.stats.dominance_checks, ks.stats.safe_d1_skips,
         &ks.stats.calls_by_d[..21], t.elapsed().as_secs_f64());
@@ -48,7 +54,8 @@ fn main() {
     let mode = std::env::args().nth(2); let optimal = mode.as_deref() == Some("optimal"); let count_dag = mode.as_deref() == Some("count-dag"); let rem19_bench = mode.as_deref() == Some("rem19-bench");
     let start = handicap("19").unwrap();
     let cfg = KingSetConfig {
-        main_tt_bytes: env_mb("KINGSET_TT_MB", 2304) << 20,
+        main_tt_bytes: env_mb("KINGSET_TT_MB", 1792) << 20,
+        deep_tt_bytes: env_mb("KINGSET_DEEP_MB", 512) << 20,
         d2_tt_bytes: env_mb("KINGSET_D2_MB", 384) << 20,
         legacy_table_capacity: env_mb("KINGSET_LEGACY_CAP", 16_777_216),
         fallback_cache_cap: env_mb("KINGSET_FALLBACK_CAP", usize::MAX),
@@ -114,9 +121,11 @@ fn main() {
             candidates,
             total_secs: env_secs("KINGSET_BENCH_TOTAL_SECS", 300.0),
             candidate_secs: env_secs("KINGSET_BENCH_CANDIDATE_SECS", 180.0),
+            bundle_depth: env_mb("KINGSET_BENCH_BUNDLE_DEPTH", 17) as u32,
+            skip_bundle: env_mb("KINGSET_BENCH_SKIP_BUNDLE", 0) != 0,
         };
-        println!("rem19-bench total_secs={} candidate_secs={} candidates={:?}",
-            cfg.total_secs, cfg.candidate_secs, cfg.candidates);
+        println!("rem19-bench total_secs={} candidate_secs={} bundle_depth={} skip_bundle={} candidates={:?}",
+            cfg.total_secs, cfg.candidate_secs, cfg.bundle_depth, cfg.skip_bundle, cfg.candidates);
         for row in ks.rem19_bench(&start, &cfg) {
             println!("rem19-bench root={} candidate={} bundle={} bundle_secs={:.3} bundle_calls={} bundle_fallbacks={} seeded_ub={} main={} main_secs={:.3} main_calls={} main_fallbacks={} total_secs={:.3}",
                 row.root_move, row.candidate, row.bundle, row.bundle_secs,
