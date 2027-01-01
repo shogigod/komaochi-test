@@ -6,7 +6,14 @@
 //! from an earlier phase/depth is always sound.
 use super::KingSet;
 use std::io::{self, BufReader, BufWriter, Read, Write};
-const MAGIC: &[u8; 8] = b"KSCHK001";
+const MAGIC: &[u8; 8] = b"KSCHK002";
+const MAGIC_V1: &[u8; 8] = b"KSCHK001";
+// Algorithm version: bump when bound semantics change.
+// v2 = Unknown never cached as disproven (A3c). v1 files
+// load with a warning: Unknown was unreachable in the
+// production path (unlimited legacy solver), so v1
+// bounds stand, but the reuse is never silent.
+const ALGO_VERSION: u32 = 2;
 impl KingSet {
     pub(crate) fn fallback_record(&mut self, key: (u64, u64), bound: u32, proven: bool) {
         // Bounded memo: past the cap, new keys are dropped
@@ -34,6 +41,7 @@ impl KingSet {
         {
             let mut out = BufWriter::with_capacity(1 << 20, std::fs::File::create(&tmp)?);
             out.write_all(MAGIC)?;
+            out.write_all(&ALGO_VERSION.to_le_bytes())?;
             out.write_all(&(self.tt.capacity_bytes() as u64).to_le_bytes())?;
             out.write_all(&(self.tt_d2.capacity_bytes() as u64).to_le_bytes())?;
             self.tt.save(&mut out)?;
@@ -68,13 +76,26 @@ impl KingSet {
         let Some(path) = self.checkpoint_path.clone() else { return Ok(false) };
         if !path.exists() { return Ok(false); }
         let mut inp = BufReader::with_capacity(1 << 20, std::fs::File::open(&path)?);
-        let mut head = [0u8; 24];
-        inp.read_exact(&mut head)?;
-        if &head[..8] != MAGIC {
+        let mut magic = [0u8; 8];
+        inp.read_exact(&mut magic)?;
+        let header_len = if &magic == MAGIC {
+            let mut v = [0u8; 4]; inp.read_exact(&mut v)?;
+            let version = u32::from_le_bytes(v);
+            if version != ALGO_VERSION {
+                return Err(io::Error::new(io::ErrorKind::InvalidData,
+                    format!("kingset checkpoint algo version {version} != {ALGO_VERSION}; refusing reuse")));
+            }
+            28usize
+        } else if &magic == MAGIC_V1 {
+            eprintln!("kingset checkpoint WARNING: v1 file (pre-Unknown-fix);                        bounds reused because Unknown was unreachable in that path");
+            24usize
+        } else {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "bad kingset checkpoint magic"));
-        }
-        let main = u64::from_le_bytes(head[8..16].try_into().unwrap()) as usize;
-        let d2 = u64::from_le_bytes(head[16..24].try_into().unwrap()) as usize;
+        };
+        let mut sizes = [0u8; 16];
+        inp.read_exact(&mut sizes)?;
+        let main = u64::from_le_bytes(sizes[0..8].try_into().unwrap()) as usize;
+        let d2 = u64::from_le_bytes(sizes[8..16].try_into().unwrap()) as usize;
         if main != self.tt.capacity_bytes() || d2 != self.tt_d2.capacity_bytes() {
             return Err(io::Error::new(io::ErrorKind::InvalidData,
                 format!("kingset checkpoint tt sizes {main}/{d2} != configured {}/{}",
@@ -90,7 +111,7 @@ impl KingSet {
         // cache cap binds, keep proven records first, then
         // deepest disproofs: two passes over the file, the
         // first only histogramming (proven, depth).
-        let rec_offset = 24 + main + d2 + 8;
+        let rec_offset = header_len + main + d2 + 8;
         let cap = self.fallback_cache_cap;
         let mut keep: Option<(bool, u8)> = None; // (proven, min depth) threshold
         if count > cap {
@@ -170,5 +191,43 @@ mod tests {
         ks.fallback_record((0, 0), 9, false);
         assert_eq!(ks.fallback_cache_len(), 10);
         assert_eq!(ks.fallback_cache[&(0, 0)].1, 9, "existing bound tightens past cap");
+    }
+    // v2 save/load roundtrip; a hand-built v1 file still
+    // loads (with warning); unknown magic/version refuse.
+    #[test]
+    fn checkpoint_algo_version() {
+        let cfg = KingSetConfig {
+            main_tt_bytes: 160 * 64, d2_tt_bytes: 160 * 64,
+            legacy_table_capacity: 4096, fallback_cache_cap: 10,
+        };
+        let base = std::env::temp_dir()
+            .join(format!("kschk-ver-{}", std::process::id()));
+        let mut ks = KingSet::with_config(cfg);
+        ks.set_checkpoint(base.clone(), 0);
+        ks.fallback_record((7, 9), 5, false);
+        ks.save_checkpoint().unwrap();
+        let bytes = std::fs::read(&base).unwrap();
+        assert_eq!(&bytes[..8], b"KSCHK002");
+        assert_eq!(u32::from_le_bytes(bytes[8..12].try_into().unwrap()), 2);
+        let mut ks2 = KingSet::with_config(cfg);
+        ks2.set_checkpoint(base.clone(), 0);
+        assert!(ks2.load_checkpoint().unwrap());
+        assert_eq!(ks2.fallback_cache_len(), 1);
+        // Strip version field + v1 magic: same payload.
+        let mut v1 = b"KSCHK001".to_vec();
+        v1.extend_from_slice(&bytes[12..]);
+        std::fs::write(&base, &v1).unwrap();
+        let mut ks3 = KingSet::with_config(cfg);
+        ks3.set_checkpoint(base.clone(), 0);
+        assert!(ks3.load_checkpoint().unwrap(), "v1 loads with warning");
+        assert_eq!(ks3.fallback_cache_len(), 1);
+        // Future version refuses reuse loudly.
+        let mut bad = bytes.clone();
+        bad[8] = 99;
+        std::fs::write(&base, &bad).unwrap();
+        let mut ks4 = KingSet::with_config(cfg);
+        ks4.set_checkpoint(base.clone(), 0);
+        assert!(ks4.load_checkpoint().is_err());
+        let _ = std::fs::remove_file(&base);
     }
 }

@@ -1,7 +1,7 @@
 //! King-set differential tests against the legacy solver:
 //! mask transforms, W0 escapes, eviction, checkpoint, lines.
     use super::*;
-    use crate::{handicap, legal_moves, sq};
+    use crate::{SearchOutcome, handicap, legal_moves, sq};
     fn legacy_mate(pos: &Position, d: u32) -> bool { let mut s=MateSolver::new(); s.mate1_analytic=false; s.prove_within_loaded(pos,d)==SearchOutcome::Proven }
     #[test]
     fn mirror_mask_roundtrip() { for s in 0..81 { assert_eq!(mirror_mask(mirror_mask(bit(s))), bit(s)); } }

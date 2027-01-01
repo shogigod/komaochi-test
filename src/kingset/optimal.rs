@@ -8,6 +8,17 @@ use super::KingSet;
 use super::enum_state::EnumState;
 use crate::{Move, Position, SearchOutcome, UWATE, apply, bit, canonical_key, cell_kind, cell_owner, legal_moves, position_hash, KING};
 use std::io::{self, Write};
+/// Legacy outcome to bool: Unknown is a loud error,
+/// never a disproof (AGENTS.md: limited failure is
+/// unknown). Caching it as disproven would be unsound.
+pub(crate) fn proven_or_loud(outcome: SearchOutcome) -> bool {
+    match outcome {
+        SearchOutcome::Proven => true,
+        SearchOutcome::Disproven => false,
+        SearchOutcome::Unknown => panic!(
+            "legacy search returned Unknown in exact path;              refusing to cache it as disproven"),
+    }
+}
 fn rss_mb() -> u64 {
     std::fs::read_to_string("/proc/self/status").ok()
         .and_then(|s| s.lines().find(|l| l.starts_with("VmRSS:"))
@@ -73,7 +84,7 @@ impl KingSet {
             self.w(&b, d, bit(k)) & bit(k) != 0
         } else {
             self.stats.fallbacks += 1;
-            self.legacy.prove_within_loaded(pos, d) == SearchOutcome::Proven
+            proven_or_loud(self.legacy.prove_within_loaded(pos, d))
         };
         let e = st.bounds.entry(key).or_insert((u32::MAX, -1));
         if proven { e.0 = e.0.min(d); } else { e.1 = e.1.max(d as i64); }
@@ -95,6 +106,15 @@ impl KingSet {
         // and disproven(remaining-2); record before probing.
         // Bounds are mirror-symmetric: canonical key is fine.
         let ck = canonical_key(hash);
+        // One-sided invariant, asserted not just commented:
+        // known bounds must not contradict exact DTM =
+        // remaining (proven within remaining, disproven
+        // within remaining-2), or the one-sided probes
+        // below would silently enumerate a wrong set.
+        if let Some(&(ub, lb)) = st.bounds.get(&ck) {
+            assert!(ub >= remaining && lb < remaining as i64,
+                "optimal_moves invariant violated: remaining={remaining}                  known ub={ub} lb={lb} sfen={}", pos.to_sfen());
+        }
         let e = st.bounds.entry(ck).or_insert((u32::MAX, -1));
         e.0 = e.0.min(remaining);
         if remaining >= 2 { e.1 = e.1.max(remaining as i64 - 2); }
@@ -127,7 +147,8 @@ impl KingSet {
         if let Some(&c) = st.counts.get(&key) { return c; }
         let mut total = 0u128;
         for mv in self.optimal_moves(st, pos, remaining) {
-            total = total.saturating_add(self.count_lines(st, &apply(pos, mv), remaining - 1));
+            total = total.checked_add(self.count_lines(st, &apply(pos, mv), remaining - 1))
+                .expect("both-optimal line count overflowed u128");
         }
         st.counts.insert(key, total);
         total

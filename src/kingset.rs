@@ -1,7 +1,7 @@
 //! King-Set solver: bare uwate king grouped by shitate board B
 //! canonical TT masks, capture fallback for candidates only.
 mod checkpoint; mod enum_state; mod optimal; mod tables; mod tt;
-use crate::{FastBuildHasher, KING, MateSolver, Move, PAWN, PosHash, Position, SHITATE, SearchOutcome, UWATE, apply, canonical_key, cell, cell_kind, cell_owner, cell_promoted, hash_after, hash_flip_turn, position_hash};
+use crate::{FastBuildHasher, KING, MateSolver, Move, PAWN, PosHash, Position, SHITATE, UWATE, apply, canonical_key, cell, cell_kind, cell_owner, cell_promoted, hash_after, hash_flip_turn, position_hash};
 use std::collections::HashMap;
 use tables::{ADJ, ALIGNED, BETWEEN, DIRS, GEO, RAY, STEP, attack_occ, attack_occ_t, dilate, occupied, shitate_moves, w0_mask};
 use tt::KingTt;
@@ -192,12 +192,12 @@ impl KingSet {
                 let v = self.fallback_mate1(ctx, c, kind);
                 self.stats.fallback_secs += ft.elapsed().as_secs_f64();
                 let v = match v { Some(v) => v, None =>
-                    self.legacy.prove_within_loaded(&pos, 1) == SearchOutcome::Proven };
+                    optimal::proven_or_loud(self.legacy.prove_within_loaded(&pos, 1)) };
                 self.fallback_record(cache_key, bound, v); v
             } else {
                 self.stats.fallbacks += 1;
                 let ft = std::time::Instant::now();
-                let v = self.legacy.prove_within_loaded(&pos, d - 1) == SearchOutcome::Proven;
+                let v = optimal::proven_or_loud(self.legacy.prove_within_loaded(&pos, d - 1));
                 self.stats.fallback_secs += ft.elapsed().as_secs_f64();
                 self.fallback_record(cache_key, bound, v); v };
             if !proven { candidate &= !ADJ[c]; if candidate == 0 { break; } }

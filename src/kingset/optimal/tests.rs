@@ -94,3 +94,14 @@
         let root = (pos.to_sfen(), 2);
         assert_eq!(dp(&entries, &root, &mut HashMap::new()), dl);
     }
+
+    #[test]
+    fn proven_or_loud_outcomes() {
+        assert!(proven_or_loud(SearchOutcome::Proven));
+        assert!(!proven_or_loud(SearchOutcome::Disproven));
+    }
+    #[test]
+    #[should_panic(expected = "Unknown")]
+    fn proven_or_loud_unknown_panics() {
+        proven_or_loud(SearchOutcome::Unknown);
+    }
