@@ -202,9 +202,14 @@ impl KingSet {
                 self.fallback_record(cache_key, bound, v); v
             } else {
                 self.stats.fallbacks += 1;
-                let ft = std::time::Instant::now();
+                // Deep fallbacks dominate wall time and are
+                // invisible to kingset-progress; log both ends
+                // so a stall inside one is attributable.
+                if bound >= 7 { eprintln!("fallback-start bound={bound} fallbacks={} calls={} sfen={}", self.stats.fallbacks, self.stats.calls, pos.to_sfen()); }
+                let ft = std::time::Instant::now(); let ln = self.legacy.nodes;
                 let v = optimal::proven_or_loud(self.legacy.prove_within_loaded(&pos, d - 1));
                 self.stats.fallback_secs += ft.elapsed().as_secs_f64();
+                if bound >= 7 { eprintln!("fallback-end bound={bound} proven={v} secs={:.1} legacy_nodes={}", ft.elapsed().as_secs_f64(), self.legacy.nodes - ln); }
                 self.fallback_record(cache_key, bound, v); v };
             if !proven { candidate &= !ADJ[c]; if candidate == 0 { break; } }
         }

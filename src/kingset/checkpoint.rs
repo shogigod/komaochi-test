@@ -30,13 +30,28 @@ impl KingSet {
     }
 
     /// Periodic save every `interval` w_node calls (0 = off).
+    /// The legacy fallback solver checkpoints its own table
+    /// to `<path>.legacy` every 2M legacy nodes (periodic
+    /// saves inside its search): fallback work was ~90% of
+    /// enumeration wall time and previously died with the
+    /// process, making every restart re-derive it.
     pub fn set_checkpoint(&mut self, path: std::path::PathBuf, interval: u64) {
+        let mut legacy_os = path.as_os_str().to_owned(); legacy_os.push(".legacy");
+        self.legacy.checkpoint_path = Some(std::path::PathBuf::from(legacy_os));
+        self.legacy.checkpoint_interval = 2_000_000;
         self.checkpoint_path = Some(path);
         self.checkpoint_interval = interval;
         self.last_checkpoint_calls = self.stats.calls;
     }
     pub fn save_checkpoint(&self) -> io::Result<()> {
         let Some(path) = &self.checkpoint_path else { return Ok(()) };
+        // Align legacy bounds with this save; each file is
+        // renamed atomically, so a kill keeps both old copies
+        // or one new one, never a torn file. A shrink refusal
+        // inside legacy save is logged there, not fatal here.
+        if let Err(e) = self.legacy.save_checkpoint() {
+            eprintln!("legacy checkpoint save failed: {e}");
+        }
         let mut tmp_os = path.as_os_str().to_owned(); tmp_os.push(".tmp"); let tmp = std::path::PathBuf::from(tmp_os);
         {
             let mut out = BufWriter::with_capacity(1 << 20, std::fs::File::create(&tmp)?);
@@ -74,6 +89,11 @@ impl KingSet {
     /// configured tables (use a distinct path per config).
     pub fn load_checkpoint(&mut self) -> io::Result<bool> {
         let Some(path) = self.checkpoint_path.clone() else { return Ok(false) };
+        // Legacy bounds are sound for their positions/depths
+        // regardless of the king-set tables, so load them
+        // even on a fresh king-set checkpoint. Corrupt legacy
+        // file is a loud error, never silent fresh start.
+        self.legacy.load_checkpoint()?;
         if !path.exists() { return Ok(false); }
         let mut inp = BufReader::with_capacity(1 << 20, std::fs::File::open(&path)?);
         let mut magic = [0u8; 8];
@@ -229,5 +249,32 @@ mod tests {
         ks4.set_checkpoint(base.clone(), 0);
         assert!(ks4.load_checkpoint().is_err());
         let _ = std::fs::remove_file(&base);
+    }
+    // Legacy fallback table checkpoints alongside: set_checkpoint
+    // wires <path>.legacy + node interval, save writes it,
+    // load reads it back (missing file = zero, not an error).
+    #[test]
+    fn legacy_checkpoint_wiring() {
+        let cfg = KingSetConfig {
+            main_tt_bytes: 160 * 64, d2_tt_bytes: 160 * 64,
+            legacy_table_capacity: 4096, fallback_cache_cap: 10,
+        };
+        let base = std::env::temp_dir()
+            .join(format!("kschk-legacy-{}", std::process::id()));
+        let legacy = std::path::PathBuf::from(
+            format!("{}.legacy", base.display()));
+        let _ = std::fs::remove_file(&legacy);
+        let mut ks = KingSet::with_config(cfg);
+        ks.set_checkpoint(base.clone(), 0);
+        assert_eq!(ks.legacy.checkpoint_path.as_deref(), Some(legacy.as_path()));
+        assert_eq!(ks.legacy.checkpoint_interval, 2_000_000);
+        assert!(!ks.load_checkpoint().unwrap(), "fresh: no king-set file");
+        ks.save_checkpoint().unwrap();
+        assert!(legacy.exists(), "legacy checkpoint written");
+        let mut ks2 = KingSet::with_config(cfg);
+        ks2.set_checkpoint(base.clone(), 0);
+        assert!(ks2.load_checkpoint().unwrap());
+        let _ = std::fs::remove_file(&base);
+        let _ = std::fs::remove_file(&legacy);
     }
 }
