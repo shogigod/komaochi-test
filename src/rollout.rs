@@ -91,9 +91,9 @@ pub fn rollout(pos: &Position, seed: u64, max_plies: u32) -> Option<Vec<Move>> {
 }
 
 // Parallel exact-depth check: root defender moves split across
-// threads, each with its own transposition table (shared-TT
-// design is recorded in RESEARCH.md; separate tables lose
-// transposition merging, so this is a fallback, not the main
+// threads, each with its own transposition table (separate
+// tables lose transposition merging, so this is a
+// fallback, not the main
 // exact path). Returns Some(mate) or None when a node cap
 // aborted a thread: an aborted thread proves nothing, and
 // reporting it as disproven was a bug. Mirror-duplicate root

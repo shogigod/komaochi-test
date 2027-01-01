@@ -1,4 +1,4 @@
-//! Disabled df-pn reference; see RESEARCH.md.
+//! Disabled df-pn reference (kept for the record).
 
 use crate::{Move, Position, SHITATE, UWATE, apply, legal_moves, mirror_canonical};
 // Plain df-pn, kept for reference only: unfit for the bare
@@ -10,7 +10,7 @@ use crate::{Move, Position, SHITATE, UWATE, apply, legal_moves, mirror_canonical
 // defender-pass threat test. Do not run it on a handicap
 // position; the CLI refuses. A usable proof search needs a
 // depth bound in the key plus df-pn+ initialisation and the
-// brinkmate formulation in RESEARCH.md first.
+// brinkmate formulation first.
 pub struct ProofSearch {
     pub nodes: u64,
     pub(crate) table: std::collections::HashMap<Position, (u64, u64)>,

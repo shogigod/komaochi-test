@@ -209,4 +209,25 @@ threshold 4 giving 27,284,118 calls / 2,558
 fallbacks; the pre-fix baseline at TT 512/128MiB was
 27,407,765 calls / 2,595 fallbacks). The threshold
 stays env-tunable (`KINGSET_SET_COVER_MIN_D`) for the
-d=17 shape. Mac re-measurement is pending.
+d=17 shape.
+
+Mac measurements after those fixes (2027-01-01, fresh
+checkpoints, production table sizes unless noted; single
+runs, thermal spread about +-10% on exact14 repeats):
+
+| case | result | calls | seconds | notes |
+|---|---|---:|---:|---|
+| exact14 (tiered TT) | disproven | 27,144,244 | 11.672 / 11.063 / 9.421 (repeats) | fallbacks 2,558, evictions 16,100 (all d2) |
+| exact14 SAFE_D1=0 | disproven | 27,178,262 | 10.809 | safe-d1 lift is not the regression |
+| exact14 CROSS_DEPTH_TT=0 | disproven | 28,476,680 (+4.9%) | 8.107 | cross-depth double probe was the wall-clock regression; own-tier-first early exit implemented afterwards, calls unchanged (VM exact14 27,284,118 before/after) |
+| bundle 9g9f depth15 | bundled (disproven) | 223,132,751 | 101.918 | fallbacks 63,495, evictions main 5,809 / deep 1,895 / d2 23,456,203, tt_d2 99.35% full, d1+d2 = 88.1% of calls, dominance skips 7,849/7,849. Depth-15 disproof is necessary, not sufficient, for non-optimality; depth 17 extrapolates to roughly 14-18 min per candidate (growth 8.2-8.7x per 2 plies, extrapolation) |
+| main 9g9f mate-within-18 (skip bundle) | unknown at cap | 1,265,659,904 | 600.015 | evictions 253,616,568 (d2 248,789,046), tt_main 68.1% occupied in this shape vs 15% in bundle shape, fallback ratio 0.000. The main judgement is not cheaper than the bundle probe |
+| bundle depth15, TT1024/D2 1152 | bundled | 213,111,359 (-4.5%) | 156.795 (+54%) | evictions_d2 3,692,088; fewer calls and evictions, much worse wall clock |
+| bundle depth15, TT1280/D2 896 | bundled | 214,429,488 | 143.646 (+41%) | evictions_d2 6,523,878. Enlarging d2 at the shallow table's expense is rejected: random-access unit cost into larger tables dominates |
+
+Conclusion from these rows: fallback is eliminated and
+deep bounds are protected, but enumeration unit cost is
+still depth-17/18 class per candidate. Production
+enumeration is on hold pending a structural improvement
+(certificate sharing between candidates or a shared
+exact-DTM DP); see README status.

@@ -11,9 +11,11 @@ binary might need lives in the library, never in a binary.
 Modules are named after the domain concept they own, one file
 per concept, shallow tree. A module that outgrows its file
 splits into `name.rs` plus `name/` children (modern layout, no
-`mod.rs`). No file exceeds 300 lines; the architecture test
-pins this, so growth forces a split by meaning, not by
-truncation.
+`mod.rs`). Files split by meaning, not by a strict line cut:
+no Rust file (tests and benchmarks included) exceeds about
+500 lines, pinned recursively by the architecture test, and
+a file near that size should already have been split unless
+it is one coherent concept.
 
 | module | owns |
 |---|---|
@@ -33,7 +35,10 @@ truncation.
 | `certificate` | strategy audit (terminal counts, reachability) and certificate JSON |
 | `mate1` | analytic mate-in-one by escape-square coverage |
 | `eval`, `engine`, `rollout` | heuristic search for candidate lines only |
-| `proof` | disabled df-pn reference; see RESEARCH.md |
+| `kingset` | King-Set solver: board-grouped king-square masks, depth-tiered TT, set-cover escape search, capture fallback, both-optimal enumeration, rem19 bench |
+| `cooperative` | 10-piece cooperative (guide-template) enumeration experiments |
+| `guide` | quoted 10-piece guide sequence and its branch enumeration |
+| `proof` | disabled df-pn reference (unfit for the bare king as written) |
 | `zobrist`, `bestmove` | hashing and packed best-move encoding |
 
 ## Visibility

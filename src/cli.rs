@@ -105,7 +105,7 @@ pub fn run() {
             // proof.rs): unbounded cyclic graph, no heuristic
             // pn/dn, no attacker restriction or cost. Refuse
             // rather than rotate a toy search.
-            eprintln!("PROVE disabled: plain df-pn unfit for bare king; see RESEARCH.md");
+            eprintln!("PROVE disabled: plain df-pn unfit for bare king; see src/proof.rs");
             std::process::exit(2);
         }
         let start = Instant::now();

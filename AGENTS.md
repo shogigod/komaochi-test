@@ -7,8 +7,10 @@ Read ARCHITECTURE.md first. Rules that bite:
   first; UWATE/SHITATE naming everywhere, in code and docs.
 - Public documents in English only. No third-party names in
   the public repository.
-- No file over 300 lines. Split by meaning before the limit
-  forces truncation. Library first, thin binaries, explicit
+- No Rust file over about 500 lines, tests and benchmarks
+  included. Split by meaning, not by a strict line cut;
+  prefer readable, maintainable units over hitting a number.
+  Library first, thin binaries, explicit
   re-exports, no glob imports, no `unsafe`.
 - Tests are the executable specification: expected values
   from rules and known results, never implementation output.

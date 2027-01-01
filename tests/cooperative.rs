@@ -145,7 +145,7 @@ fn sideways_guide_finish_target_3_king_file() {
 // from 7,734,402 to 118,833, the rest becoming illegal
 // where the king has left the file the template names.
 // Slide-first finishes (TcKc, TcKc+KcKb) mate far fewer
-// paths and are recorded in RESEARCH.md, not pinned here.
+// paths, not pinned here.
 #[test]
 fn sideways_guide_finish_target_3_king_file_second_step() {
     let e = komaochi_test::enumerate_sideways_guide_finish(3, &["TcKb", "KbKc"]);
@@ -177,7 +177,7 @@ fn sideways_guide_finish_target_3_king_file_second_step() {
 // under those buggy semantics, not comparable). Each
 // repeated rank-c step converts undefined mass two plies
 // later. Exact counts; the other probed variants are in
-// RESEARCH.md.
+// not pinned here.
 #[test]
 fn sideways_guide_finish_target_1_king_rank() {
     let e = komaochi_test::enumerate_sideways_guide_finish(
