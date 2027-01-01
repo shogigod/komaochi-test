@@ -106,7 +106,14 @@ fn arm_defender(n: usize, cap: usize, shared: bool, axis: u8, best: bool, depth1
         // prove_within, not prove_within_loaded: only the
         // former syncs table_capacity into the table
         // (checkpoint path is None, so no IO happens).
-        let out = solver.prove_within(&pos, 10);
+        // LEGACY_PROBE_SMP>1: Lazy SMP arm (A5q).
+        let smp: usize = std::env::var("LEGACY_PROBE_SMP")
+            .ok().and_then(|v| v.parse().ok()).unwrap_or(1);
+        let out = if smp > 1 {
+            solver.prove_within_smp(&pos, 10, smp)
+        } else {
+            solver.prove_within(&pos, 10)
+        };
         assert_eq!(out, SearchOutcome::Disproven, "probe {i}");
         assert!(solver.table_len() <= cap, "cap not applied");
         proven += usize::from(out.is_proven());
@@ -279,4 +286,15 @@ fn legacy_probe_defender_weights() {
         arm_defender(n, 4_194_304, true, 3, true, true, 0,
             [40, 30, 15, 8], 40, defender);
     }
+}
+
+// Lazy SMP arm (A5q): total nodes over threads is
+// the metric (wall beside production is noise);
+// serial probes 1-4 = 7,711,287. LEGACY_PROBE_SMP=2.
+#[test]
+#[ignore]
+fn legacy_probe_smp() {
+    let n: usize = std::env::var("LEGACY_PROBE_N")
+        .ok().and_then(|v| v.parse().ok()).unwrap_or(4);
+    arm_check(n, 4_194_304, true, 3, true, true, 0, [40, 30, 15, 8], 40);
 }
