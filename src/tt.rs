@@ -125,14 +125,20 @@ impl BoundTable {
     // the key is new (the old grow-then-insert scanned the
     // bucket twice on every store).
     fn upsert(&mut self, new: Entry) -> bool {
-        let index = self.bucket_index(new.key);
-        let present = self.buckets[index]
-            .iter()
-            .any(|entry| entry.occupied() && entry.key == new.key);
-        if !present
-            && self.len >= self.buckets.len() * (BUCKET_SIZE - 2)
-            && self.buckets.len() < self.max_buckets
-        {
+        // The presence scan only decides growth; when the
+        // table cannot grow (at capacity, as in production
+        // legacy search, or below half load) it is a second
+        // bucket scan per store for nothing, since
+        // insert_entry scans the bucket again anyway.
+        let can_grow = self.len >= self.buckets.len() * (BUCKET_SIZE - 2)
+            && self.buckets.len() < self.max_buckets;
+        let present = can_grow && {
+            let index = self.bucket_index(new.key);
+            self.buckets[index]
+                .iter()
+                .any(|entry| entry.occupied() && entry.key == new.key)
+        };
+        if can_grow && !present {
             let doubled = (self.buckets.len() * 2).min(self.max_buckets);
             let old = std::mem::replace(&mut self.buckets, vec![[EMPTY; BUCKET_SIZE]; doubled]);
             self.len = 0;
@@ -296,5 +302,38 @@ mod tests {
         table.store_bound(last, 12, false, 2, 0);
         assert_eq!(table.get(last).unwrap().2, Some((12, 2)));
         assert_eq!(table.len(), 64);
+    }
+    // Growth from a small initial table: new keys past half
+    // load double the buckets (presence scan path), merges
+    // of held keys do not, and every bound stays readable
+    // until capacity pressure evicts it.
+    #[test]
+    fn table_grows_from_small_initial() {
+        let mut table = BoundTable::with_initial(4, 1 << 20);
+        for i in 0..10_000u64 {
+            table.store_bound(
+                (i.wrapping_mul(0x9e37_79b9_7f4a_7c15), i ^ 0x5a5a),
+                7,
+                false,
+                0,
+                0,
+            );
+        }
+        // Bucket collisions evict some entries even below
+        // capacity, so len is near but not exactly 10,000.
+        assert!(table.len() > 9_000, "len {}", table.len());
+        assert!(table.buckets.len() >= 4096);
+        let held = (0..10_000u64)
+            .filter(|&i| {
+                table
+                    .get((i.wrapping_mul(0x9e37_79b9_7f4a_7c15), i ^ 0x5a5a))
+                    .is_some()
+            })
+            .count();
+        assert_eq!(held, table.len());
+        // Merging a held key tightens in place.
+        let key = (0, 0x5a5a);
+        table.store_bound(key, 3, true, 0, 0);
+        assert_eq!(table.get(key).unwrap().0, Some(3));
     }
 }
