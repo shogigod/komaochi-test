@@ -1,0 +1,80 @@
+//! King-Set exact search: bench / exact18 re-proof / optimal.
+//! Usage: kingset <depth> [optimal]
+//! Env: KINGSET_TT_MB (default 2304), KINGSET_D2_MB (384),
+//! CHECKPOINT (required, streaming TT save/load/resume). KINGSET_LEGACY_CAP entries.
+use komaochi_test::{KingSet, KingSetConfig, apply, bit, handicap, legal_moves, require_checkpoint_or_exit};
+use std::io::{BufWriter, Write};
+use std::time::Instant;
+fn env_mb(name: &str, default: usize) -> usize {
+    std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(default)
+}
+fn report(tag: &str, ks: &KingSet, t: Instant) {
+    let (main, d2) = ks.tt_capacity_bytes();
+    eprintln!("{tag} calls={} tt_main={}/{}MiB tt_d2={}/{}MiB evictions={} fallbacks={} fallback_secs={:.3} fallback_ratio={:.3} calls_by_d={:?} secs={:.3}",
+        ks.stats.calls, ks.tt_len(), main >> 20, ks.tt_d2_len(), d2 >> 20,
+        ks.tt_evictions(), ks.stats.fallbacks, ks.stats.fallback_secs,
+        ks.stats.fallback_secs / t.elapsed().as_secs_f64().max(1e-9),
+        &ks.stats.calls_by_d[..21], t.elapsed().as_secs_f64());
+}
+fn main() {
+    let checkpoint = require_checkpoint_or_exit(50_000_000);
+    let depth: u32 = std::env::args().nth(1).and_then(|s| s.parse().ok()).unwrap_or(12);
+    let mode = std::env::args().nth(2); let optimal = mode.as_deref() == Some("optimal"); let count_dag = mode.as_deref() == Some("count-dag");
+    let start = handicap("19").unwrap();
+    let cfg = KingSetConfig {
+        main_tt_bytes: env_mb("KINGSET_TT_MB", 2304) << 20,
+        d2_tt_bytes: env_mb("KINGSET_D2_MB", 384) << 20,
+        legacy_table_capacity: env_mb("KINGSET_LEGACY_CAP", 16_777_216),
+        ..KingSetConfig::production()
+    };
+    let t = Instant::now();
+    let mut ks = KingSet::with_config(cfg);
+    ks.set_checkpoint(checkpoint.path.clone(), checkpoint.interval);
+    match ks.load_checkpoint() {
+        Ok(true) => eprintln!("kingset checkpoint loaded: {}", checkpoint.path.display()),
+        Ok(false) => eprintln!("kingset checkpoint fresh: {}", checkpoint.path.display()),
+        Err(e) => { eprintln!("kingset checkpoint load failed: {e}"); std::process::exit(2); }
+    }
+    let k = start.king_square(komaochi_test::UWATE).unwrap();
+    let mut b = start; b.board[k] = 0;
+    if optimal || count_dag {
+        // exact18 disproof + strategy-20 upper bound => DTM=20;
+        // no exact20 search needed (AIS gate Step 1).
+        let m18 = ks.w(&b, 18, bit(k));
+        println!("exact18 proven={}", m18 & bit(k) != 0);
+        report("exact18", &ks, t);
+        ks.save_checkpoint().expect("checkpoint save");
+        if m18 & bit(k) != 0 { eprintln!("exact18 proven: DTM<20, abort enumeration"); std::process::exit(3); }
+        if count_dag {
+            let path = std::env::args().nth(3).unwrap_or_else(|| "optimal-dag.json".into());
+            let mut out = BufWriter::with_capacity(1 << 20, std::fs::File::create(&path).expect("dag file"));
+            let (lines, nodes, edges) = ks.write_optimal_dag_json(&start, 20, &mut out).expect("dag");
+            out.flush().expect("flush");
+            eprintln!("optimal lines={lines} dag_nodes={nodes} dag_edges={edges} dag_file={path}");
+            report("count-dag", &ks, t);
+            ks.save_checkpoint().expect("checkpoint save");
+            return;
+        }
+        // Step 2 only: count first, then stream.
+        let count = ks.count_optimal_lines(&start, 20);
+        eprintln!("optimal lines counted: {count}");
+        let stdout = std::io::stdout();
+        let mut out = BufWriter::with_capacity(1 << 20, stdout.lock());
+        let streamed = ks.stream_optimal_lines(&start, 20, &mut out).expect("stream lines");
+        out.flush().expect("flush");
+        assert_eq!(count, streamed);
+        report("optimal", &ks, t);
+        ks.save_checkpoint().expect("checkpoint save");
+        return;
+    }
+    let mask = ks.w(&b, depth, bit(k));
+    let replies: Vec<_> = legal_moves(&start).iter().map(|m| m.to()).collect();
+    let need5 = replies.iter().fold(0u128, |a, &s| a | bit(s));
+    let mut b2 = b; b2.turn = komaochi_test::SHITATE;
+    let mask5 = if depth >= 1 { ks.w(&b2, depth - 1, need5) } else { 0 };
+    let _ = apply;
+    println!("kingset depth={depth} proven={} mask5={mask5:#x} need5={need5:#x}",
+        mask & bit(k) != 0);
+    report("kingset", &ks, t);
+    ks.save_checkpoint().expect("checkpoint save");
+}

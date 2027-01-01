@@ -22,6 +22,7 @@ mod cooperative;
 mod engine;
 mod eval;
 mod guide;
+mod kingset;
 mod lazy_smp;
 mod mate1;
 mod movegen;
@@ -92,3 +93,6 @@ pub use zobrist::{
     FastBuildHasher, FastHasher, PosHash, board_hash, canonical_key, hash_after, mirror_canonical,
     position_hash,
 };
+pub(crate) use zobrist::hash_flip_turn;
+
+pub use kingset::{ALL81, KingSet, KingSetConfig, KingSetStats, adj_mask, attack_mask, bit, mirror_mask};

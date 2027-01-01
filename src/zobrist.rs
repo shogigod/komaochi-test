@@ -203,3 +203,13 @@ pub fn mirror_canonical(pos: &Position) -> Position {
         *pos
     }
 }
+
+// Hash with side to move flipped, board and hands unchanged
+// (king-set uwate node to its shitate child on the same B).
+pub(crate) fn hash_flip_turn(hash: PosHash) -> PosHash {
+    PosHash {
+        normal: xor_pair(hash.normal, TURN),
+        mirror: xor_pair(hash.mirror, TURN),
+    }
+}
+
