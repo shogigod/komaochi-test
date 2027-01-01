@@ -23,7 +23,13 @@ impl MateSolver {
                 count += 1;
             }
         });
-        if count < self.checkpoint_file_entries.get() {
+        // Guard against a cap/config mistake wiping the file,
+        // but tolerate eviction churn: at a full table the
+        // kept count oscillates ~1% below the file count, and
+        // refusing then freezes the checkpoint forever (seen
+        // 2027-01-01: 3,161,878 vs 3,200,048 refused for
+        // hours). Refuse only a >5% shrink.
+        if shrink_refused(count, self.checkpoint_file_entries.get()) {
             eprintln!(
                 "checkpoint save refused: {count} entries would shrink {} ({} entries); raise TABLE_CAP",
                 path.display(),
@@ -198,6 +204,24 @@ impl MateSolver {
             path.display()
         );
         Ok(loaded)
+    }
+}
+
+fn shrink_refused(count: usize, file_entries: usize) -> bool {
+    count.saturating_mul(100) < file_entries.saturating_mul(95)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::shrink_refused;
+
+    #[test]
+    fn shrink_guard_tolerates_eviction_churn() {
+        assert!(!shrink_refused(3_161_878, 3_200_048));
+        assert!(!shrink_refused(95, 100));
+        assert!(shrink_refused(94, 100));
+        assert!(shrink_refused(500_000, 3_200_048));
+        assert!(!shrink_refused(0, 0));
     }
 }
 
