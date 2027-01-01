@@ -106,7 +106,18 @@ pub struct MateSolver {
     // probes 1-4, -22.5% probes 5-8, -33.3% held-out
     // 9-16 vs weight 0; 800 worse on both scanned sets.
     pub history_weight: i32,
-    pub(crate) move_history: Box<[[u32; 81]; 82]>,
+    // Ablation knobs (A5s): sides bitmask (1 = attacker
+    // settling, 2 = defender settling; either side alone
+    // is +23-27% nodes, both are needed), increment
+    // depth^power, kind key separates piece kind and
+    // promotion (slot 0 = conflated key, the A5r form).
+    // Defaults kind+power3 (A5s): replay 16 probes
+    // 20,970,767 vs 23,786,430 at A5r form (-11.8%);
+    // weight 600 wins probes 1-4 but loses held-out.
+    pub history_sides: u8,
+    pub history_power: u32,
+    pub history_kind: bool,
+    pub(crate) move_history: Box<[[[u32; 81]; 82]; 18]>,
     pub mate1_stats: (u64, u64),
     pub(crate) last_checkpoint_nodes: u64,
 }
@@ -155,7 +166,10 @@ impl MateSolver {
             attacker_check_weight: 40,
             defender_weights: [500, 20, 20, 5],
             history_weight: 400,
-            move_history: Box::new([[0; 81]; 82]),
+            history_sides: 3,
+            history_power: 3,
+            history_kind: true,
+            move_history: Box::new([[[0; 81]; 82]; 18]),
             mate1_stats: (0, 0),
             last_checkpoint_nodes: 0,
         }

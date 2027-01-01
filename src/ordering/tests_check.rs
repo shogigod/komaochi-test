@@ -52,10 +52,12 @@ fn history_bonus_orders_settling_move_first() {
     let mut solver = MateSolver::new();
     solver.axis_mode = 0;
     solver.history_weight = 0;
+    solver.history_power = 2;
+    solver.history_kind = false;
     solver.defender_weights = [0, 0, 0, 0];
     let target = moves[0];
     for _ in 0..16 {
-        solver.note_history(target, 4);
+        solver.note_history(target, 4, UWATE);
     }
     let scored = |solver: &MateSolver| {
         let mut children = Vec::new();
@@ -69,4 +71,36 @@ fn history_bonus_orders_settling_move_first() {
     assert_eq!(children[0].1, target);
     // count = 16 * 16 = 256, log2 = 8, bonus = 80.
     assert_eq!(children[0].0, 80);
+}
+
+// A5s ablation knobs: sides mask gates recording,
+// power sets the increment, kind key separates drops
+// of different kinds to the same square (conflated
+// slot 0 shares them, the A5r form).
+#[test]
+fn history_ablation_knobs() {
+    use crate::{GOLD, Move, PAWN};
+    use super::scores::history_bonus;
+    let pawn_drop = Move::new(None, 40, PAWN, false);
+    let gold_drop = Move::new(None, 40, GOLD, false);
+    let mut solver = MateSolver::new();
+    solver.history_power = 2;
+    solver.history_kind = false;
+    solver.history_sides = 1; // attacker only
+    solver.note_history(pawn_drop, 4, UWATE);
+    assert_eq!(history_bonus(&solver.move_history, pawn_drop, 10, false), 0);
+    solver.note_history(pawn_drop, 4, SHITATE);
+    // increment 4^2 = 16, log2 = 4, bonus 40.
+    assert_eq!(history_bonus(&solver.move_history, pawn_drop, 10, false), 40);
+    // Conflated key: gold drop inherits the pawn count.
+    assert_eq!(history_bonus(&solver.move_history, gold_drop, 10, false), 40);
+    solver.history_kind = true;
+    solver.note_history(pawn_drop, 4, SHITATE);
+    assert_eq!(history_bonus(&solver.move_history, pawn_drop, 10, true), 40);
+    assert_eq!(history_bonus(&solver.move_history, gold_drop, 10, true), 0);
+    solver.history_power = 0;
+    solver.note_history(gold_drop, 9, SHITATE);
+    // increment 9^0 = 1, log2 = 0, bonus 0 but recorded:
+    solver.note_history(gold_drop, 9, SHITATE);
+    assert_eq!(history_bonus(&solver.move_history, gold_drop, 10, true), 10);
 }

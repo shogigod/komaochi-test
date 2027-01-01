@@ -12,6 +12,15 @@
 //! -15.1%), 9,112,527 (5-8, -22.5% vs 11,763,693),
 //! 8,124,571 (held-out 9-16, -33.3% vs 12,175,440);
 //! 300/600/800 worse on scanned sets. Default 400.
+//! A5s ablation (arms weight[:flags], a/d/k/pN):
+//! probes 1-4: 400 exact 6,549,332; a-only 8,335,120,
+//! d-only 8,048,809, kind 5,496,839, p0 6,457,746,
+//! p1 5,669,214, p3 5,361,089, kind+p3 4,582,684
+//! (-30.0%); 600:kp3 4,564,735 but held-out 9-16
+//! 9,064,890 vs 400:kp3 7,933,854 (400: 8,124,571),
+//! probes 5-8 400:kp3 8,454,229 (400: 9,112,527).
+//! Combined 16: 20,970,767 vs 23,786,430 (-11.8%).
+//! Defaults: kind key, power 3, weight 400, both sides.
 //! Run: LEGACY_PROBE_N=4 cargo test --release --test
 //! legacy_probe_history -- --ignored --nocapture
 use komaochi_test::{MateSolver, Position, SearchOutcome};
@@ -43,23 +52,36 @@ fn legacy_probe_history() {
         .ok().and_then(|v| v.parse().ok()).unwrap_or(4);
     let offset: usize = std::env::var("LEGACY_PROBE_OFFSET")
         .ok().and_then(|v| v.parse().ok()).unwrap_or(0);
-    let weights: Vec<i32> = std::env::var("LEGACY_PROBE_HISTORY")
-        .unwrap_or_else(|_| "0,10,30,100".into())
-        .split(',').filter_map(|v| v.parse().ok()).collect();
-    for weight in weights {
+    // Arms: weight[:flags], flags a/d = attacker-/
+    // defender-only, k = kind key, pN = power N.
+    let arms: Vec<String> = std::env::var("LEGACY_PROBE_HISTORY")
+        .unwrap_or_else(|_| "0,400".into())
+        .split(',').map(str::to_string).collect();
+    for arm in arms {
+        let (weight, flags) = match arm.split_once(':') {
+            Some((w, f)) => (w.parse().unwrap_or(0), f.to_string()),
+            None => (arm.parse().unwrap_or(0), String::new()),
+        };
         let mut solver = MateSolver::new();
         solver.table_capacity = 4_194_304;
         solver.history_weight = weight;
+        if flags.contains('a') { solver.history_sides = 1; }
+        if flags.contains('d') { solver.history_sides = 2; }
+        if flags.contains('k') { solver.history_kind = true; }
+        if let Some(i) = flags.find('p') {
+            solver.history_power =
+                flags[i + 1..].parse().unwrap_or(2);
+        }
         let t = Instant::now();
         for (i, sfen) in SFENS.iter().skip(offset).take(n).enumerate() {
             let pos = Position::from_sfen(sfen).expect("sfen");
             let before = solver.nodes;
             let out = solver.prove_within(&pos, 10);
             assert_eq!(out, SearchOutcome::Disproven, "probe {i}");
-            eprintln!("  history={weight} probe={i} nodes={}",
+            eprintln!("  history={arm} probe={i} nodes={}",
                 solver.nodes - before);
         }
-        eprintln!("arm history={weight} n={n} offset={offset} \
+        eprintln!("arm history={arm} n={n} offset={offset} \
             nodes={} table_len={} secs={:.2}",
             solver.nodes, solver.table_len(),
             t.elapsed().as_secs_f64());

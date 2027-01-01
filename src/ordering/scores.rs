@@ -249,11 +249,23 @@ pub(crate) fn defender_score_cached(
 // History bonus: weight * floor(log2(count)) for count
 // >= 1, else 0. Saturating, so a very popular settling
 // move cannot flatten guide/best/anchor bonuses.
-pub(crate) fn history_bonus(history: &[[u32; 81]; 82], mv: Move, weight: i32) -> i32 {
+pub(crate) fn history_slot(mv: Move, kind_key: bool) -> usize {
+    if kind_key {
+        mv.kind() as usize * 2 + usize::from(mv.promote())
+    } else {
+        0
+    }
+}
+pub(crate) fn history_bonus(
+    history: &[[[u32; 81]; 82]; 18],
+    mv: Move,
+    weight: i32,
+    kind_key: bool,
+) -> i32 {
     if weight == 0 {
         return 0;
     }
-    let count = history[mv.from().unwrap_or(81)][mv.to()];
+    let count = history[history_slot(mv, kind_key)][mv.from().unwrap_or(81)][mv.to()];
     weight * (31 - count.leading_zeros() as i32).max(0)
 }
 // Defender ordering score: captures, distance from shitate pieces,

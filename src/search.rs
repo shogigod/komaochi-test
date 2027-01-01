@@ -10,9 +10,14 @@ impl MateSolver {
     // (ordering only; recorded even at weight 0 so a
     // weight change mid-search sees warm counts, at the
     // cost of one saturating add per settled node).
-    pub(crate) fn note_history(&mut self, mv: Move, depth: u32) {
-        let cell = &mut self.move_history[mv.from().unwrap_or(81)][mv.to()];
-        *cell = cell.saturating_add(depth * depth);
+    pub(crate) fn note_history(&mut self, mv: Move, depth: u32, turn: u8) {
+        let side = if turn == SHITATE { 1 } else { 2 };
+        if self.history_sides & side == 0 {
+            return;
+        }
+        let slot = crate::ordering::history_slot(mv, self.history_kind);
+        let cell = &mut self.move_history[slot][mv.from().unwrap_or(81)][mv.to()];
+        *cell = cell.saturating_add(depth.saturating_pow(self.history_power));
     }
     // Mate within `depth` plies, fresh path.
     pub(crate) fn mate_within_root(&mut self, pos: &Position, depth: u32) -> bool {
@@ -179,12 +184,12 @@ impl MateSolver {
                 result = true;
                 dirty = child_dirty;
                 best_mv = Some(mv);
-                self.note_history(mv, depth);
+                self.note_history(mv, depth, pos.turn);
                 break;
             }
             if pos.turn == UWATE && !child {
                 best_mv = Some(mv);
-                self.note_history(mv, depth);
+                self.note_history(mv, depth, pos.turn);
                 // One escape settles it: only that child's
                 // dirtiness can taint this bound.
                 result = false;
