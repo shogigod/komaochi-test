@@ -147,3 +147,36 @@ never a disproof.
 | kingset rewrite | 2027-01-01 | escape-destination set-cover (axis first, TT prefilter) + hand-dominance fallback pre-check + safe-d1 (>=7 uncovered neighbours; cover bound 6) + cross-depth TT; VM, TT main 512MiB / d2 128MiB, fresh checkpoint, depth plus mask5 probe; baseline at cd5f934 same config: d12 2,402,600 calls / 1.725 s / fallbacks 13,430, d14 18,920,001 / 12.857 s / fallbacks 154,517 (ratio 0.149) | 19-kingset-depth12-vm | disproven | disproven | 3,468,471 | 1.461 (1 run, VM) | 2,374,000 | fallbacks 146, dominance skips 4/4 |
 | kingset rewrite | 2027-01-01 | same; ablation d14: set-cover off 13.011 s / fallbacks 142,265, dominance off 10.117 s, safe-d1 off 9.931 s, cross-depth off 10.073 s / 28,747,607 calls | 19-kingset-depth14-vm | disproven | disproven | 27,407,765 | 9.849 (1 run, VM) | 2,783,000 | fallbacks 2,595 (ratio 0.000), dominance skips 150/150, evictions 479,226 |
 | kingset rewrite | 2027-01-01 | same; baseline all-flags-off same config: 137,531,380 calls / 129.350 s / fallbacks 1,352,044 (ratio 0.282) | 19-kingset-depth16-vm | disproven | disproven | 211,698,999 | 93.380 (1 run, VM) | 2,267,000 | fallbacks 29,553 (ratio 0.000), dominance skips 2,758/2,758, evictions 37,770,637 |
+
+## rem=19 candidate bench (formal, minutes scale)
+
+The exact-depth rows above measure only the King-Set
+probe itself; they never enter optimal enumeration, so
+the near-root candidate unit (return-to-5a bundle probe
+`w(B_M,17,{5a})`, then the main mate-within-18
+judgement) was unmeasured. `rem19-bench` measures that
+unit directly at one rem=19 node (root king move 5a4a),
+skipping the exact18 re-proof and the root probes:
+
+```bash
+CHECKPOINT=<copy of a warm checkpoint> \
+KINGSET_CKPT_SECS=3600 \
+STRATEGY_JSON=docs/strategy-20.json \
+./target/release/kingset 17 rem19-bench
+```
+
+Candidates default to `9g9f,8g8f,2h7h` (legal-move order
+head plus the strategy reply; override with
+`KINGSET_BENCH_CANDIDATES`). The TT stays warm across
+candidates, so later rows show incremental cost. Each
+row splits bundle vs main wall time, calls, and
+fallbacks, and reports the seeded upper bound when the
+strategy certificate already proves the child (the
+bundle probe still runs first, as in enumeration).
+Deadlines bound the run: `KINGSET_BENCH_TOTAL_SECS`
+(default 300) and `KINGSET_BENCH_CANDIDATE_SECS`
+(default 180). Expiry is reported as unknown, never a
+disproof, and stores no partial bound.
+
+Status: implemented, Mac numbers not yet measured; rows
+will be added here after the Mac run.
