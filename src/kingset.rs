@@ -66,7 +66,12 @@ impl KingSet {
             self.last_checkpoint_calls = self.stats.calls;
             self.last_checkpoint_time = std::time::Instant::now();
             eprintln!("kingset-progress calls={} fallbacks={} fallback_secs={:.1} tt_main={} tt_d2={} evictions={}", self.stats.calls, self.stats.fallbacks, self.stats.fallback_secs, self.tt.len, self.tt_d2.len, self.tt.evictions + self.tt_d2.evictions);
-            if let Err(e) = self.save_checkpoint() { eprintln!("kingset checkpoint save failed: {e}"); }
+            let save_t = std::time::Instant::now();
+            match self.save_checkpoint() {
+                Ok(()) => eprintln!("kingset-checkpoint saved calls={} secs={:.2}",
+                    self.stats.calls, save_t.elapsed().as_secs_f64()),
+                Err(e) => eprintln!("kingset checkpoint save failed: {e}"),
+            }
         }
         if d == 0 { self.stats.calls_by_d[0] += 1;
             return if ctx.pos.turn == UWATE { w0_mask(attack_occ(&ctx.pos, ctx.occ), ctx.occ, ctx.sk) & need } else { 0 }; }

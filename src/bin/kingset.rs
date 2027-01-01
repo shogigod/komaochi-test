@@ -49,9 +49,15 @@ fn main() {
         if m18 & bit(k) != 0 { eprintln!("exact18 proven: DTM<20, abort enumeration"); std::process::exit(3); }
         if count_dag {
             let path = std::env::args().nth(3).unwrap_or_else(|| "optimal-dag.json".into());
-            let mut out = BufWriter::with_capacity(1 << 20, std::fs::File::create(&path).expect("dag file"));
+            // Write to <path>.tmp, rename on success: a kill
+            // during the long enumeration/write never leaves
+            // a truncated file at the real path.
+            let tmp = format!("{path}.tmp");
+            let mut out = BufWriter::with_capacity(1 << 20, std::fs::File::create(&tmp).expect("dag tmp file"));
             let (lines, nodes, edges) = ks.write_optimal_dag_json(&start, 20, &mut out).expect("dag");
             out.flush().expect("flush");
+            drop(out);
+            std::fs::rename(&tmp, &path).expect("dag rename");
             eprintln!("optimal lines={lines} dag_nodes={nodes} dag_edges={edges} dag_file={path}");
             report("count-dag", &ks, t);
             ks.save_checkpoint().expect("checkpoint save");

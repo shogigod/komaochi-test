@@ -95,6 +95,36 @@
         assert_eq!(dp(&entries, &root, &mut HashMap::new()), dl);
     }
 
+    // Streaming DAG write: entries reach the writer during
+    // the walk (header flushed before the body), not in
+    // one buffered dump at the end.
+    #[test]
+    fn dag_write_streams_and_flushes() {
+        struct Counting { buf: Vec<u8>, flushes: usize, first_flush_len: usize }
+        impl Write for Counting {
+            fn write(&mut self, b: &[u8]) -> io::Result<usize> {
+                self.buf.extend_from_slice(b); Ok(b.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                if self.flushes == 0 { self.first_flush_len = self.buf.len(); }
+                self.flushes += 1; Ok(())
+            }
+        }
+        let pos = Position::from_sfen(
+            "4k4/4P4/2SP1PS2/3N1N3/9/9/9/9/4K4 w -").unwrap();
+        let mut ks = KingSet::new();
+        let mut w = Counting { buf: Vec::new(), flushes: 0, first_flush_len: 0 };
+        let (lines, nodes, edges) = ks.write_optimal_dag_json(&pos, 2, &mut w).unwrap();
+        let text = String::from_utf8(w.buf.clone()).unwrap();
+        eprintln!("fixture dag lines={lines} nodes={nodes} edges={edges} bytes={} flushes={}",
+            w.buf.len(), w.flushes);
+        assert!(w.flushes >= 2, "header + final flush");
+        assert!(w.first_flush_len < w.buf.len(), "header flushed before body");
+        assert!(text.starts_with(&format!(
+            "{{\"dtm\":2,\"lines\":\"{lines}\",\"nodes\":{nodes},\"edges\":{edges},\"dag\":{{")));
+        assert!(text.trim_end().ends_with("}}"));
+        assert_eq!(text.lines().count(), nodes + 2);
+    }
     #[test]
     fn proven_or_loud_outcomes() {
         assert!(proven_or_loud(SearchOutcome::Proven));
