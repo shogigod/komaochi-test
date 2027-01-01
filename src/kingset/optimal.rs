@@ -267,4 +267,6 @@ impl KingSet {
         out
     }
 }#[cfg(test)]
+mod rewrite_tests;
+#[cfg(test)]
 mod tests;
