@@ -23,16 +23,21 @@ impl Slot {
 }
 pub(crate) struct KingTt {
     slots: Vec<Slot>, pub(crate) len: usize, pub(crate) evictions: u64,
+    cross_depth: bool,
 }
 impl KingTt {
     /// Fixed table of at most `bytes` (power-of-two buckets).
-    pub(crate) fn with_bytes(bytes: usize) -> Self {
+    pub(crate) fn with_bytes(bytes: usize, cross_depth: bool) -> Self {
         let buckets = (bytes / 160).max(16);
-        Self { slots: vec![Slot::EMPTY; buckets * 4], len: 0, evictions: 0 }
+        Self { slots: vec![Slot::EMPTY; buckets * 4], len: 0, evictions: 0, cross_depth }
     }
     pub(crate) fn capacity_bytes(&self) -> usize { self.slots.len() * 40 }
     fn bucket(&self, key: (u64, u64), d: u8) -> usize {
-        let mut h = key.0 ^ key.1.rotate_left(23) ^ (d as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        // Cross-depth tables bucket by key alone so every
+        // depth entry for one board shares a bucket and a
+        // single probe sees all monotonic bounds.
+        let dmix = if self.cross_depth { 0 } else { (d as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15) };
+        let mut h = key.0 ^ key.1.rotate_left(23) ^ dmix;
         h ^= h >> 33; ((h as u128 * (self.slots.len() / 4) as u128) >> 64) as usize * 4
     }
     pub(crate) fn get(&self, key: (u64, u64), d: u8) -> Option<(u128, u128)> {
@@ -40,6 +45,18 @@ impl KingTt {
         self.slots[b..b + 4].iter()
             .find(|s| s.used() && s.w[0] == key.0 && s.w[1] == key.1 && s.d() == d)
             .map(|s| s.masks())
+    }
+    /// All depth entries for one key (cross-depth bucket).
+    pub(crate) fn get_all(&self, key: (u64, u64)) -> [(u8, u128, u128); 4] {
+        let b = self.bucket(key, 0);
+        let mut out = [(0u8, 0u128, 0u128); 4];
+        for (i, s) in self.slots[b..b + 4].iter().enumerate() {
+            if s.used() && s.w[0] == key.0 && s.w[1] == key.1 {
+                let (p, dis) = s.masks();
+                out[i] = (s.d(), p, dis);
+            }
+        }
+        out
     }
     pub(crate) fn store(&mut self, key: (u64, u64), d: u8, proven: u128, disproven: u128) {
         let b = self.bucket(key, d);

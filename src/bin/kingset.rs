@@ -10,11 +10,11 @@ fn env_mb(name: &str, default: usize) -> usize {
 }
 fn report(tag: &str, ks: &KingSet, t: Instant) {
     let (main, d2) = ks.tt_capacity_bytes();
-    eprintln!("{tag} calls={} tt_main={}/{}MiB tt_d2={}/{}MiB evictions={} fallbacks={} fallback_secs={:.3} fallback_ratio={:.3} legacy_max={} fallback_cache={} calls_by_d={:?} secs={:.3}",
+    eprintln!("{tag} calls={} tt_main={}/{}MiB tt_d2={}/{}MiB evictions={} fallbacks={} fallback_secs={:.3} fallback_ratio={:.3} legacy_max={} fallback_cache={} dominance={}/{} safe_d1_skips={} calls_by_d={:?} secs={:.3}",
         ks.stats.calls, ks.tt_len(), main >> 20, ks.tt_d2_len(), d2 >> 20,
         ks.tt_evictions(), ks.stats.fallbacks, ks.stats.fallback_secs,
         ks.stats.fallback_secs / t.elapsed().as_secs_f64().max(1e-9),
-        ks.legacy_table_max_entries(), ks.fallback_cache_len(),
+        ks.legacy_table_max_entries(), ks.fallback_cache_len(), ks.stats.dominance_skips, ks.stats.dominance_checks, ks.stats.safe_d1_skips,
         &ks.stats.calls_by_d[..21], t.elapsed().as_secs_f64());
 }
 fn main() {

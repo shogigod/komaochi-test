@@ -1,9 +1,9 @@
 //! King-Set solver: bare uwate king grouped by shitate board B
 //! canonical TT masks, capture fallback for candidates only.
-mod checkpoint; mod config; mod enum_state; mod optimal; mod tables; mod tt;
+mod checkpoint; mod config; mod enum_state; mod optimal; mod tables; mod tt; mod uwate;
 use crate::{FastBuildHasher, KING, MateSolver, Move, PAWN, Position, SHITATE, UWATE, apply, canonical_key, cell, cell_kind, cell_owner, cell_promoted, hash_after, hash_flip_turn, position_hash};
 use std::collections::HashMap;
-use tables::{ADJ, ALIGNED, BETWEEN, DIRS, GEO, RAY, STEP, attack_occ, attack_occ_t, dilate, occupied, shitate_moves, w0_mask};
+use tables::{ADJ, ALIGNED, BETWEEN, DIRS, GEO, RAY, STEP, attack_occ, attack_occ_t, dilate, occupied, safe_d1_mask, shitate_moves, w0_mask};
 use tt::KingTt;
 use config::Ctx;
 pub use config::{KingSetConfig, KingSetStats};
@@ -14,6 +14,7 @@ pub struct KingSet {
     checkpoint_interval: u64, last_checkpoint_calls: u64, last_checkpoint_time: std::time::Instant, checkpoint_secs: u64, fallback_cache_cap: usize,
     fallback_cache: HashMap<(u64, u64), (u32, i64), FastBuildHasher>, // key -> (ub proven, lb disproven)
     decompose_above: u32, move_pool: Vec<Vec<Move>>,
+    set_cover: bool, hand_dominance: bool, safe_d1: bool, cross_depth_tt: bool,
     pub stats: KingSetStats,
     legacy: MateSolver,
 }
@@ -22,12 +23,18 @@ impl KingSet {
     pub fn with_config(cfg: KingSetConfig) -> Self {
         let mut legacy = MateSolver::new();
         legacy.table_capacity = cfg.legacy_table_capacity; legacy.sync_table_capacity();
-        Self { tt: KingTt::with_bytes(cfg.main_tt_bytes),
-            tt_d2: KingTt::with_bytes(cfg.d2_tt_bytes),
+        let env_flag = |name: &str, default: bool| std::env::var(name)
+            .map(|v| v != "0").unwrap_or(default);
+        Self { tt: KingTt::with_bytes(cfg.main_tt_bytes, env_flag("KINGSET_CROSS_DEPTH_TT", cfg.cross_depth_tt)),
+            tt_d2: KingTt::with_bytes(cfg.d2_tt_bytes, false),
             checkpoint_path: None, checkpoint_interval: 0, last_checkpoint_calls: 0, last_checkpoint_time: std::time::Instant::now(), checkpoint_secs: cfg.checkpoint_secs.max(1),
             fallback_cache: HashMap::default(), fallback_cache_cap: cfg.fallback_cache_cap,
-            decompose_above: std::env::var("KINGSET_DECOMPOSE_ABOVE").ok().and_then(|v| v.parse().ok()).unwrap_or(12),
-            move_pool: vec![Vec::new(); 32], stats: KingSetStats::default(), legacy }
+            decompose_above: std::env::var("KINGSET_DECOMPOSE_ABOVE").ok().and_then(|v| v.parse().ok()).unwrap_or(u32::MAX),
+            move_pool: vec![Vec::new(); 32], stats: KingSetStats::default(), legacy,
+            set_cover: env_flag("KINGSET_SET_COVER", cfg.set_cover),
+            hand_dominance: env_flag("KINGSET_HAND_DOMINANCE", cfg.hand_dominance),
+            safe_d1: env_flag("KINGSET_SAFE_D1", cfg.safe_d1),
+            cross_depth_tt: env_flag("KINGSET_CROSS_DEPTH_TT", cfg.cross_depth_tt) }
     }
     pub fn tt_len(&self) -> usize { self.tt.len }
     pub fn tt_d2_len(&self) -> usize { self.tt_d2.len }
@@ -75,8 +82,22 @@ impl KingSet {
         let key = if flipped { ctx.hash.mirror } else { ctx.hash.normal };
         let need_c = if flipped { mirror_mask(need) } else { need };
         let mut proven_c = 0u128; let mut disproven_c = 0u128;
-        let hit = if d == 1 { None } else if d == 2 { self.tt_d2.get(key, d as u8) } else { self.tt.get(key, d as u8) };
-        if let Some((p, dis)) = hit { proven_c |= p; disproven_c |= dis; }
+        if d == 2 {
+            if let Some((p, dis)) = self.tt_d2.get(key, d as u8) { proven_c |= p; disproven_c |= dis; }
+        } else if d >= 3 {
+            if self.cross_depth_tt {
+                // Monotonic reuse: proven within d'<=d is
+                // proven within d; disproven within d'>=d is
+                // disproven within d. Same key = same board
+                // and turn, so parity is already pinned.
+                for (ed, p, dis) in self.tt.get_all(key) {
+                    if (ed as u32) <= d { proven_c |= p; }
+                    if (ed as u32) >= d { disproven_c |= dis; }
+                }
+            } else if let Some((p, dis)) = self.tt.get(key, d as u8) {
+                proven_c |= p; disproven_c |= dis;
+            }
+        }
         proven_c &= need_c; disproven_c &= need_c & !proven_c;
         let remaining_c = need_c & !proven_c & !disproven_c;
         if remaining_c == 0 {
@@ -121,8 +142,14 @@ impl KingSet {
     }
     /// Bulk mate-in-1 for all need squares: no d=0 recursion/TT.
     fn w_shitate1(&mut self, ctx: Ctx, need: u128) -> u128 {
-        let moves = self.sorted_moves(&ctx, 1, need);
         let atk_parent = if ctx.atk_valid { ctx.atk } else { attack_occ(&ctx.pos, ctx.occ) };
+        let need = if self.safe_d1 {
+            let safe = safe_d1_mask(&ctx.pos, ctx.occ, atk_parent, ctx.sk, need);
+            self.stats.safe_d1_skips += (safe & need).count_ones() as u64;
+            need & !safe
+        } else { need };
+        if need == 0 { return 0; }
+        let moves = self.sorted_moves(&ctx, 1, need);
         let free_parent = ALL81 & !(atk_parent | if ctx.sk < 81 { bit(ctx.sk) } else { 0 });
         let mut esc_list = [(0usize, 0u128); 4]; let mut n_esc = 0usize;
         if need.count_ones() <= 4 { let mut x = need;
@@ -155,115 +182,6 @@ impl KingSet {
         }
         self.move_pool[1] = moves;
         proven & need
-    }
-    fn w_uwate(&mut self, ctx: Ctx, d: u32, need: u128) -> u128 {
-        let atk = if ctx.atk_valid { ctx.atk } else { attack_occ(&ctx.pos, ctx.occ) };
-        let adj_sk = if ctx.sk < 81 { ADJ[ctx.sk] | bit(ctx.sk) } else { 0 };
-        let dests = ALL81 & !ctx.occ & !atk & !adj_sk;
-        let child_need = dilate(need) & dests;
-        let child_proven = if child_need != 0 {
-            let mut child = ctx; child.pos.turn = SHITATE;
-            child.hash = hash_flip_turn(ctx.hash); child.atk = atk; child.atk_valid = true;
-            self.w_node(child, d - 1, child_need)
-        } else { 0 };
-        let mut candidate = 0u128; let mut x = need;
-        while x != 0 { let k = x.trailing_zeros() as usize; x &= x - 1;
-            if ADJ[k] & dests & !child_proven == 0 { candidate |= bit(k); } }
-        if candidate == 0 { return 0; }
-        let undefended = ctx.occ & !atk & !adj_sk;
-        let mut y = undefended;
-        while y != 0 { let c = y.trailing_zeros() as usize; y &= y - 1;
-            if candidate & ADJ[c] == 0 || cell_kind(ctx.pos.board[c]) == KING { continue; }
-            let mut pos = ctx.pos; let kind = cell_kind(pos.board[c]);
-            pos.board[c] = cell(KING, UWATE, false);
-            pos.hands[UWATE as usize][(kind - 1) as usize] += 1; pos.turn = SHITATE;
-            let cache_key = canonical_key(position_hash(&pos));
-            let bound = d - 1;
-            let cached = self.fallback_cache.get(&cache_key).copied()
-                .and_then(|(ub, lb)| if bound >= ub { Some(true) }
-                    else if (bound as i64) <= lb { Some(false) } else { None });
-            let proven = if let Some(v) = cached { v }
-            else if d == 2 {
-                self.stats.fallbacks += 1;
-                let ft = std::time::Instant::now();
-                let v = self.fallback_mate1(ctx, c, kind);
-                self.stats.fallback_secs += ft.elapsed().as_secs_f64();
-                let v = match v { Some(v) => v, None =>
-                    optimal::proven_or_loud(self.legacy.prove_within_loaded(&pos, 1)) };
-                self.fallback_record(cache_key, bound, v); v
-            } else {
-                self.stats.fallbacks += 1;
-                // Deep fallbacks dominate wall time and are
-                // invisible to kingset-progress; log both ends
-                // so a stall inside one is attributable.
-                if bound >= 7 { eprintln!("fallback-start bound={bound} fallbacks={} calls={} sfen={}", self.stats.fallbacks, self.stats.calls, pos.to_sfen()); }
-                let ft = std::time::Instant::now(); let ln = self.legacy.nodes;
-                let v = optimal::proven_or_loud(self.legacy.prove_within_loaded(&pos, d - 1));
-                self.stats.fallback_secs += ft.elapsed().as_secs_f64();
-                if bound >= 7 { eprintln!("fallback-end bound={bound} proven={v} secs={:.1} legacy_nodes={}", ft.elapsed().as_secs_f64(), self.legacy.nodes - ln); }
-                self.fallback_record(cache_key, bound, v); v };
-            if !proven { candidate &= !ADJ[c]; if candidate == 0 { break; } }
-        }
-        candidate & need
-    }
-    /// Exact mate-in-1 after uwate captures on c (hand = {kind}):
-    /// bulk d1 plus drop defence. None = delegate to legacy
-    /// (possible uchifuzume drop defence).
-    fn fallback_mate1(&mut self, ctx: Ctx, c: usize, kind: u8) -> Option<bool> {
-        let mut b = ctx.pos; b.board[c] = 0; b.turn = SHITATE;
-        let occ_b = ctx.occ & !bit(c);
-        let bctx = Ctx { pos: b, hash: ctx.hash, occ: occ_b, sk: ctx.sk, atk: 0, atk_valid: false };
-        let atk_parent = attack_occ(&b, occ_b);
-        let free_parent = ALL81 & !(atk_parent | if ctx.sk < 81 { bit(ctx.sk) } else { 0 });
-        let dead_mask = match kind { 1 | 2 => ALL81 << 72, 3 => ALL81 << 63, _ => 0 } & ALL81;
-        let mut moves = std::mem::take(&mut self.move_pool[0]);
-        shitate_moves(&b, occ_b, &mut moves);
-        let mut result = Some(false);
-        for mv in &moves {
-            let prom = mv.promote() || mv.from().is_some_and(|f| cell_promoted(b.board[f]));
-            let mut covered = GEO[mv.kind() as usize][prom as usize][mv.to()] | bit(mv.to());
-            if let Some(from) = mv.from() { covered |= ALIGNED[from]; }
-            if ADJ[c] & free_parent & !covered != 0 { continue; }
-            if self.legal_k(&bctx, *mv, bit(c)) == 0 { continue; }
-            if mv.from().is_none() && mv.kind() == PAWN && mv.to() == c + 9 { continue; }
-            let child = apply(&b, *mv);
-            let mut occ = occ_b | bit(mv.to());
-            if let Some(from) = mv.from() { occ &= !bit(from); }
-            let sk_child = if mv.kind() == KING { mv.to() } else { ctx.sk };
-            let atk_child = attack_occ_t(&child, occ, ADJ[c] | bit(c));
-            if w0_mask(atk_child, occ, sk_child) & bit(c) == 0 { continue; }
-            // King trapped; drop defence may still save uwate.
-            let empties = ALL81 & !occ & !bit(c);
-            let drop_squares = if atk_child & bit(c) == 0 {
-                empties & !dead_mask
-            } else {
-                // Block a single sliding checker, or no defence.
-                let mut block = 0u128; let mut checkers = 0;
-                let mut x = occ;
-                while x != 0 { let s = x.trailing_zeros() as usize; x &= x - 1;
-                    let cellv = child.board[s]; if cell_owner(cellv) != SHITATE { continue; }
-                    let (k2, p2) = (cell_kind(cellv) as usize, cell_promoted(cellv) as usize);
-                    if GEO[k2][p2][s] & bit(c) == 0 { continue; }
-                    let mut patk = STEP[k2][p2][s];
-                    let dirs: &[usize] = match (k2, p2) {
-                        (2, 0) => &[1], (6, _) => &[0, 2, 5, 7], (7, _) => &[1, 3, 4, 6], _ => &[] };
-                    for &dir in dirs { let ray = RAY[dir][s]; let blockers = ray & (occ | bit(c));
-                        patk |= if blockers == 0 { ray } else {
-                            let blk = if DIRS[dir].1 > 0 || (DIRS[dir].1 == 0 && DIRS[dir].0 > 0) {
-                                blockers.trailing_zeros() as usize
-                            } else { 127 - blockers.leading_zeros() as usize };
-                            ray ^ RAY[dir][blk] }; }
-                    if patk & bit(c) != 0 { checkers += 1; block |= BETWEEN[s][c]; } }
-                if checkers == 1 { block & empties & !dead_mask } else { 0 }
-            };
-            if drop_squares == 0 { result = Some(true); break; }
-            // Pawn drop checking the shitate king might be
-            // uchifuzume (illegal defence): delegate that case.
-            if kind == PAWN && sk_child >= 9 && sk_child < 81 && drop_squares & bit(sk_child - 9) != 0
-                && ADJ[sk_child] & !occ & !ADJ[c] == 0 { result = None; break; }
-        }
-        self.move_pool[0] = moves;
-        result
     }
     fn w_shitate(&mut self, ctx: Ctx, d: u32, need: u128) -> u128 {
         let moves = self.sorted_moves(&ctx, d, need);

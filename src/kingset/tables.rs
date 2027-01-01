@@ -181,3 +181,50 @@ const fn build_aligned() -> [u128; 81] {
             if df == 0 || dr == 0 || df.abs() == dr.abs() { t[a] |= 1u128 << b; } b += 1; }
         a += 1; } t
 }
+
+/// Squares a shitate slider would newly attack if the
+/// first blocker on its ray moved away: the ray beyond
+/// that blocker. A single shitate move can newly cover
+/// adjacent king squares only via the moved piece's
+/// landing square and attacks from it, plus this
+/// discovered set; every other attack change removes
+/// coverage (landing piece blocks sliders, origin
+/// attacks vanish).
+pub(crate) fn possible_discovered(b: &Position, occ: u128) -> u128 {
+    let mut out = 0u128; let mut x = occ;
+    while x != 0 { let s = x.trailing_zeros() as usize; x &= x - 1;
+        let c = b.board[s]; if cell_owner(c) != SHITATE { continue; }
+        let (kind, prom) = (cell_kind(c) as usize, cell_promoted(c) as usize);
+        let dirs: &[usize] = match (kind, prom) {
+            (2, 0) => &[1], (6, _) => &[0, 2, 5, 7], (7, _) => &[1, 3, 4, 6], _ => &[] };
+        for &d in dirs { let ray = RAY[d][s]; let blockers = ray & occ;
+            if blockers != 0 {
+                let blk = if DIRS[d].1 > 0 || (DIRS[d].1 == 0 && DIRS[d].0 > 0) {
+                    blockers.trailing_zeros() as usize
+                } else { 127 - blockers.leading_zeros() as usize };
+                out |= RAY[d][blk];
+            } }
+    }
+    out
+}
+
+/// Mate-in-1 safe squares: one shitate move covers at
+/// most 6 squares of ADJ[k] through its landing square
+/// and attacks from it (a dragon landing orthogonally
+/// adjacent to k attains 6; exhaustively pinned by test
+/// over every kind/promotion/landing square), so a king
+/// square with >=7 adjacent squares that are empty,
+/// unattacked, not the shitate king, and outside the
+/// discovered set cannot be mated in 1.
+pub(crate) fn safe_d1_mask(b: &Position, occ: u128, atk: u128, sk: usize, need: u128) -> u128 {
+    let free = ALL81 & !(occ | atk | if sk < 81 { bit(sk) } else { 0 });
+    let mut cand = 0u128; let mut x = need;
+    while x != 0 { let k = x.trailing_zeros() as usize; x &= x - 1;
+        if (ADJ[k] & free).count_ones() >= 7 { cand |= bit(k); } }
+    if cand == 0 { return 0; }
+    let free = free & !possible_discovered(b, occ);
+    let mut out = 0u128; let mut x = cand;
+    while x != 0 { let k = x.trailing_zeros() as usize; x &= x - 1;
+        if (ADJ[k] & free).count_ones() >= 7 { out |= bit(k); } }
+    out
+}

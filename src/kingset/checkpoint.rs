@@ -9,11 +9,13 @@ use std::io::{self, BufReader, BufWriter, Read, Write};
 const MAGIC: &[u8; 8] = b"KSCHK002";
 const MAGIC_V1: &[u8; 8] = b"KSCHK001";
 // Algorithm version: bump when bound semantics change.
+// v3 = cross-depth TT bucket placement (key-only hash);
+// older files would probe wrong buckets, refused.
 // v2 = Unknown never cached as disproven (A3c). v1 files
 // load with a warning: Unknown was unreachable in the
 // production path (unlimited legacy solver), so v1
 // bounds stand, but the reuse is never silent.
-const ALGO_VERSION: u32 = 2;
+const ALGO_VERSION: u32 = 3;
 impl KingSet {
     pub(crate) fn fallback_record(&mut self, key: (u64, u64), bound: u32, proven: bool) {
         // Bounded memo: past the cap, new keys are dropped
@@ -108,7 +110,9 @@ impl KingSet {
             }
             28usize
         } else if &magic == MAGIC_V1 {
-            eprintln!("kingset checkpoint WARNING: v1 file (pre-Unknown-fix);                        bounds reused because Unknown was unreachable in that path");
+            return Err(io::Error::new(io::ErrorKind::InvalidData,
+                "kingset checkpoint v1 predates cross-depth TT placement; refusing reuse"));
+        } else if false {
             24usize
         } else {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "bad kingset checkpoint magic"));
@@ -203,7 +207,7 @@ mod tests {
     fn fallback_cap_and_legacy_sync() {
         let cfg = KingSetConfig {
             main_tt_bytes: 160 * 64, d2_tt_bytes: 160 * 64,
-            legacy_table_capacity: 4_194_304, fallback_cache_cap: 10, checkpoint_secs: 120,
+            legacy_table_capacity: 4_194_304, fallback_cache_cap: 10, checkpoint_secs: 120, set_cover: true, hand_dominance: true, safe_d1: true, cross_depth_tt: true,
         };
         let mut ks = KingSet::with_config(cfg);
         assert_eq!(ks.legacy_table_max_entries(), 4_194_304);
@@ -219,7 +223,7 @@ mod tests {
     fn checkpoint_algo_version() {
         let cfg = KingSetConfig {
             main_tt_bytes: 160 * 64, d2_tt_bytes: 160 * 64,
-            legacy_table_capacity: 4096, fallback_cache_cap: 10, checkpoint_secs: 120,
+            legacy_table_capacity: 4096, fallback_cache_cap: 10, checkpoint_secs: 120, set_cover: true, hand_dominance: true, safe_d1: true, cross_depth_tt: true,
         };
         let base = std::env::temp_dir()
             .join(format!("kschk-ver-{}", std::process::id()));
@@ -229,7 +233,7 @@ mod tests {
         ks.save_checkpoint().unwrap();
         let bytes = std::fs::read(&base).unwrap();
         assert_eq!(&bytes[..8], b"KSCHK002");
-        assert_eq!(u32::from_le_bytes(bytes[8..12].try_into().unwrap()), 2);
+        assert_eq!(u32::from_le_bytes(bytes[8..12].try_into().unwrap()), 3);
         let mut ks2 = KingSet::with_config(cfg);
         ks2.set_checkpoint(base.clone(), 0);
         assert!(ks2.load_checkpoint().unwrap());
@@ -240,8 +244,7 @@ mod tests {
         std::fs::write(&base, &v1).unwrap();
         let mut ks3 = KingSet::with_config(cfg);
         ks3.set_checkpoint(base.clone(), 0);
-        assert!(ks3.load_checkpoint().unwrap(), "v1 loads with warning");
-        assert_eq!(ks3.fallback_cache_len(), 1);
+        assert!(ks3.load_checkpoint().is_err(), "v1 refused: TT placement changed");
         // Future version refuses reuse loudly.
         let mut bad = bytes.clone();
         bad[8] = 99;
@@ -258,7 +261,7 @@ mod tests {
     fn legacy_checkpoint_wiring() {
         let cfg = KingSetConfig {
             main_tt_bytes: 160 * 64, d2_tt_bytes: 160 * 64,
-            legacy_table_capacity: 4096, fallback_cache_cap: 10, checkpoint_secs: 120,
+            legacy_table_capacity: 4096, fallback_cache_cap: 10, checkpoint_secs: 120, set_cover: true, hand_dominance: true, safe_d1: true, cross_depth_tt: true,
         };
         let base = std::env::temp_dir()
             .join(format!("kschk-legacy-{}", std::process::id()));
