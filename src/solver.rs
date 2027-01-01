@@ -123,6 +123,15 @@ pub struct MateSolver {
     // Last two settling moves per remaining depth.
     pub killer_weight: i32,
     pub(crate) killers: [[Option<Move>; 2]; 64],
+    // Counter-move (continuation) history weight
+    // (ordering only; 0 = off). Settling replies are
+    // recorded against the previous move in a hashed
+    // 2^18-cell table (collisions only blur ordering);
+    // bonus is weight * log2(count), increment
+    // depth^history_power like move history.
+    pub counter_weight: i32,
+    pub(crate) counter_history: Box<[u32; 262_144]>,
+    pub(crate) prev_moves: Vec<Move>,
     pub(crate) move_history: Box<[[[u32; 81]; 82]; 18]>,
     pub mate1_stats: (u64, u64),
     pub(crate) last_checkpoint_nodes: u64,
@@ -177,6 +186,9 @@ impl MateSolver {
             history_kind: true,
             killer_weight: 0,
             killers: [[None; 2]; 64],
+            counter_weight: 0,
+            counter_history: Box::new([0; 262_144]),
+            prev_moves: Vec::new(),
             move_history: Box::new([[[0; 81]; 82]; 18]),
             mate1_stats: (0, 0),
             last_checkpoint_nodes: 0,

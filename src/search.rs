@@ -17,6 +17,10 @@ impl MateSolver {
         if self.history_sides & side == 0 {
             return;
         }
+        if let Some(&prev) = self.prev_moves.last() {
+            let cell = &mut self.counter_history[crate::ordering::counter_index(prev, mv)];
+            *cell = cell.saturating_add(depth.saturating_pow(self.history_power));
+        }
         let slot = crate::ordering::history_slot(mv, self.history_kind);
         let cell = &mut self.move_history[slot][mv.from().unwrap_or(81)][mv.to()];
         *cell = cell.saturating_add(depth.saturating_pow(self.history_power));
@@ -180,8 +184,10 @@ impl MateSolver {
             } else {
                 hash_after(pos, mv, hash)
             };
+            self.prev_moves.push(mv);
             let (child, child_dirty) =
                 self.mate_within(&next, child_hash, next_kings, depth - 1, path);
+            self.prev_moves.pop();
             if pos.turn == SHITATE && child {
                 result = true;
                 dirty = child_dirty;

@@ -4,8 +4,10 @@ use crate::{
     KING, MateSolver, Move, PosHash, Position, SHITATE, UWATE, apply, attacker_relevant, sq,
 };
 
+mod counter;
 mod scores;
 pub use scores::allows_defender_capture;
+pub(crate) use counter::{counter_bonus, counter_index};
 pub(crate) use scores::{
     attacker_score, defender_base, defender_score, defender_score_cached, exact_attacker_score,
     history_bonus, history_slot, killer_bonus,
@@ -19,9 +21,8 @@ pub(crate) fn same_move(a: Move, b: Move) -> bool {
         && (a.from().is_some() || a.kind() == b.kind())
 }
 impl MateSolver {
-    // Guide move for this shitate ply: shitate move k sits at
-    // path 2k (uwate root) or 2k-1 (shitate root); subtree
-    // re-searches may misalign it, still sound (ordering only).
+    // Guide move for this shitate ply (path 2k or 2k-1);
+    // subtree re-searches may misalign it, still sound.
     pub(crate) fn guide_move(&self, path: &[(u64, u64)]) -> Option<Move> {
         let guide = if self.root_turn == SHITATE {
             path.len().saturating_sub(1) / 2
@@ -30,10 +31,8 @@ impl MateSolver {
         };
         self.guide_moves.get(guide + self.guide_offset).copied()
     }
-    // Children with ordering scores, best first for the mover,
-    // with the hard strategy-class filters (attacker
-    // restriction, no defender capture) applied before any
-    // candidate truncation.
+    // Children with ordering scores, best first for the
+    // mover; hard strategy-class filters apply first.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn order_children(
         &self,
@@ -271,7 +270,7 @@ impl MateSolver {
                 // (seed, position, move), strong enough to
                 // reorder near-ties, far below guide, best,
                 // and axis bonuses. Seed 0 is serial order.
-                let score = score + history_bonus(&self.move_history, mv, self.history_weight, self.history_kind) + killer_bonus(&self.killers, depth, mv, self.killer_weight);
+                let score = score + history_bonus(&self.move_history, mv, self.history_weight, self.history_kind) + killer_bonus(&self.killers, depth, mv, self.killer_weight) + counter_bonus(&self.counter_history, self.prev_moves.last().copied(), mv, self.counter_weight);
                 let score = if self.order_seed == 0 {
                     score
                 } else {

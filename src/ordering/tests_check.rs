@@ -120,3 +120,19 @@ fn killer_bonus_latest_full_previous_half() {
     assert_eq!(killer_bonus(&solver.killers, 5, b, 1000), 0);
     assert_eq!(killer_bonus(&solver.killers, 6, b, 0), 0);
 }
+
+#[test]
+fn counter_bonus_keyed_by_previous_move() {
+    use super::counter::counter_bonus;
+    use crate::{Move, PAWN, SHITATE};
+    let prev = Move::new(None, 40, PAWN, false);
+    let reply = Move::new(None, 41, PAWN, false);
+    let mut solver = MateSolver::new();
+    solver.history_power = 2;
+    solver.prev_moves.push(prev);
+    solver.note_history(reply, 4, SHITATE);
+    // increment 4^2 = 16, log2 = 4, bonus 40 at weight 10.
+    assert_eq!(counter_bonus(&solver.counter_history, Some(prev), reply, 10), 40);
+    assert_eq!(counter_bonus(&solver.counter_history, None, reply, 10), 0);
+    assert_eq!(counter_bonus(&solver.counter_history, Some(prev), reply, 0), 0);
+}
