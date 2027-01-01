@@ -97,13 +97,13 @@ STRATEGY_LINES.forEach(line=>{
   const button=document.createElement("button");
   button.textContent=line;
   button.onclick=()=>select("19", line.split(" "),
-    "19-piece handicap: representative 20-ply line against the fixed SHITATE certificate strategy, first UWATE move "+line.split(" ")[0]+". One of 1,619,897 such lines.",
+    "19-piece handicap: representative 20-ply line against the fixed SHITATE certificate strategy, first UWATE move "+line.split(" ")[0]+". One of 1,619,897 such lines. The both-sides-optimal lines are not yet known; this line is not claimed to be one of them.",
     button);
   li.appendChild(button);
   document.getElementById("strategy-lines").appendChild(li);
 });
 document.getElementById("line-19").onclick=()=>select("19", line19,
-  "19-piece handicap: one longest line of the certificate, 20 plies to checkmate. The certificate, not this line, is the proof.",
+  "19-piece handicap: one 20-ply line against the fixed SHITATE certificate strategy. The both-sides-optimal lines are not yet known; this line is not claimed to be one of them.",
   null);
 document.getElementById("prev").onclick=()=>{ if(ply>0) ply--; render(); };
 document.getElementById("next").onclick=()=>{ if(ply<moves.length) ply++; render(); };

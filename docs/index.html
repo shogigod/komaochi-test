@@ -28,8 +28,9 @@
 </head>
 <body>
 <h1>Handicap shogi</h1>
-<p id="replay-label">19-piece handicap: one longest line of the certificate,
-20 plies to checkmate. The certificate, not this line, is the proof.</p>
+<p id="replay-label">19-piece handicap: one 20-ply line against the fixed
+SHITATE certificate strategy. The both-sides-optimal lines are not
+yet known; this line is not claimed to be one of them.</p>
 <p id="hands-uwate"></p>
 <div id="board"></div>
 <p id="hands-shitate"></p>
@@ -40,10 +41,11 @@
 <h2>19-piece handicap (bare king): DTM = 20</h2>
 <p>UWATE (bare king) moves first, as in standard handicap shogi.
 DTM &gt; 18 by exact search over all legal moves
-(639,469,883 nodes). DTM &le; 20 by a complete strategy
+(King-Set solver, 767,501,622 calls). DTM &le; 20 by a complete strategy
 certificate covering every UWATE reply, independently verified.</p>
-<p><button id="line-19">Replay the 19-piece longest line</button></p>
-<h3>All 20-ply lines against the known SHITATE strategy: 1,619,897</h3>
+<p><button id="line-19">Replay one 19-piece certificate-strategy line</button></p>
+<h3>All 20-ply lines against the fixed SHITATE certificate strategy
+(not the both-sides-optimal set): 1,619,897</h3>
 <p>SHITATE is fixed to the known 241-entry certificate strategy and
 UWATE branches over every legal reply. Every branch checkmates:
 1,944 lines in 12 plies, 38,478 in 18 plies, and 1,619,897 in
@@ -66,7 +68,8 @@ to be fastest at every position.</p>
 Regenerate the complete list, one line per row, from the repository:</p>
 <p><code>CHECKPOINT="$HOME/komaochi-strategy-lines.ckpt" STRATEGY=docs/strategy-20.json STRATEGY_LINES=1 DTM=20 cargo run --release --bin optimal &gt; lines-20.txt</code></p>
 <p>One representative 20-ply line per first UWATE move, each
-replayable on the board above:</p>
+replayable on the board above. None is claimed to be
+both-sides-optimal:</p>
 <ol id="strategy-lines"></ol>
 <p><a href="https://github.com/shogigod/komaochi-test/discussions/1">Discussion: results and pitfalls</a> |
 <a href="https://github.com/shogigod/komaochi-test">Repository</a></p>
