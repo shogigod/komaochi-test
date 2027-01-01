@@ -67,3 +67,33 @@ fn guide_orders_inside_candidate_set() {
     solver.guide_moves = vec![crate::Move::from_usi("1a1b").unwrap()];
     assert_eq!(order(&solver), plain);
 }
+
+// Cached defender score equals the plain form on every
+// legal move of a hand-pawn probe position (king moves,
+// pawn push, pawn drops): the hoist must not reorder.
+#[test]
+fn defender_score_cached_matches_plain() {
+    use crate::ordering::scores::{defender_base, defender_score, defender_score_cached};
+    use crate::{Position, SHITATE, cell_owner, file_of, rank_of};
+    let pos = Position::from_sfen(
+        "6+B2/9/9/9/9/P3k4/1PPP1PPPP/7RL/LNSGKGSN1 w p",
+    )
+    .unwrap();
+    let king = pos.king_squares()[crate::UWATE as usize];
+    let squares: Vec<(usize, i32, i32)> = pos
+        .board
+        .iter()
+        .enumerate()
+        .filter(|&(_, &c)| c != 0 && cell_owner(c) == SHITATE)
+        .map(|(s, _)| (s, file_of(s), rank_of(s)))
+        .collect();
+    let base = defender_base(&squares, king);
+    for mv in legal_moves(&pos) {
+        assert_eq!(
+            defender_score_cached(&pos, mv, &squares, king, base.as_ref()),
+            defender_score(&pos, mv, &squares, king),
+            "move {}",
+            mv.to_usi()
+        );
+    }
+}

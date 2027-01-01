@@ -89,6 +89,73 @@ pub(crate) fn attacker_score(
     }
     score
 }
+// Per-node defender-score constants at the king's current
+// square: nearest/second-nearest shitate distance (so a
+// capture excluding the nearest piece still resolves) and
+// mobility. Non-king defender moves (pawn pushes/drops in
+// the hand-pawn subtree) all share these; recomputing the
+// shitate-squares loop per move was pure repetition.
+pub(crate) struct DefenderBase {
+    nearest: i32,
+    nearest_sq: usize,
+    second: i32,
+    mobility: i32,
+}
+pub(crate) fn defender_base(
+    shitate_squares: &[(usize, i32, i32)],
+    king: Option<usize>,
+) -> Option<DefenderBase> {
+    let k = king?;
+    let (kf, kr) = (file_of(k), rank_of(k));
+    let (mut nearest, mut nearest_sq, mut second) = (18, usize::MAX, 18);
+    for &(s, sf, sr) in shitate_squares {
+        let dist = (sf - kf).abs() + (sr - kr).abs();
+        if dist < nearest {
+            second = nearest;
+            nearest = dist;
+            nearest_sq = s;
+        } else if dist < second {
+            second = dist;
+        }
+    }
+    let mut mobility = 0;
+    for df in -1..=1 {
+        for dr in -1..=1 {
+            if (df, dr) != (0, 0) && on_board(kf + df, kr + dr) {
+                mobility += 5;
+            }
+        }
+    }
+    Some(DefenderBase {
+        nearest,
+        nearest_sq,
+        second,
+        mobility,
+    })
+}
+// defender_score with the per-node base for non-king moves;
+// identical values, king moves fall through to the full form.
+pub(crate) fn defender_score_cached(
+    pos: &Position,
+    mv: Move,
+    shitate_squares: &[(usize, i32, i32)],
+    king: Option<usize>,
+    base: Option<&DefenderBase>,
+) -> i32 {
+    let Some(base) = base.filter(|_| mv.kind() != KING) else {
+        return defender_score(pos, mv, shitate_squares, king);
+    };
+    let mut score = 0;
+    if pos.board[mv.to()] != 0 {
+        score += 500 + cell_kind(pos.board[mv.to()]) as i32 * 20;
+    }
+    let nearest = if mv.to() == base.nearest_sq {
+        base.second
+    } else {
+        base.nearest
+    };
+    score + nearest * 20 + base.mobility
+}
 // Defender ordering score: captures, distance from shitate pieces,
 // and king mobility first, so an escape is found early.
 pub(crate) fn defender_score(

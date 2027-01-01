@@ -7,7 +7,7 @@ use crate::{
 
 mod scores;
 pub use scores::allows_defender_capture;
-pub(crate) use scores::{attacker_score, defender_score};
+pub(crate) use scores::{attacker_score, defender_base, defender_score, defender_score_cached};
 // Same move for guide/best matching: origin, destination,
 // promotion, and kind for drops (origin fixes the kind).
 pub(crate) fn same_move(a: Move, b: Move) -> bool {
@@ -140,6 +140,27 @@ impl MateSolver {
                 }
             }
         } else {
+            // Per-node lookups hoisted out of the move loop:
+            // the guide index depends only on path, and the
+            // strategy hint hashes the whole position (81
+            // board bytes) -- per move that hash ran even
+            // when the hint map was empty, as in the legacy
+            // solver inside king-set enumeration.
+            let guide = if pos.turn == SHITATE {
+                self.guide_move(path)
+            } else {
+                None
+            };
+            let hint = if pos.turn == SHITATE && !self.strategy_hint.is_empty() {
+                self.strategy_hint.get(pos).copied()
+            } else {
+                None
+            };
+            let base = if pos.turn == UWATE {
+                defender_base(&shitate_squares[..n_shitate], king)
+            } else {
+                None
+            };
             for &mv in moves {
                 let score = if pos.turn == SHITATE {
                     // Exact disproof explores every attacker move,
@@ -148,16 +169,12 @@ impl MateSolver {
                     // attacker score cost more than it saved.
                     let mut score = 0;
                     // Guide move for this shitate ply first.
-                    if self.guide_move(path).is_some_and(|g| same_move(g, mv)) {
+                    if guide.is_some_and(|g| same_move(g, mv)) {
                         score += 100_000;
                     }
                     // Certificate strategy hint for this exact
                     // position outranks the fixed guide.
-                    if self
-                        .strategy_hint
-                        .get(pos)
-                        .is_some_and(|&g| same_move(g, mv))
-                    {
+                    if hint.is_some_and(|g| same_move(g, mv)) {
                         score += 200_000;
                     }
                     if best.is_some_and(|b| same_move(b, mv)) {
@@ -219,7 +236,13 @@ impl MateSolver {
                                 }
                         }
                         None => {
-                            defender_score(pos, mv, &shitate_squares[..n_shitate], king)
+                            defender_score_cached(
+                                pos,
+                                mv,
+                                &shitate_squares[..n_shitate],
+                                king,
+                                base.as_ref(),
+                            )
                                 + if best
                                     .is_some_and(|b| b.from() == mv.from() && b.to() == mv.to())
                                 {
