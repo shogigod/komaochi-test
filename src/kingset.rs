@@ -11,7 +11,7 @@ pub use tables::{ALL81, adj_mask, attack_mask, bit, mirror_mask};
 pub struct KingSet {
     tt: KingTt, tt_d2: KingTt,
     checkpoint_path: Option<std::path::PathBuf>,
-    checkpoint_interval: u64, last_checkpoint_calls: u64, last_checkpoint_time: std::time::Instant, fallback_cache_cap: usize,
+    checkpoint_interval: u64, last_checkpoint_calls: u64, last_checkpoint_time: std::time::Instant, checkpoint_secs: u64, fallback_cache_cap: usize,
     fallback_cache: HashMap<(u64, u64), (u32, i64), FastBuildHasher>, // key -> (ub proven, lb disproven)
     move_pool: Vec<Vec<Move>>,
     pub stats: KingSetStats,
@@ -24,7 +24,7 @@ impl KingSet {
         legacy.table_capacity = cfg.legacy_table_capacity; legacy.sync_table_capacity();
         Self { tt: KingTt::with_bytes(cfg.main_tt_bytes),
             tt_d2: KingTt::with_bytes(cfg.d2_tt_bytes),
-            checkpoint_path: None, checkpoint_interval: 0, last_checkpoint_calls: 0, last_checkpoint_time: std::time::Instant::now(),
+            checkpoint_path: None, checkpoint_interval: 0, last_checkpoint_calls: 0, last_checkpoint_time: std::time::Instant::now(), checkpoint_secs: cfg.checkpoint_secs.max(1),
             fallback_cache: HashMap::default(), fallback_cache_cap: cfg.fallback_cache_cap,
             move_pool: vec![Vec::new(); 32], stats: KingSetStats::default(), legacy }
     }
@@ -48,11 +48,11 @@ impl KingSet {
         if need == 0 { return 0; }
         self.stats.calls += 1;
         self.stats.need_total += need.count_ones() as u64;
-        // Time-based gate (120s) on top of call interval:
-        // bounds loss inside one long enumeration probe and
-        // logs progress there; TT rewrite ~0.68GiB at VM size.
+        // Time gate on top of call interval bounds loss in
+        // one long probe; save ~11.5s/0.68GiB at VM size, so
+        // interval trades I/O share vs loss (env-tunable).
         if self.checkpoint_interval > 0 && self.stats.calls - self.last_checkpoint_calls >= self.checkpoint_interval
-            && self.last_checkpoint_time.elapsed().as_secs() >= 120 {
+            && self.last_checkpoint_time.elapsed().as_secs() >= self.checkpoint_secs {
             self.last_checkpoint_calls = self.stats.calls;
             self.last_checkpoint_time = std::time::Instant::now();
             eprintln!("kingset-progress calls={} fallbacks={} fallback_secs={:.1} tt_main={} tt_d2={} evictions={}", self.stats.calls, self.stats.fallbacks, self.stats.fallback_secs, self.tt.len, self.tt_d2.len, self.tt.evictions + self.tt_d2.evictions);

@@ -39,6 +39,7 @@ impl KingSet {
         let mut legacy_os = path.as_os_str().to_owned(); legacy_os.push(".legacy");
         self.legacy.checkpoint_path = Some(std::path::PathBuf::from(legacy_os));
         self.legacy.checkpoint_interval = 2_000_000;
+        self.legacy.checkpoint_min_secs = 60;
         self.checkpoint_path = Some(path);
         self.checkpoint_interval = interval;
         self.last_checkpoint_calls = self.stats.calls;
@@ -202,7 +203,7 @@ mod tests {
     fn fallback_cap_and_legacy_sync() {
         let cfg = KingSetConfig {
             main_tt_bytes: 160 * 64, d2_tt_bytes: 160 * 64,
-            legacy_table_capacity: 4_194_304, fallback_cache_cap: 10,
+            legacy_table_capacity: 4_194_304, fallback_cache_cap: 10, checkpoint_secs: 120,
         };
         let mut ks = KingSet::with_config(cfg);
         assert_eq!(ks.legacy_table_max_entries(), 4_194_304);
@@ -218,7 +219,7 @@ mod tests {
     fn checkpoint_algo_version() {
         let cfg = KingSetConfig {
             main_tt_bytes: 160 * 64, d2_tt_bytes: 160 * 64,
-            legacy_table_capacity: 4096, fallback_cache_cap: 10,
+            legacy_table_capacity: 4096, fallback_cache_cap: 10, checkpoint_secs: 120,
         };
         let base = std::env::temp_dir()
             .join(format!("kschk-ver-{}", std::process::id()));
@@ -257,7 +258,7 @@ mod tests {
     fn legacy_checkpoint_wiring() {
         let cfg = KingSetConfig {
             main_tt_bytes: 160 * 64, d2_tt_bytes: 160 * 64,
-            legacy_table_capacity: 4096, fallback_cache_cap: 10,
+            legacy_table_capacity: 4096, fallback_cache_cap: 10, checkpoint_secs: 120,
         };
         let base = std::env::temp_dir()
             .join(format!("kschk-legacy-{}", std::process::id()));
@@ -268,6 +269,8 @@ mod tests {
         ks.set_checkpoint(base.clone(), 0);
         assert_eq!(ks.legacy.checkpoint_path.as_deref(), Some(legacy.as_path()));
         assert_eq!(ks.legacy.checkpoint_interval, 2_000_000);
+        assert_eq!(ks.legacy.checkpoint_min_secs, 60);
+        assert_eq!(ks.checkpoint_secs, 120);
         assert!(!ks.load_checkpoint().unwrap(), "fresh: no king-set file");
         ks.save_checkpoint().unwrap();
         assert!(legacy.exists(), "legacy checkpoint written");

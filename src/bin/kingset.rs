@@ -27,6 +27,7 @@ fn main() {
         d2_tt_bytes: env_mb("KINGSET_D2_MB", 384) << 20,
         legacy_table_capacity: env_mb("KINGSET_LEGACY_CAP", 16_777_216),
         fallback_cache_cap: env_mb("KINGSET_FALLBACK_CAP", usize::MAX),
+        checkpoint_secs: env_mb("KINGSET_CKPT_SECS", 120) as u64,
         ..KingSetConfig::production()
     };
     let t = Instant::now();

@@ -52,6 +52,8 @@ pub struct MateSolver {
     pub(crate) scored_pool: Vec<Vec<(i32, Move)>>,
     pub checkpoint_path: Option<std::path::PathBuf>,
     pub checkpoint_interval: u64,
+    pub checkpoint_min_secs: u64,
+    pub(crate) last_checkpoint_time: std::time::Instant,
     // Entries in the checkpoint file last loaded or saved;
     // a save with fewer entries is refused (checkpoint.rs),
     // so a too-small table cap cannot shrink the resume
@@ -107,6 +109,8 @@ impl MateSolver {
             scored_pool: Vec::new(),
             checkpoint_path: None,
             checkpoint_interval: 0,
+            checkpoint_min_secs: 0,
+            last_checkpoint_time: std::time::Instant::now(),
             checkpoint_file_entries: std::cell::Cell::new(0),
             restrict_attacker: false,
             no_defender_capture: false,

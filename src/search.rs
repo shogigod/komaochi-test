@@ -46,8 +46,10 @@ impl MateSolver {
         }
         if self.checkpoint_interval > 0
             && self.nodes - self.last_checkpoint_nodes >= self.checkpoint_interval
+            && self.last_checkpoint_time.elapsed().as_secs() >= self.checkpoint_min_secs
         {
             self.last_checkpoint_nodes = self.nodes;
+            self.last_checkpoint_time = std::time::Instant::now();
             let _ = self.save_checkpoint();
         }
         // Depth exhausted: mate iff uwate to move, no legal move.

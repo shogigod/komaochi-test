@@ -10,9 +10,9 @@ impl Default for KingSetStats { fn default() -> Self { Self { calls: 0, tt_hits:
 /// Table sizing: main TT (d>=3), d=2 cache, legacy cap.
 /// Production: main 2304MiB, d2 384MiB, legacy 16,777,216 (384MiB).
 #[derive(Clone, Copy, Debug)]
-pub struct KingSetConfig { pub main_tt_bytes: usize, pub d2_tt_bytes: usize, pub legacy_table_capacity: usize, pub fallback_cache_cap: usize }
-impl KingSetConfig { pub fn production() -> Self { Self { main_tt_bytes: 2304 << 20, d2_tt_bytes: 384 << 20, legacy_table_capacity: 16_777_216, fallback_cache_cap: usize::MAX } } }
-impl Default for KingSetConfig { fn default() -> Self { Self { main_tt_bytes: 64 << 20, d2_tt_bytes: 16 << 20, legacy_table_capacity: 16_777_216, fallback_cache_cap: usize::MAX } } }
+pub struct KingSetConfig { pub main_tt_bytes: usize, pub d2_tt_bytes: usize, pub legacy_table_capacity: usize, pub fallback_cache_cap: usize, pub checkpoint_secs: u64 }
+impl KingSetConfig { pub fn production() -> Self { Self { main_tt_bytes: 2304 << 20, d2_tt_bytes: 384 << 20, legacy_table_capacity: 16_777_216, fallback_cache_cap: usize::MAX, checkpoint_secs: 120 } } }
+impl Default for KingSetConfig { fn default() -> Self { Self { main_tt_bytes: 64 << 20, d2_tt_bytes: 16 << 20, legacy_table_capacity: 16_777_216, fallback_cache_cap: usize::MAX, checkpoint_secs: 120 } } }
 
 impl Default for KingSet { fn default() -> Self { Self::new() } }
 
