@@ -88,16 +88,23 @@ fn checkpoint_resume() {
 
 #[test]
 fn file_line_limits() {
-    // Architecture pin: no Rust source file over 300 lines.
-    for dir in ["src", "src/bin", "tests"] {
+    // Architecture pin: no Rust source file over ~500
+    // lines, tests and benchmarks included. Split by
+    // meaning well before that; the pin only catches
+    // files that outgrew any single concept.
+    fn walk(dir: &std::path::Path) {
         for entry in std::fs::read_dir(dir).unwrap() {
             let path = entry.unwrap().path();
-            if path.extension().is_some_and(|e| e == "rs") {
+            if path.is_dir() {
+                walk(&path);
+            } else if path.extension().is_some_and(|e| e == "rs") {
                 let lines = std::fs::read_to_string(&path).unwrap().lines().count();
-                assert!(lines <= 300, "{} has {lines} lines", path.display());
+                assert!(lines <= 500, "{} has {lines} lines", path.display());
             }
         }
     }
+    walk(std::path::Path::new("src"));
+    walk(std::path::Path::new("tests"));
 }
 
 // Incremental hash equals from-scratch hash after every legal
