@@ -160,3 +160,40 @@ fn defender_score_cached_matches_plain() {
         }
     }
 }
+
+// Attacker promotion-only / raw modes: same move set as
+// scored ordering; mode 1 promotes the guide first and
+// keeps raw order otherwise, mode 2 is raw legal order.
+#[test]
+fn attacker_order_modes_keep_move_set() {
+    let start = handicap("19").unwrap();
+    let reply = legal_moves(&start)
+        .into_iter()
+        .find(|mv| mv.to_usi() == "5a5b")
+        .unwrap();
+    let pos = apply(&start, reply);
+    let moves = legal_moves(&pos);
+    let path = [(0, 0), (1, 1)];
+    let order = |solver: &MateSolver| {
+        let mut children = Vec::new();
+        solver.order_children(
+            &pos,
+            position_hash(&pos),
+            pos.king_squares(),
+            18,
+            &path,
+            &moves,
+            &mut children,
+            None,
+        );
+        children.into_iter().map(|(_, mv)| mv).collect::<Vec<_>>()
+    };
+    let mut solver = MateSolver::new();
+    solver.guide_moves = vec![*moves.last().unwrap()];
+    solver.attacker_order_mode = 1;
+    let promoted = order(&solver);
+    assert_eq!(promoted[0], *moves.last().unwrap());
+    assert_eq!(&promoted[1..], &moves[..moves.len() - 1]);
+    solver.attacker_order_mode = 2;
+    assert_eq!(order(&solver), moves);
+}

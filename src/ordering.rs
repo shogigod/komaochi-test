@@ -146,6 +146,39 @@ impl MateSolver {
             } else {
                 None
             };
+            // Attacker promotion-only / raw modes: exact
+            // disproof explores every move, so scored sort
+            // is pure wall cost; mode 1 keeps hint/guide/
+            // best promotion, mode 2 drops it.
+            if pos.turn == SHITATE && self.attacker_order_mode > 0 && self.order_seed == 0 {
+                if self.attacker_order_mode == 2 {
+                    children.extend(moves.iter().map(|&mv| (0, mv)));
+                } else {
+                    let priority = |mv: Move| -> i32 {
+                        if hint.is_some_and(|g| same_move(g, mv)) {
+                            3
+                        } else if guide.is_some_and(|g| same_move(g, mv)) {
+                            2
+                        } else if best.is_some_and(|b| same_move(b, mv)) {
+                            1
+                        } else {
+                            0
+                        }
+                    };
+                    for class in [3, 2, 1, 0] {
+                        children.extend(moves.iter()
+                            .filter(|&&mv| priority(mv) == class)
+                            .map(|&mv| (class * 50_000, mv)));
+                    }
+                }
+                if self.restrict_attacker {
+                    children.retain(|&(_, mv)| attacker_relevant(pos, mv, king));
+                }
+                if self.no_defender_capture {
+                    children.retain(|&(_, mv)| !allows_defender_capture(&apply(pos, mv)));
+                }
+                return;
+            }
             let base = if pos.turn == UWATE {
                 defender_base(pos, king)
             } else {

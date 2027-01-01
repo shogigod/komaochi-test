@@ -82,6 +82,9 @@ pub struct MateSolver {
     pub mate1_analytic: bool,
     pub use_best: bool,
     pub store_depth1: bool,
+    // Attacker ordering: 0 scored+sorted, 1 promotion-only
+    // (hint/guide/best first, rest raw), 2 raw legal order.
+    pub attacker_order_mode: u8,
     pub mate1_stats: (u64, u64),
     pub(crate) last_checkpoint_nodes: u64,
 }
@@ -125,6 +128,7 @@ impl MateSolver {
             mate1_analytic: true,
             use_best: true,
             store_depth1: true,
+            attacker_order_mode: 0,
             mate1_stats: (0, 0),
             last_checkpoint_nodes: 0,
         }
