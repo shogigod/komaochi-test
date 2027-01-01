@@ -19,6 +19,7 @@ mod checkpoint;
 mod checkpoint_env;
 pub mod cli;
 mod cooperative;
+mod dtm;
 mod engine;
 mod eval;
 mod guide;
@@ -39,6 +40,7 @@ mod solver;
 mod stats;
 mod store;
 mod strategy;
+mod strategy_lines;
 mod table;
 mod tt;
 mod zobrist;
@@ -51,7 +53,7 @@ pub(crate) use attacks::{
 pub(crate) use bestmove::{decode_best, encode_best};
 pub(crate) use candidates::attacker_relevant;
 pub use certificate::{Certificate, StrategyAudit, audit_strategy, certificate_json};
-pub use checkpoint::verify_dtm;
+pub use dtm::verify_dtm;
 pub use checkpoint_env::{
     CheckpointEnv, MAX_CHECKPOINT_INTERVAL, parse_checkpoint_env, require_checkpoint_or_exit,
 };
@@ -84,9 +86,8 @@ pub use probe::FixedPrefixProbe;
 pub use proof::ProofSearch;
 pub use rollout::{ParallelConfig, mate_within_parallel, rollout};
 pub use solver::{MateSolver, SearchOutcome};
-pub use strategy::{
-    Strategy, StrategyLines, enumerate_strategy_lines, verify_strategy, verify_strategy_map,
-};
+pub use strategy::{Strategy, verify_strategy, verify_strategy_map};
+pub use strategy_lines::{StrategyLines, enumerate_strategy_lines};
 pub(crate) use table::Table;
 pub(crate) use tt::{BoundTable, Bounds, DEFAULT_TABLE_CAPACITY, class_usable};
 pub use zobrist::{

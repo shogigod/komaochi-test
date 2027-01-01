@@ -1,23 +1,13 @@
 //! King-Set solver: bare uwate king grouped by shitate board B
 //! canonical TT masks, capture fallback for candidates only.
-mod checkpoint; mod enum_state; mod optimal; mod tables; mod tt;
-use crate::{FastBuildHasher, KING, MateSolver, Move, PAWN, PosHash, Position, SHITATE, UWATE, apply, canonical_key, cell, cell_kind, cell_owner, cell_promoted, hash_after, hash_flip_turn, position_hash};
+mod checkpoint; mod config; mod enum_state; mod optimal; mod tables; mod tt;
+use crate::{FastBuildHasher, KING, MateSolver, Move, PAWN, Position, SHITATE, UWATE, apply, canonical_key, cell, cell_kind, cell_owner, cell_promoted, hash_after, hash_flip_turn, position_hash};
 use std::collections::HashMap;
 use tables::{ADJ, ALIGNED, BETWEEN, DIRS, GEO, RAY, STEP, attack_occ, attack_occ_t, dilate, occupied, shitate_moves, w0_mask};
 use tt::KingTt;
+use config::Ctx;
+pub use config::{KingSetConfig, KingSetStats};
 pub use tables::{ALL81, adj_mask, attack_mask, bit, mirror_mask};
-#[derive(Clone, Debug)]
-pub struct KingSetStats { pub calls: u64, pub tt_hits: u64, pub fallbacks: u64, pub fallback_secs: f64, pub need_total: u64, pub calls_by_d: [u64; 21] }
-impl Default for KingSetStats { fn default() -> Self { Self { calls: 0, tt_hits: 0, fallbacks: 0, fallback_secs: 0.0, need_total: 0, calls_by_d: [0; 21] } } }
-
-#[derive(Clone, Copy)]
-struct Ctx { pos: Position, hash: PosHash, occ: u128, sk: usize, atk: u128, atk_valid: bool }
-/// Table sizing: main TT (d>=3), d=2 cache, legacy cap.
-/// Production: main 2304MiB, d2 384MiB, legacy 16,777,216 (384MiB).
-#[derive(Clone, Copy, Debug)]
-pub struct KingSetConfig { pub main_tt_bytes: usize, pub d2_tt_bytes: usize, pub legacy_table_capacity: usize, pub fallback_cache_cap: usize }
-impl KingSetConfig { pub fn production() -> Self { Self { main_tt_bytes: 2304 << 20, d2_tt_bytes: 384 << 20, legacy_table_capacity: 16_777_216, fallback_cache_cap: usize::MAX } } }
-impl Default for KingSetConfig { fn default() -> Self { Self { main_tt_bytes: 64 << 20, d2_tt_bytes: 16 << 20, legacy_table_capacity: 16_777_216, fallback_cache_cap: usize::MAX } } }
 pub struct KingSet {
     tt: KingTt, tt_d2: KingTt,
     checkpoint_path: Option<std::path::PathBuf>,
@@ -305,6 +295,5 @@ impl KingSet {
         proven & need
     }
 }
-impl Default for KingSet { fn default() -> Self { Self::new() } }
 #[cfg(test)]
 mod tests;
