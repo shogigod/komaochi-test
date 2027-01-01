@@ -13,7 +13,8 @@ use std::collections::HashMap;
 use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::time::Instant;
 
-const MAGIC: &[u8; 8] = b"KSENUM01";
+const MAGIC: &[u8; 8] = b"KSENUM02";
+const MAGIC_V1: &[u8; 8] = b"KSENUM01";
 
 pub(crate) struct EnumState {
     pub(crate) started: Instant,
@@ -32,6 +33,11 @@ pub(crate) struct EnumState {
     pub(crate) bounds: HashMap<(u64, u64), (u32, i64), FastBuildHasher>,
     // Canonical key + remaining -> both-optimal line count.
     pub(crate) counts: HashMap<((u64, u64), u32), u128, FastBuildHasher>,
+    // Bundle probe results: canonical key of B_M +
+    // remaining -> escape proven (candidate non-optimal).
+    // Persisted because the TT alone loses them to
+    // eviction between the five rem=19 root squares.
+    pub(crate) bundle: HashMap<((u64, u64), u32), bool, FastBuildHasher>,
 }
 
 impl EnumState {
@@ -42,7 +48,7 @@ impl EnumState {
             mate_calls: 0, computed: 0, saved_adj: 0,
             start_key: position_hash(start).normal, dtm,
             adj: HashMap::default(), bounds: HashMap::default(),
-            counts: HashMap::default(),
+            counts: HashMap::default(), bundle: HashMap::default(),
         }
     }
 }
@@ -117,6 +123,7 @@ impl KingSet {
             out.write_all(&(st.adj.len() as u64).to_le_bytes())?;
             out.write_all(&(st.bounds.len() as u64).to_le_bytes())?;
             out.write_all(&(st.counts.len() as u64).to_le_bytes())?;
+            out.write_all(&(st.bundle.len() as u64).to_le_bytes())?;
             let mut buf = Vec::with_capacity(1 << 20);
             for (&(k, rem), moves) in &st.adj {
                 buf.extend_from_slice(&k.0.to_le_bytes());
@@ -138,6 +145,13 @@ impl KingSet {
                 buf.extend_from_slice(&k.1.to_le_bytes());
                 buf.extend_from_slice(&rem.to_le_bytes());
                 buf.extend_from_slice(&count.to_le_bytes());
+                if buf.len() >= (1 << 20) { out.write_all(&buf)?; buf.clear(); }
+            }
+            for (&(k, rem), &escape) in &st.bundle {
+                buf.extend_from_slice(&k.0.to_le_bytes());
+                buf.extend_from_slice(&k.1.to_le_bytes());
+                buf.extend_from_slice(&rem.to_le_bytes());
+                buf.push(escape as u8);
                 if buf.len() >= (1 << 20) { out.write_all(&buf)?; buf.clear(); }
             }
             out.write_all(&buf)?;
@@ -177,7 +191,9 @@ impl KingSet {
         };
         let mut magic = [0u8; 8];
         inp.exact(&mut magic)?;
-        if &magic != MAGIC { return Err(bad("bad magic")); }
+        let v2 = if &magic == MAGIC { true }
+            else if &magic == MAGIC_V1 { false }
+            else { return Err(bad("bad magic")); };
         let file_dtm = inp.u32()?;
         let start_key = (inp.u64()?, inp.u64()?);
         if file_dtm != dtm || start_key != position_hash(start).normal {
@@ -188,6 +204,7 @@ impl KingSet {
         let adj_len = inp.u64()? as usize;
         let bounds_len = inp.u64()? as usize;
         let counts_len = inp.u64()? as usize;
+        let bundle_len = if v2 { inp.u64()? as usize } else { 0 };
         let mut st = EnumState::new(start, dtm);
         st.adj.reserve(adj_len);
         for _ in 0..adj_len {
@@ -213,6 +230,14 @@ impl KingSet {
             let count = inp.u128()?;
             st.counts.insert((k, rem), count);
         }
+        st.bundle.reserve(bundle_len);
+        for _ in 0..bundle_len {
+            let k = (inp.u64()?, inp.u64()?);
+            let rem = inp.u32()?;
+            let mut b = [0u8; 1];
+            inp.exact(&mut b)?;
+            st.bundle.insert((k, rem), b[0] != 0);
+        }
         let mut trailer = [0u8; 8];
         inp.inner.read_exact(&mut trailer)?;
         if u64::from_le_bytes(trailer) != inp.hash {
@@ -226,56 +251,4 @@ impl KingSet {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    fn fixture() -> Position {
-        Position::from_sfen("4k4/4P4/2SP1PS2/3N1N3/9/9/9/9/4K4 w -").unwrap()
-    }
-    fn temp_checkpoint(tag: &str) -> std::path::PathBuf {
-        std::env::temp_dir().join(format!("ksenum-{tag}-{}", std::process::id()))
-    }
-    fn cleanup(base: &std::path::Path) {
-        for suffix in ["", ".enum", ".enum.bak", ".enum.tmp"] {
-            let mut s = base.as_os_str().to_owned();
-            s.push(suffix);
-            let _ = std::fs::remove_file(std::path::PathBuf::from(s));
-        }
-    }
-    // Kill/resume equivalence: a fresh solver loading the
-    // enum checkpoint reproduces the uninterrupted count
-    // with adjacency already computed; corrupt or
-    // mismatched files error loudly instead of restarting.
-    #[test]
-    fn enum_checkpoint_resume_equivalence() {
-        let base = temp_checkpoint("resume");
-        cleanup(&base);
-        let pos = fixture();
-        let mut ks = KingSet::new();
-        ks.set_checkpoint(base.clone(), 0);
-        let count = ks.count_optimal_lines(&pos, 2);
-        assert!(count > 0);
-        let mut enum_os = base.as_os_str().to_owned();
-        enum_os.push(".enum");
-        assert!(std::path::PathBuf::from(&enum_os).exists(), "enum checkpoint written");
-        let mut ks2 = KingSet::new();
-        ks2.set_checkpoint(base.clone(), 0);
-        let loaded = ks2.load_enum_state(&pos, 2).unwrap().expect("state present");
-        assert!(!loaded.adj.is_empty() && !loaded.counts.is_empty());
-        assert_eq!(ks2.count_optimal_lines(&pos, 2), count, "resumed count");
-        assert!(ks2.load_enum_state(&pos, 4).is_err(), "dtm mismatch is loud");
-        // Truncated copy must error, not silently restart.
-        let base2 = temp_checkpoint("corrupt");
-        cleanup(&base2);
-        let mut src_os = base.as_os_str().to_owned();
-        src_os.push(".enum");
-        let bytes = std::fs::read(std::path::PathBuf::from(src_os)).unwrap();
-        let mut dst_os = base2.as_os_str().to_owned();
-        dst_os.push(".enum");
-        std::fs::write(std::path::PathBuf::from(dst_os), &bytes[..bytes.len() - 3]).unwrap();
-        let mut ks3 = KingSet::new();
-        ks3.set_checkpoint(base2.clone(), 0);
-        assert!(ks3.load_enum_state(&pos, 2).is_err(), "truncation is loud");
-        cleanup(&base);
-        cleanup(&base2);
-    }
-}
+mod tests;

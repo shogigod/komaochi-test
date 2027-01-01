@@ -126,9 +126,20 @@ impl KingSet {
             // only disproof of remaining-3 matters.
             // Shitate node: child trivially disproven(remaining-2),
             // only proof of remaining-1 matters.
+            // Known bounds first: a seeded child (strategy
+            // certificate ub) is optimal with no search;
+            // paying the bundle probe before checking the
+            // seed made even the certified reply cost a
+            // full d=17 probe.
+            let child_bounds = st.bounds
+                .get(&canonical_key(position_hash(&next))).copied();
             let optimal = if pos.turn == UWATE {
                 remaining < 3 || !self.mate_within_bounded(st, &next, remaining - 3)
-            } else if self.bundle_escape(pos, mv, remaining) {
+            } else if child_bounds.is_some_and(|(ub, _)| ub <= remaining - 1) {
+                true
+            } else if child_bounds.is_some_and(|(_, lb)| lb >= remaining as i64 - 1) {
+                false
+            } else if self.bundle_escape(Some(st), pos, mv, remaining) {
                 false
             } else {
                 self.mate_within_bounded(st, &next, remaining - 1)

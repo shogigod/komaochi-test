@@ -16,6 +16,12 @@ pub struct Rem19BenchConfig {
     pub candidates: Vec<String>,
     pub total_secs: f64,
     pub candidate_secs: f64,
+    /// Bundle probe depth (w(B_M, bundle_depth, {5a}));
+    /// 17 in production, smaller for the growth curve.
+    pub bundle_depth: u32,
+    /// Skip the bundle probe and judge the main
+    /// mate-within-18 directly (bundle premise check).
+    pub skip_bundle: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -23,6 +29,7 @@ pub struct Rem19BenchRow {
     pub root_move: String,
     pub candidate: String,
     /// bundled / not-bundled / unknown / not-legal
+    /// / skipped-seeded / skipped-mode
     pub bundle: &'static str,
     pub bundle_secs: f64,
     pub bundle_calls: u64,
@@ -46,9 +53,9 @@ impl KingSet {
     /// identical across the five rem=19 nodes). The TT
     /// stays warm across candidates, so row 2 onward
     /// shows the incremental cost. Seed bounds queued
-    /// via seed_bound apply exactly as in enumeration:
-    /// the bundle probe still runs first, then a seeded
-    /// child is optimal with no main search.
+    /// via seed_bound are checked first, exactly as in
+    /// enumeration: a seeded child is optimal with no
+    /// bundle probe and no main search.
     pub fn rem19_bench(
         &mut self,
         start: &Position,
@@ -99,6 +106,13 @@ impl KingSet {
                 .get(&key)
                 .map(|&(ub, _)| ub)
                 .filter(|&ub| ub != u32::MAX);
+            if row.seeded_ub.is_some_and(|ub| ub <= 18) {
+                row.bundle = "skipped-seeded";
+                row.main = "seeded-optimal";
+                row.total_secs = row_start.elapsed().as_secs_f64();
+                rows.push(row);
+                continue;
+            }
             if Instant::now() >= total_deadline {
                 row.main = "skipped-unknown";
                 row.total_secs = row_start.elapsed().as_secs_f64();
@@ -108,25 +122,36 @@ impl KingSet {
             let deadline = total_deadline
                 .min(Instant::now() + Duration::from_secs_f64(cfg.candidate_secs.max(0.0)));
             self.set_deadline(Some(deadline));
-            // Stage 1: bundle probe w(B_M, 17, {5a}),
-            // exactly as enumeration orders it.
+            // Stage 1: bundle probe w(B_M, depth, {5a}),
+            // exactly as enumeration orders it (seed first).
             let (c0, f0) = (self.stats.calls, self.stats.fallbacks);
             let t0 = Instant::now();
-            let bundled = self.bundle_escape(&node, mv, 19);
+            let bundled = !cfg.skip_bundle
+                && self.bundle_escape(Some(&mut st), &node, mv, cfg.bundle_depth + 2);
             row.bundle_secs = t0.elapsed().as_secs_f64();
             row.bundle_calls = self.stats.calls - c0;
             row.bundle_fallbacks = self.stats.fallbacks - f0;
             if self.aborted {
                 row.bundle = "unknown";
                 row.main = "skipped-unknown";
+            } else if cfg.skip_bundle {
+                row.bundle = "skipped-mode";
+                let (c1, f1) = (self.stats.calls, self.stats.fallbacks);
+                let t1 = Instant::now();
+                row.main = match self.mate_within_outcome(&mut st, &child, 18) {
+                    SearchOutcome::Proven => "optimal",
+                    SearchOutcome::Disproven => "non-optimal",
+                    SearchOutcome::Unknown => "unknown",
+                };
+                row.main_secs = t1.elapsed().as_secs_f64();
+                row.main_calls = self.stats.calls - c1;
+                row.main_fallbacks = self.stats.fallbacks - f1;
             } else if bundled {
                 row.bundle = "bundled";
                 row.main = "skipped-bundled";
             } else {
                 row.bundle = "not-bundled";
-                // Stage 2: main judgement mate within 18,
-                // or the seeded bound when it already
-                // proves the child (no search at all).
+                // Stage 2: main judgement mate within 18.
                 let (c1, f1) = (self.stats.calls, self.stats.fallbacks);
                 let t1 = Instant::now();
                 if row.seeded_ub.is_some_and(|ub| ub <= 18) {
@@ -177,9 +202,10 @@ mod tests {
         assert_ne!(mask & crate::bit(k), 0, "mate-in-1 must prove at d=3");
     }
 
-    // Tiny deadlines: every candidate is unknown, the
-    // bench still returns promptly, and a queued seed
-    // bound is reported for the strategy reply.
+    // Tiny deadlines: unseeded candidates are unknown,
+    // the bench still returns promptly, and the seeded
+    // strategy reply is optimal with no search at all
+    // (seed checked before the bundle probe).
     #[test]
     fn rem19_bench_tiny_deadline_unknown() {
         let start = crate::handicap("19").unwrap();
@@ -198,13 +224,15 @@ mod tests {
             candidates: vec!["9g9f".into(), "8g8f".into(), "2h7h".into()],
             total_secs: 0.001,
             candidate_secs: 0.001,
+            bundle_depth: 17,
+            skip_bundle: false,
         };
         let t = Instant::now();
         let rows = ks.rem19_bench(&start, &cfg);
         assert!(t.elapsed() < Duration::from_secs(10));
         assert_eq!(rows.len(), 3);
         assert_eq!(rows[0].root_move, "5a4a");
-        for row in &rows {
+        for row in &rows[..2] {
             assert!(
                 row.main == "unknown" || row.main == "skipped-unknown",
                 "{} main={}",
@@ -212,6 +240,9 @@ mod tests {
                 row.main
             );
         }
+        assert_eq!(rows[2].bundle, "skipped-seeded");
+        assert_eq!(rows[2].main, "seeded-optimal");
+        assert_eq!(rows[2].bundle_calls, 0);
         assert_eq!(rows[2].seeded_ub, Some(18));
         assert_eq!(rows[0].seeded_ub, None);
     }

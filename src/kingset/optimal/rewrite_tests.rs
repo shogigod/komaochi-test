@@ -45,7 +45,7 @@ use super::*;
             let mut ks = KingSet::new();
             for mv in legal_moves(&pos) {
                 checked += 1;
-                if ks.bundle_escape(&pos, mv, 5) {
+                if ks.bundle_escape(None, &pos, mv, 5) {
                     fired += 1;
                     let child = apply(&pos, mv);
                     let mut legacy = crate::MateSolver::new();
