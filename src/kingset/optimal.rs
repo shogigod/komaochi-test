@@ -57,18 +57,17 @@ impl KingSet {
         }
     }
     fn enum_progress(&mut self, st: &mut EnumState, force: bool) {
-        // Checkpoint due by time (<=300s loss) or by new
-        // computed nodes, whichever first; checked even
-        // when the 60s progress log is not due.
+        // Checkpoint due by time (<=300s loss) or new nodes.
         if st.last_ckpt.elapsed().as_secs() >= 300
             || st.adj.len() - st.saved_adj >= 100_000 {
             self.save_enum(st);
         }
         if !force && st.last_log.elapsed().as_secs() < 60 { return; }
         st.last_log = std::time::Instant::now();
-        eprintln!("enum-progress elapsed={:.1}s computed_nodes={} adj={} counts={} bounds={} mate_calls={} calls={} fallbacks={} fallback_secs={:.1} tt_main={} tt_d2={} evictions={} rss_mb={}",
+        eprintln!("enum-progress elapsed={:.1}s computed_nodes={} adj={} counts={} bounds={} mate_calls={} calls={} fallbacks={} fallback_secs={:.1} legacy_probes={} legacy_probe_secs={:.1} legacy_nodes={} tt_main={} tt_d2={} evictions={} rss_mb={}",
             st.started.elapsed().as_secs_f64(), st.computed, st.adj.len(), st.counts.len(), st.bounds.len(),
             st.mate_calls, self.stats.calls, self.stats.fallbacks, self.stats.fallback_secs,
+            self.stats.legacy_probes, self.stats.legacy_probe_secs, self.legacy.nodes,
             self.tt_len(), self.tt_d2_len(), self.tt_evictions(), rss_mb());
     }
     fn mate_within_bounded(&mut self, st: &mut EnumState, pos: &Position, d: u32) -> bool {
@@ -90,15 +89,20 @@ impl KingSet {
             let k = pos.king_square(UWATE).unwrap(); let mut b = *pos; b.board[k] = 0;
             self.w(&b, d, bit(k)) & bit(k) != 0
         } else {
-            self.stats.fallbacks += 1;
-            proven_or_loud(self.legacy.prove_within_loaded(pos, d))
+            // Non-bare leaf: legacy search, invisible to
+            // calls/fallback_secs; time it (2027-01-01:
+            // bounds grew while calls froze at 122,206,734).
+            self.stats.fallbacks += 1; self.stats.legacy_probes += 1;
+            let ft = std::time::Instant::now(); let ln = self.legacy.nodes;
+            let v = proven_or_loud(self.legacy.prove_within_loaded(pos, d));
+            let secs = ft.elapsed().as_secs_f64();
+            self.stats.legacy_probe_secs += secs;
+            if secs >= 1.0 { eprintln!("legacy-probe d={d} proven={v} secs={secs:.2} legacy_nodes={} sfen={}", self.legacy.nodes - ln, pos.to_sfen()); }
+            v
         };
         let e = st.bounds.entry(key).or_insert((u32::MAX, -1));
         if proven { e.0 = e.0.min(d); } else { e.1 = e.1.max(d as i64); }
-        // Completed decomposed units are permanent progress
-        // only once bounds hit disk; enum state is small
-        // next to the TT, save throttled to 30s (loss bound
-        // one leaf probe + 30s of unit completions).
+        // Bounds save throttled 30s (loss: leaf + 30s units).
         if d > self.decompose_above
             && st.last_bounds_save.elapsed().as_secs() >= 30 {
             st.last_bounds_save = std::time::Instant::now();

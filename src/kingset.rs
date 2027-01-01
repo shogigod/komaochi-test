@@ -56,7 +56,7 @@ impl KingSet {
             && self.last_checkpoint_time.elapsed().as_secs() >= self.checkpoint_secs {
             self.last_checkpoint_calls = self.stats.calls;
             self.last_checkpoint_time = std::time::Instant::now();
-            eprintln!("kingset-progress calls={} fallbacks={} fallback_secs={:.1} tt_main={} tt_d2={} evictions={}", self.stats.calls, self.stats.fallbacks, self.stats.fallback_secs, self.tt.len, self.tt_d2.len, self.tt.evictions + self.tt_d2.evictions);
+            eprintln!("kingset-progress calls={} fallbacks={} fallback_secs={:.1} legacy_probes={} legacy_probe_secs={:.1} legacy_nodes={} tt_main={} tt_d2={} evictions={}", self.stats.calls, self.stats.fallbacks, self.stats.fallback_secs, self.stats.legacy_probes, self.stats.legacy_probe_secs, self.legacy.nodes, self.tt.len, self.tt_d2.len, self.tt.evictions + self.tt_d2.evictions);
             let save_t = std::time::Instant::now();
             match self.save_checkpoint() {
                 Ok(()) => eprintln!("kingset-checkpoint saved calls={} secs={:.2}",

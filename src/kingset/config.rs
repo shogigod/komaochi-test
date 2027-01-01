@@ -4,8 +4,8 @@ use super::KingSet;
 use crate::{PosHash, Position};
 
 #[derive(Clone, Debug)]
-pub struct KingSetStats { pub calls: u64, pub tt_hits: u64, pub fallbacks: u64, pub fallback_secs: f64, pub need_total: u64, pub calls_by_d: [u64; 21] }
-impl Default for KingSetStats { fn default() -> Self { Self { calls: 0, tt_hits: 0, fallbacks: 0, fallback_secs: 0.0, need_total: 0, calls_by_d: [0; 21] } } }
+pub struct KingSetStats { pub calls: u64, pub tt_hits: u64, pub fallbacks: u64, pub fallback_secs: f64, pub need_total: u64, pub calls_by_d: [u64; 21], pub legacy_probes: u64, pub legacy_probe_secs: f64 }
+impl Default for KingSetStats { fn default() -> Self { Self { calls: 0, tt_hits: 0, fallbacks: 0, fallback_secs: 0.0, need_total: 0, calls_by_d: [0; 21], legacy_probes: 0, legacy_probe_secs: 0.0 } } }
 
 /// Table sizing: main TT (d>=3), d=2 cache, legacy cap.
 /// Production: main 2304MiB, d2 384MiB, legacy 16,777,216 (384MiB).

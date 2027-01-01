@@ -5,6 +5,7 @@ use crate::{Bounds, MateSolver};
 impl MateSolver {
     // Save table bounds atomically: write temp, then rename.
     pub fn save_checkpoint(&self) -> std::io::Result<()> {
+        let save_t = std::time::Instant::now();
         let Some(path) = &self.checkpoint_path else {
             return Ok(());
         };
@@ -87,7 +88,7 @@ impl MateSolver {
         self.checkpoint_file_entries.set(count);
         // Save evidence in the log: a long run must be able to
         // show periodic checkpointing, not merely claim it.
-        eprintln!("checkpoint saved: {count} entries -> {}", path.display());
+        eprintln!("checkpoint saved: {count} entries secs={:.2} -> {}", save_t.elapsed().as_secs_f64(), path.display());
         Ok(())
     }
 
