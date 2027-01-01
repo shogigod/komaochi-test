@@ -285,3 +285,4 @@ fn defender_weights_parameterise_scores() {
     assert!(zero.iter().all(|&(score, _)| score == 0));
     assert_eq!(zero.len(), moves.len());
 }
+

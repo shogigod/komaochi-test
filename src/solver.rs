@@ -97,6 +97,16 @@ pub struct MateSolver {
     // Defender ordering weights: capture, captured-kind
     // step, nearest-shitate step, mobility step.
     pub defender_weights: [i32; 4],
+    // History heuristic weight (ordering only; 0 = off).
+    // Settling moves (attacker proof, defender escape)
+    // accumulate depth^2 in move_history[from][to]
+    // (from = 81 for drops); the ordering bonus is
+    // weight * log2(count), so popularity saturates.
+    // Default 400 (A5r): legacy replay nodes -15.1%
+    // probes 1-4, -22.5% probes 5-8, -33.3% held-out
+    // 9-16 vs weight 0; 800 worse on both scanned sets.
+    pub history_weight: i32,
+    pub(crate) move_history: Box<[[u32; 81]; 82]>,
     pub mate1_stats: (u64, u64),
     pub(crate) last_checkpoint_nodes: u64,
 }
@@ -144,6 +154,8 @@ impl MateSolver {
             attacker_weights: [40, 30, 15, 8],
             attacker_check_weight: 40,
             defender_weights: [500, 20, 20, 5],
+            history_weight: 400,
+            move_history: Box::new([[0; 81]; 82]),
             mate1_stats: (0, 0),
             last_checkpoint_nodes: 0,
         }
