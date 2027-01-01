@@ -2,8 +2,8 @@
 
 use crate::{
     BISHOP, KING, LANCE, Move, PAWN, Position, ROOK, SHITATE, UWATE, apply, cell_kind, cell_owner,
-    cell_promoted, file_of, in_check_at, in_zone, is_dead, on_board, promotable, rank_of, slides,
-    sq, steps,
+    cell_promoted, file_of, in_check_at, in_zone, is_attacked_after_move, is_dead, on_board,
+    promotable, rank_of, slides, sq, steps,
 };
 
 mod existence;
@@ -152,23 +152,25 @@ pub(crate) fn legal_moves_depth_into(
             && mv.kind() == PAWN
             && depth < 1
             && pawn_drop_checks(pos, mv, kings);
-        if needs_check || pawn_drop {
-            let next = apply(pos, mv);
-            if needs_check {
-                // King square after the move; needs_check
-                // implies a king exists.
-                let k = if mv.kind() == KING {
-                    mv.to()
-                } else {
-                    king.unwrap()
-                };
-                if in_check_at(&next, pos.turn, k) {
-                    continue;
-                }
+        if needs_check {
+            // King safety by board override, no apply()
+            // copy per move (A5p; checked nodes tested
+            // every pseudo-legal move this way). King
+            // square after the move; needs_check implies
+            // a king exists.
+            let k = if mv.kind() == KING {
+                mv.to()
+            } else {
+                king.unwrap()
+            };
+            if is_attacked_after_move(pos, k, 1 - pos.turn, mv) {
+                continue;
             }
+        }
+        if pawn_drop {
+            let next = apply(pos, mv);
             // Uchifuzume: a pawn drop that checkmates is illegal.
-            if pawn_drop
-                && kings[next.turn as usize]
+            if kings[next.turn as usize]
                     .is_some_and(|k| in_check_at(&next, next.turn, k) && !has_king_escape(&next, k))
             {
                 let mut reply = Vec::new();
@@ -257,3 +259,6 @@ fn pinned_squares(pos: &Position, king: usize) -> [bool; 81] {
     }
     pinned
 }
+
+#[cfg(test)]
+mod tests;

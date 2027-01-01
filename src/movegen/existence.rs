@@ -3,7 +3,7 @@
 use super::{legal_moves_depth_into, pawn_drop_checks, pseudo_moves_into};
 use crate::{
     KING, Move, PAWN, Position, apply, cell_kind, cell_owner, file_of, in_check_at,
-    is_attacked_override, on_board, rank_of, sq,
+    is_attacked_after_move, is_attacked_override, on_board, rank_of, sq,
 };
 
 // Does the king on `king` have a legal move? Early-exit
@@ -54,20 +54,21 @@ pub(crate) fn is_legal_move(pos: &Position, mv: Move, kings: [Option<usize>; 2])
             _ => false,
         };
     let pawn_drop = mv.from().is_none() && mv.kind() == PAWN && pawn_drop_checks(pos, mv, kings);
-    if !needs_check && !pawn_drop {
-        return true;
-    }
-    let next = apply(pos, mv);
     if needs_check {
+        // Board override, no apply() copy (A5p).
         let k = if mv.kind() == KING {
             mv.to()
         } else {
             king.unwrap()
         };
-        if in_check_at(&next, pos.turn, k) {
+        if is_attacked_after_move(pos, k, 1 - pos.turn, mv) {
             return false;
         }
     }
+    if !pawn_drop {
+        return true;
+    }
+    let next = apply(pos, mv);
     if pawn_drop
         && kings[next.turn as usize]
             .is_some_and(|k| in_check_at(&next, next.turn, k) && !has_king_escape(&next, k))
