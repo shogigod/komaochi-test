@@ -8,6 +8,7 @@ enumeration progress can be judged from a checkpoint snapshot
 trailer is verified; a corrupt file is a loud error.
 
 Usage: enum_bounds.py <checkpoint.enum> [--json]
+       enum_bounds.py <checkpoint.enum> --eta <bounds_per_min>
        enum_bounds.py --self-test
 """
 import collections
@@ -79,6 +80,42 @@ def parse(data: bytes) -> dict:
     }
 
 
+def eta_scenarios(lb_hist: dict, bounds_per_min: float) -> dict:
+    """Extrapolate the frontier lb layer from completed layers.
+
+    Even lb layers dominate (shitate-to-move disproofs). The
+    shallowest large even layer is the decomposition frontier;
+    deeper even layers are near-complete, so their size ratio
+    per 2 plies predicts the frontier layer's final size.
+    This is a scenario, not a bound: it assumes the ratio and
+    the bounds/min rate both hold, and that no new adj node
+    completes meanwhile (which would change the mix).
+    """
+    even = {int(k): v for k, v in lb_hist.items()
+            if int(k) >= 0 and int(k) % 2 == 0 and v >= 100}
+    if len(even) < 3 or bounds_per_min <= 0:
+        raise ValueError("need >=3 even lb layers >=100 and rate > 0")
+    layers = sorted(even)  # shallow (frontier) first
+    frontier, parent, grand = layers[0], layers[1], layers[2]
+    ratio = even[parent] / even[grand]
+    predicted = even[parent] * ratio
+    remaining = max(0.0, predicted - even[frontier])
+    return {
+        "frontier_lb": frontier,
+        "frontier_now": even[frontier],
+        "parent_lb": parent,
+        "parent_now": even[parent],
+        "grandparent_lb": grand,
+        "grandparent_now": even[grand],
+        "layer_ratio_per_2plies": round(ratio, 2),
+        "frontier_predicted_final": int(predicted),
+        "frontier_remaining": int(remaining),
+        "bounds_per_min": bounds_per_min,
+        "eta_hours_at_rate": round(remaining / bounds_per_min / 60, 2),
+        "eta_hours_half_rate": round(remaining / bounds_per_min / 30, 2),
+    }
+
+
 def build_fixture() -> bytes:
     out = bytearray(MAGIC)
     out += struct.pack("<IQQ", 20, 11, 22)
@@ -107,6 +144,18 @@ def self_test() -> None:
         pass
     else:
         raise AssertionError("corrupt fixture accepted")
+    # ETA: layers 14:100, 12:1000 (ratio 10), frontier 10:2000
+    # -> predicted 10000, remaining 8000, at 100/min = 1.33h.
+    eta = eta_scenarios({"10": 2000, "12": 1000, "14": 100, "11": 5}, 100)
+    assert eta["frontier_predicted_final"] == 10000, eta
+    assert eta["frontier_remaining"] == 8000, eta
+    assert eta["eta_hours_at_rate"] == 1.33, eta
+    try:
+        eta_scenarios({"10": 2000}, 100)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("thin histogram accepted")
     print("enum_bounds self-test PASS")
 
 
@@ -119,6 +168,9 @@ def main(argv) -> int:
         return 2
     with open(argv[1], "rb") as f:
         result = parse(f.read())
+    if "--eta" in argv[2:]:
+        rate = float(argv[argv.index("--eta") + 1])
+        result["eta"] = eta_scenarios(result["lb_hist"], rate)
     if "--json" in argv[2:]:
         print(json.dumps(result, sort_keys=True))
     else:
