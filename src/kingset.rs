@@ -58,10 +58,11 @@ impl KingSet {
         if need == 0 { return 0; }
         self.stats.calls += 1;
         self.stats.need_total += need.count_ones() as u64;
-        // Time-based gate (5 min) on top of call interval:
-        // avoids 2.68GiB rewrite + fsync every 50M calls.
+        // Time-based gate (120s) on top of call interval:
+        // bounds loss inside one long enumeration probe and
+        // logs progress there; TT rewrite ~0.68GiB at VM size.
         if self.checkpoint_interval > 0 && self.stats.calls - self.last_checkpoint_calls >= self.checkpoint_interval
-            && self.last_checkpoint_time.elapsed().as_secs() >= 300 {
+            && self.last_checkpoint_time.elapsed().as_secs() >= 120 {
             self.last_checkpoint_calls = self.stats.calls;
             self.last_checkpoint_time = std::time::Instant::now();
             eprintln!("kingset-progress calls={} fallbacks={} fallback_secs={:.1} tt_main={} tt_d2={} evictions={}", self.stats.calls, self.stats.fallbacks, self.stats.fallback_secs, self.tt.len, self.tt_d2.len, self.tt.evictions + self.tt_d2.evictions);

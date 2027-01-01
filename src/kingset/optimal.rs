@@ -72,6 +72,10 @@ impl KingSet {
     }
     fn mate_within_bounded(&mut self, st: &mut EnumState, pos: &Position, d: u32) -> bool {
         st.mate_calls += 1;
+        // Deep probes near the root can each run minutes;
+        // log start so a stall/death is attributable.
+        if d >= 15 { eprintln!("enum-probe mate_calls={} d={d} calls={} rss_mb={} sfen={}",
+            st.mate_calls, self.stats.calls, rss_mb(), pos.to_sfen()); }
         if st.mate_calls % 512 == 0 { self.enum_progress(st, false); }
         let key = canonical_key(position_hash(pos));
         let (ub, lb) = st.bounds.get(&key).copied().unwrap_or((u32::MAX, -1));
