@@ -47,7 +47,8 @@ mod zobrist;
 
 pub use attacks::{apply, in_check, in_check_at, is_attacked};
 pub(crate) use attacks::{
-    in_zone, is_attacked_override, is_dead, piece_attacks, piece_attacks_override, promotable,
+    in_zone, is_attacked_after_move, is_attacked_override, is_dead, piece_attacks,
+    piece_attacks_after_move, piece_attacks_override, promotable,
     slides, steps,
 };
 pub(crate) use bestmove::{decode_best, encode_best};

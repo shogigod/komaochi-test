@@ -1,8 +1,8 @@
 //! Ordering scores and the no-capture class test.
 
 use crate::{
-    KING, Move, Position, SHITATE, UWATE, apply, cell_kind, cell_owner, file_of, is_attacked,
-    on_board, piece_attacks, rank_of, sq,
+    KING, Move, Position, SHITATE, UWATE, cell_kind, cell_owner, file_of, is_attacked,
+    is_attacked_after_move, on_board, piece_attacks, piece_attacks_after_move, rank_of, sq,
 };
 // No-capture strategy class: after this shitate move the
 // defender has no legal capture at all, so the defender hand
@@ -91,10 +91,20 @@ pub(crate) fn gives_check(mv: Move, next: &Position, k: usize) -> bool {
     });
     piece_attacks(next, mv.to(), k) || (discovered && is_attacked(next, k, SHITATE))
 }
+// gives_check without apply(): override attack tests on
+// the pre-move board (A5o). Equivalence with the apply
+// form is unit-tested over random playouts.
+pub(crate) fn gives_check_pos(pos: &Position, mv: Move, k: usize) -> bool {
+    let discovered = mv.from().is_some_and(|from| {
+        file_of(from) == file_of(k)
+            || rank_of(from) == rank_of(k)
+            || (file_of(from) - file_of(k)).abs() == (rank_of(from) - rank_of(k)).abs()
+    });
+    piece_attacks_after_move(pos, mv.to(), k, mv)
+        || (discovered && is_attacked_after_move(pos, k, SHITATE, mv))
+}
 // Exact-ordering attacker bonus: capture, promotion,
-// drop, king distance, optional check term (A5m). The
-// check term needs apply() per move, so it is gated by
-// a nonzero weight and measured before any default.
+// drop, king distance, optional check term (A5m).
 pub(crate) fn exact_attacker_score(
     pos: &Position,
     mv: Move,
@@ -115,7 +125,7 @@ pub(crate) fn exact_attacker_score(
     if let Some(k) = king {
         let dist = (file_of(mv.to()) - file_of(k)).abs() + (rank_of(mv.to()) - rank_of(k)).abs();
         score += (12 - dist) * weights[3];
-        if check_weight != 0 && gives_check(mv, &apply(pos, mv), k) {
+        if check_weight != 0 && gives_check_pos(pos, mv, k) {
             score += check_weight;
         }
     }

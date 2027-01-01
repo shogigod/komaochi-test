@@ -4,63 +4,8 @@ use crate::{
     BISHOP, GOLD, KING, KNIGHT, LANCE, Move, PAWN, Position, ROOK, SHITATE, SILVER, UWATE, cell,
     cell_kind, cell_owner, cell_promoted, file_of, on_board, rank_of, sq,
 };
-pub(crate) fn steps(kind: u8, promoted: bool) -> &'static [(i32, i32)] {
-    if promoted && matches!(kind, PAWN | LANCE | KNIGHT | SILVER) {
-        return &GOLD_STEPS;
-    }
-    match kind {
-        PAWN => &[(0, -1)],
-        KNIGHT => &[(-1, -2), (1, -2)],
-        SILVER => &[(-1, -1), (0, -1), (1, -1), (-1, 1), (1, 1)],
-        GOLD => &GOLD_STEPS,
-        KING => &[
-            (-1, -1),
-            (0, -1),
-            (1, -1),
-            (-1, 0),
-            (1, 0),
-            (-1, 1),
-            (0, 1),
-            (1, 1),
-        ],
-        BISHOP if promoted => &[(-1, 0), (1, 0), (0, -1), (0, 1)],
-        ROOK if promoted => &[(-1, -1), (1, -1), (-1, 1), (1, 1)],
-        _ => &[],
-    }
-}
-const GOLD_STEPS: [(i32, i32); 6] = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (0, 1)];
-
-// Sliding directions per kind, shitate perspective. A promoted
-// lance moves as gold and no longer slides.
-pub(crate) fn slides(kind: u8, promoted: bool) -> &'static [(i32, i32)] {
-    match (kind, promoted) {
-        (LANCE, false) => &[(0, -1)],
-        (BISHOP, _) => &[(-1, -1), (1, -1), (-1, 1), (1, 1)],
-        (ROOK, _) => &[(-1, 0), (1, 0), (0, -1), (0, 1)],
-        _ => &[],
-    }
-}
-
-pub(crate) fn promotable(kind: u8) -> bool {
-    matches!(kind, PAWN | LANCE | KNIGHT | SILVER | BISHOP | ROOK)
-}
-pub(crate) fn in_zone(owner: u8, s: usize) -> bool {
-    if owner == SHITATE {
-        rank_of(s) <= 2
-    } else {
-        rank_of(s) >= 6
-    }
-}
-pub(crate) fn is_dead(kind: u8, owner: u8, s: usize) -> bool {
-    let rank = rank_of(s);
-    match (kind, owner) {
-        (PAWN | LANCE, SHITATE) => rank == 0,
-        (PAWN | LANCE, _) => rank == 8,
-        (KNIGHT, SHITATE) => rank <= 1,
-        (KNIGHT, _) => rank >= 7,
-        _ => false,
-    }
-}
+mod movement;
+pub(crate) use movement::{in_zone, is_dead, promotable, slides, steps};
 
 // Does the piece on `s` attack `target`? Direct piece-to-target
 // test: step patterns by delta, sliding patterns with clear path.
@@ -68,19 +13,60 @@ pub(crate) fn piece_attacks(pos: &Position, s: usize, target: usize) -> bool {
     piece_attacks_override(pos, s, target, None)
 }
 
+// Board override for attack tests without copying the
+// position: one square vacated, one occupied by a given
+// cell. King-escape tests and the ordering check term
+// (A5o: apply() copied ~96B per attacker move) share it.
+type Over = Option<(Option<usize>, usize, u8)>;
+fn cell_over(pos: &Position, x: usize, over: Over) -> u8 {
+    match over {
+        Some((Some(from), _, _)) if x == from => 0,
+        Some((_, to, placed)) if x == to => placed,
+        _ => pos.board[x],
+    }
+}
+fn move_over(pos: &Position, mv: Move) -> Over {
+    let was_promoted = mv
+        .from()
+        .map(|f| cell_promoted(pos.board[f]))
+        .unwrap_or(false);
+    Some((
+        mv.from(),
+        mv.to(),
+        cell(mv.kind(), pos.turn, was_promoted || mv.promote()),
+    ))
+}
+// Does the piece on `s` attack `target` after `mv`?
+pub(crate) fn piece_attacks_after_move(
+    pos: &Position,
+    s: usize,
+    target: usize,
+    mv: Move,
+) -> bool {
+    piece_attacks_over(pos, s, target, move_over(pos, mv))
+}
+// Is `target` attacked by `by` after `mv`?
+pub(crate) fn is_attacked_after_move(
+    pos: &Position,
+    target: usize,
+    by: u8,
+    mv: Move,
+) -> bool {
+    is_attacked_over(pos, target, by, move_over(pos, mv))
+}
 pub(crate) fn piece_attacks_override(
     pos: &Position,
     s: usize,
     target: usize,
     king_move: Option<(usize, usize)>,
 ) -> bool {
-    let cell_at = |x: usize| -> u8 {
-        match king_move {
-            Some((from, _)) if x == from => 0,
-            Some((_, to)) if x == to => cell(KING, 1 - cell_owner(pos.board[s]), false),
-            _ => pos.board[x],
-        }
-    };
+    let over = king_move.map(|(from, to)| {
+        (Some(from), to, cell(KING, 1 - cell_owner(pos.board[s]), false))
+    });
+    piece_attacks_over(pos, s, target, over)
+}
+fn piece_attacks_over(pos: &Position, s: usize, target: usize, over: Over) -> bool {
+    let cell_at = |x: usize| -> u8 { cell_over(pos, x, over) };
     let c = cell_at(s);
     let by = cell_owner(c);
     let (tf, tr) = (file_of(target), rank_of(target));
@@ -160,13 +146,11 @@ pub(crate) fn is_attacked_override(
     by: u8,
     king_move: Option<(usize, usize)>,
 ) -> bool {
-    let cell_at = |s: usize| -> u8 {
-        match king_move {
-            Some((from, _)) if s == from => 0,
-            Some((_, to)) if s == to => cell(KING, 1 - by, false),
-            _ => pos.board[s],
-        }
-    };
+    let over = king_move.map(|(from, to)| (Some(from), to, cell(KING, 1 - by, false)));
+    is_attacked_over(pos, target, by, over)
+}
+fn is_attacked_over(pos: &Position, target: usize, by: u8, over: Over) -> bool {
+    let cell_at = |s: usize| -> u8 { cell_over(pos, s, over) };
     let (tf, tr) = (file_of(target), rank_of(target));
     // Neighbour and knight squares: step attackers.
     for (df, dr) in [
@@ -187,7 +171,7 @@ pub(crate) fn is_attacked_override(
         if on_board(f, r) {
             let s = sq(f, r);
             let c = cell_at(s);
-            if c != 0 && cell_owner(c) == by && piece_attacks_override(pos, s, target, king_move) {
+            if c != 0 && cell_owner(c) == by && piece_attacks_over(pos, s, target, over) {
                 return true;
             }
         }

@@ -294,3 +294,5 @@ impl MateSolver {
 }
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_check;
