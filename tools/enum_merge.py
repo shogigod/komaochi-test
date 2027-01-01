@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Merge two KSENUM01 enumeration checkpoints.
+"""
+NOTE: legacy format only. This tool reads KSENUM01
+enumeration checkpoints; the current solver writes
+KSENUM02 (bundle cache added) and this tool cannot read
+it. Kept for inspecting old checkpoint snapshots.
+
+Merge two KSENUM01 enumeration checkpoints.
 
 Preparation for splitting enumeration across processes
 (e.g. one per rem19 subtree): each worker checkpoints its

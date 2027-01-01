@@ -108,3 +108,23 @@ fn long_program_entry_points_are_checkpoint_gated() {
         );
     }
 }
+
+#[test]
+fn rust_files_stay_within_about_500_lines() {
+    // Files split by meaning, not by a strict line cut; about
+    // 500 lines (tests and benchmarks included) is the pin,
+    // and a file near it should already have been split
+    // unless it is one coherent concept.
+    let mut files = Vec::new();
+    rust_files(Path::new("src"), &mut files);
+    rust_files(Path::new("tests"), &mut files);
+    for path in files {
+        let text = std::fs::read_to_string(&path).unwrap();
+        let lines = text.lines().count();
+        assert!(
+            lines <= 500,
+            "{}: {lines} lines, split by meaning",
+            path.display()
+        );
+    }
+}

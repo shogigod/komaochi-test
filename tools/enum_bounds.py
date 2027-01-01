@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Inspect a KSENUM01 enumeration checkpoint without the solver.
+"""
+NOTE: legacy format only. This tool reads KSENUM01
+enumeration checkpoints; the current solver writes
+KSENUM02 (bundle cache added) and this tool cannot read
+it. Kept for inspecting old checkpoint snapshots.
+
+Inspect a KSENUM01 enumeration checkpoint without the solver.
 
 Reports adjacency size and the proven-upper-bound (ub) /
 disproven-lower-bound (lb) distribution of cached bounds, so

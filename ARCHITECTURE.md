@@ -40,6 +40,11 @@ it is one coherent concept.
 | `guide` | quoted 10-piece guide sequence and its branch enumeration |
 | `proof` | disabled df-pn reference (unfit for the bare king as written) |
 | `zobrist`, `bestmove` | hashing and packed best-move encoding |
+| `dtm` | DTM solving entry points over the checkpointed table |
+| `movetype` | packed move representation and USI notation |
+| `checkpoint_env` | mandatory checkpoint gate for long programs |
+| `strategy_lines` | line enumeration under a fixed shitate strategy |
+| `table`, `search`, `probe`, `optimal`, `cli` | bound table storage, exact-search recursion, fixed-prefix probing, legacy both-optimal enumeration, command-line dispatch |
 
 ## Visibility
 

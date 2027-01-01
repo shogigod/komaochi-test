@@ -83,8 +83,8 @@ fetch("cooperative-12.json").then(r=>r.json()).then(data=>{
   });
 });
 // Representative 20-ply lines, one per first UWATE move,
-// from the 1,619,897 strategy-fixed lines enumerated in
-// RESEARCH.md; SHITATE follows the certificate strategy.
+// from the 1,619,897 strategy-fixed lines (SHITATE fixed
+// to the certificate strategy, UWATE branching freely).
 const STRATEGY_LINES = [
   "5a4a 2h7h 4a5b 7g7f 5b6c 7f7e 6c6d 7e7d 6d6e 7d7c+ 6e6d 7c7b 6d6e 7h7c+ 6e5d 8h3c+ 5d6e 7c8d 6e7f 3c6f",
   "5a4b 2h7h 4b5c 7g7f 5c6d 7f7e 6d6e 7e7d 6e6d 7d7c+ 6d6e 7c7b 6e6d 7h7c+ 6d6e 8h3c+ 6e5d 7c6b 5d4e 6b6e",

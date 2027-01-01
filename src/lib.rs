@@ -1,13 +1,15 @@
 //! Handicap shogi exact mate solver.
 //!
-//! Standard handicap positions only, easiest first: 19-piece
-//! handicap (uwate king alone), 10-piece handicap (uwate king and
-//! nine pawns), fu-sanbyo (19-piece plus three pawns in hand).
-//! UWATE moves first (standard rule) in handicap shogi. Solving means a
-//! proof that shitate mates, with the exact distance to
-//! mate in plies against optimal defence, in the style of the
-//! 3x3 solver: exact DTM, fixed-point verification of the proof,
-//! and a results log recording counts, DTM, and wall-clock.
+//! Standard handicap positions only: 19-piece handicap
+//! (uwate king alone) first, then the 10-piece handicap
+//! (uwate king and nine pawns) as the final goal. UWATE
+//! moves first (standard rule) in handicap shogi. Solving
+//! means the exact distance to mate in plies against
+//! optimal defence, plus enumeration of every
+//! both-sides-optimal line, independently verified.
+//! Current state: 19-piece DTM = 20 is determined;
+//! both-optimal enumeration is incomplete and on hold
+//! (see README).
 
 #![forbid(unsafe_code)]
 
