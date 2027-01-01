@@ -52,6 +52,8 @@ impl MateSolver {
         if self.aborted
             || self.stop_requested()
             || (self.node_limit > 0 && self.nodes >= self.node_limit)
+            || (self.nodes & 4095 == 0
+                && self.deadline.is_some_and(|t| std::time::Instant::now() >= t))
         {
             self.aborted = true;
             return (false, usize::MAX);

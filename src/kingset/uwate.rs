@@ -63,6 +63,7 @@ impl KingSet {
                         (ADJ[sq] & dests).count_ones());
                     if best == usize::MAX || key > best_key { best = sq; best_key = key; } }
                 let r = self.w_node(child, d - 1, bit(best));
+                if self.aborted { return need; }
                 if r & bit(best) != 0 { proven_dests |= bit(best); }
                 else { candidate &= !ADJ[best]; }
             }
@@ -71,6 +72,7 @@ impl KingSet {
             let child_proven = if child_need != 0 {
                 self.w_node(child, d - 1, child_need)
             } else { 0 };
+            if self.aborted { return need; }
             candidate = 0; let mut x = need;
             while x != 0 { let k = x.trailing_zeros() as usize; x &= x - 1;
                 if ADJ[k] & dests & !child_proven == 0 { candidate |= bit(k); } }
@@ -104,7 +106,9 @@ impl KingSet {
                 b.hands[UWATE as usize] = [0; 7];
                 let bctx = Ctx { pos: b, hash: position_hash(&b),
                     occ: ctx.occ & !bit(c), sk: ctx.sk, atk: 0, atk_valid: false };
-                if self.w_node(bctx, d - 1, bit(c)) & bit(c) == 0 {
+                let bare = self.w_node(bctx, d - 1, bit(c));
+                if self.aborted { return need; }
+                if bare & bit(c) == 0 {
                     self.stats.dominance_skips += 1;
                     candidate &= !ADJ[c];
                     if candidate == 0 { break; }
@@ -117,8 +121,13 @@ impl KingSet {
                 let ft = std::time::Instant::now();
                 let v = self.fallback_mate1(ctx, c, kind);
                 self.stats.fallback_secs += ft.elapsed().as_secs_f64();
-                let v = match v { Some(v) => v, None =>
-                    proven_or_loud(self.legacy.prove_within_loaded(&pos, 1)) };
+                let v = match v { Some(v) => v, None => {
+                    self.legacy.deadline = self.deadline;
+                    self.legacy.aborted = false;
+                    let outcome = self.legacy.prove_within_loaded(&pos, 1);
+                    if self.legacy.aborted { self.aborted = true; return need; }
+                    proven_or_loud(outcome)
+                } };
                 self.fallback_record(cache_key, bound, v); v
             } else {
                 self.stats.fallbacks += 1;
@@ -127,8 +136,12 @@ impl KingSet {
                 // so a stall inside one is attributable.
                 if bound >= 7 { eprintln!("fallback-start bound={bound} fallbacks={} calls={} sfen={}", self.stats.fallbacks, self.stats.calls, pos.to_sfen()); }
                 let ft = std::time::Instant::now(); let ln = self.legacy.nodes;
-                let v = proven_or_loud(self.legacy.prove_within_loaded(&pos, d - 1));
+                self.legacy.deadline = self.deadline;
+                self.legacy.aborted = false;
+                let outcome = self.legacy.prove_within_loaded(&pos, d - 1);
                 self.stats.fallback_secs += ft.elapsed().as_secs_f64();
+                if self.legacy.aborted { self.aborted = true; return need; }
+                let v = proven_or_loud(outcome);
                 if bound >= 7 { eprintln!("fallback-end bound={bound} proven={v} secs={:.1} legacy_nodes={}", ft.elapsed().as_secs_f64(), self.legacy.nodes - ln); }
                 self.fallback_record(cache_key, bound, v); v };
             if !proven { candidate &= !ADJ[c]; if candidate == 0 { break; } }

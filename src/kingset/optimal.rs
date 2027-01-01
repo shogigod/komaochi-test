@@ -8,6 +8,7 @@ use super::KingSet;
 use super::enum_state::EnumState;
 use crate::{FastBuildHasher, Move, Position, SearchOutcome, UWATE, apply, bit, canonical_key, cell_kind, cell_owner, legal_moves, position_hash, KING};
 use std::io::{self, Write};
+pub(crate) mod bench;
 mod bundle;
 mod decompose;
 mod state;
@@ -31,6 +32,11 @@ pub(super) fn rss_mb() -> u64 {
 }
 impl KingSet {
     fn mate_within_bounded(&mut self, st: &mut EnumState, pos: &Position, d: u32) -> bool {
+        proven_or_loud(self.mate_within_outcome(st, pos, d))
+    }
+    /// Tri-state form for deadline-bounded probes: an
+    /// aborted search is Unknown and records no bound.
+    pub(super) fn mate_within_outcome(&mut self, st: &mut EnumState, pos: &Position, d: u32) -> SearchOutcome {
         st.mate_calls += 1;
         // Deep probes near the root can each run minutes;
         // log start so a stall/death is attributable.
@@ -39,29 +45,37 @@ impl KingSet {
         if st.mate_calls % 512 == 0 { self.enum_progress(st, false); }
         let key = canonical_key(position_hash(pos));
         let (ub, lb) = st.bounds.get(&key).copied().unwrap_or((u32::MAX, -1));
-        if d >= ub { return true; }
-        if (d as i64) <= lb { return false; }
+        if d >= ub { return SearchOutcome::Proven; }
+        if (d as i64) <= lb { return SearchOutcome::Disproven; }
         let bare = pos.hands[UWATE as usize].iter().all(|&n| n == 0)
             && pos.board.iter().all(|&c| c == 0 || cell_owner(c) == crate::SHITATE || cell_kind(c) == KING);
-        let proven = if d > self.decompose_above {
+        let outcome = if d > self.decompose_above {
             self.mate_decomposed(st, pos, d)
         } else if bare {
             let k = pos.king_square(UWATE).unwrap(); let mut b = *pos; b.board[k] = 0;
-            self.w(&b, d, bit(k)) & bit(k) != 0
+            let proven = self.w(&b, d, bit(k)) & bit(k) != 0;
+            if self.aborted { SearchOutcome::Unknown }
+            else if proven { SearchOutcome::Proven } else { SearchOutcome::Disproven }
         } else {
             // Non-bare leaf: legacy search, invisible to
             // calls/fallback_secs; time it (2027-01-01:
             // bounds grew while calls froze at 122,206,734).
             self.stats.fallbacks += 1; self.stats.legacy_probes += 1;
             let ft = std::time::Instant::now(); let ln = self.legacy.nodes;
-            let v = proven_or_loud(self.legacy.prove_within_loaded(pos, d));
+            self.legacy.deadline = self.deadline;
+            self.legacy.aborted = false;
+            let v = self.legacy.prove_within_loaded(pos, d);
+            if self.legacy.aborted { self.aborted = true; }
             let secs = ft.elapsed().as_secs_f64();
             self.stats.legacy_probe_secs += secs;
             if secs >= 1.0 { eprintln!("legacy-probe d={d} proven={v} secs={secs:.2} legacy_nodes={} sfen={}", self.legacy.nodes - ln, pos.to_sfen()); }
             v
         };
-        let e = st.bounds.entry(key).or_insert((u32::MAX, -1));
-        if proven { e.0 = e.0.min(d); } else { e.1 = e.1.max(d as i64); }
+        if outcome != SearchOutcome::Unknown {
+            let e = st.bounds.entry(key).or_insert((u32::MAX, -1));
+            if outcome == SearchOutcome::Proven { e.0 = e.0.min(d); }
+            else { e.1 = e.1.max(d as i64); }
+        }
         // Bounds save throttled 30s (loss: leaf + 30s units).
         if st.last_bounds_save.elapsed().as_secs() >= 30 {
             st.last_bounds_save = std::time::Instant::now();
@@ -73,7 +87,7 @@ impl KingSet {
                 Err(e) => eprintln!("enum-bounds checkpoint failed: {e}"),
             }
         }
-        proven
+        outcome
     }
     /// Optimal moves at an exact-DTM node (mate in exactly
     /// `remaining`, caller guarantees the node invariant).

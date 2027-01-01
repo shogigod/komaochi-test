@@ -30,6 +30,10 @@ pub struct MateSolver {
     // Node cap (0 = none); aborted searches prove nothing.
     pub node_limit: u64,
     pub aborted: bool,
+    // Wall-clock deadline (None = none); expiry aborts
+    // the search exactly like node_limit: outcome is
+    // unknown and store() refuses partial bounds.
+    pub deadline: Option<std::time::Instant>,
     pub(crate) table: Table,
     // Lazy SMP winner stop flag; None in serial search.
     pub(crate) stop: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
@@ -143,6 +147,7 @@ impl MateSolver {
             candidate_limit: 0,
             node_limit: 0,
             aborted: false,
+            deadline: None,
             table: Table::local(),
             stop: None,
             order_seed: 0,

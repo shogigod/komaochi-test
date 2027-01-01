@@ -97,4 +97,4 @@ pub use zobrist::{
 };
 pub(crate) use zobrist::hash_flip_turn;
 
-pub use kingset::{ALL81, KingSet, KingSetConfig, KingSetStats, adj_mask, attack_mask, bit, mirror_mask};
+pub use kingset::{ALL81, KingSet, KingSetConfig, KingSetStats, Rem19BenchConfig, Rem19BenchRow, adj_mask, attack_mask, bit, mirror_mask};

@@ -7,6 +7,7 @@ use tables::{ADJ, ALIGNED, BETWEEN, DIRS, GEO, RAY, STEP, attack_occ, attack_occ
 use tt::KingTt;
 use config::Ctx;
 pub use config::{KingSetConfig, KingSetStats};
+pub use optimal::bench::{Rem19BenchConfig, Rem19BenchRow};
 pub use tables::{ALL81, adj_mask, attack_mask, bit, mirror_mask};
 pub struct KingSet {
     tt: KingTt, tt_d2: KingTt,
@@ -16,6 +17,7 @@ pub struct KingSet {
     decompose_above: u32, move_pool: Vec<Vec<Move>>,
     set_cover: bool, hand_dominance: bool, safe_d1: bool, cross_depth_tt: bool,
     seed_bounds: Vec<((u64, u64), u32)>,
+    deadline: Option<std::time::Instant>, aborted: bool,
     pub stats: KingSetStats,
     legacy: MateSolver,
 }
@@ -36,7 +38,7 @@ impl KingSet {
             hand_dominance: env_flag("KINGSET_HAND_DOMINANCE", cfg.hand_dominance),
             safe_d1: env_flag("KINGSET_SAFE_D1", cfg.safe_d1),
             cross_depth_tt: env_flag("KINGSET_CROSS_DEPTH_TT", cfg.cross_depth_tt),
-            seed_bounds: Vec::new() }
+            seed_bounds: Vec::new(), deadline: None, aborted: false }
     }
     pub fn tt_len(&self) -> usize { self.tt.len }
     pub fn tt_d2_len(&self) -> usize { self.tt_d2.len }
@@ -45,6 +47,20 @@ impl KingSet {
     pub fn unique_b(&self) -> usize { self.tt.len }
     pub fn legacy_table_max_entries(&self) -> usize { self.legacy.table_max_entries() }
     pub fn fallback_cache_len(&self) -> usize { self.fallback_cache.len() }
+    /// Wall-clock deadline for bounded probes (formal
+    /// benchmarks). Expiry sets the abort flag and unwinds;
+    /// partial results are never stored in the TT or the
+    /// fallback cache, so the outcome is unknown, never a
+    /// disproof. Completed subtrees stored before expiry
+    /// are exact bounds and stay sound. Clear with None
+    /// before the next probe; that also resets the flag.
+    pub fn set_deadline(&mut self, deadline: Option<std::time::Instant>) {
+        self.deadline = deadline;
+        self.aborted = false;
+        self.legacy.deadline = deadline;
+        self.legacy.aborted = false;
+    }
+    pub fn deadline_aborted(&self) -> bool { self.aborted }
 
     /// B: uwate king removed, no uwate pieces/hand (bare). need: king squares.
     pub fn w(&mut self, b: &Position, d: u32, need: u128) -> u128 {
@@ -53,6 +69,12 @@ impl KingSet {
         self.w_node(ctx, d, need)
     }
     fn w_node(&mut self, ctx: Ctx, d: u32, need: u128) -> u128 {
+        if self.aborted { return 0; }
+        if self.stats.calls & 4095 == 0
+            && self.deadline.is_some_and(|t| std::time::Instant::now() >= t) {
+            self.aborted = true;
+            return 0;
+        }
         let valid = ALL81 & !ctx.occ & if ctx.sk < 81 { !(ADJ[ctx.sk] | bit(ctx.sk)) } else { ALL81 };
         let need = need & valid;
         if need == 0 { return 0; }
@@ -111,8 +133,11 @@ impl KingSet {
             else if ctx.pos.turn == UWATE { self.w_uwate(ctx, d, remaining) }
             else { self.w_shitate(ctx, d, remaining) };
         let result_c = if flipped { mirror_mask(result) } else { result };
-        if d == 2 { self.tt_d2.store(key, d as u8, result_c, remaining_c & !result_c); }
-        else if d >= 3 { self.tt.store(key, d as u8, result_c, remaining_c & !result_c); }
+        // Aborted subtree: result is partial, store nothing.
+        if !self.aborted {
+            if d == 2 { self.tt_d2.store(key, d as u8, result_c, remaining_c & !result_c); }
+            else if d >= 3 { self.tt.store(key, d as u8, result_c, remaining_c & !result_c); }
+        }
         let proven = if flipped { mirror_mask(proven_c) } else { proven_c };
         proven | result
     }
@@ -189,7 +214,7 @@ impl KingSet {
         let moves = self.sorted_moves(&ctx, d, need);
         let mut proven = 0u128;
         for mv in &moves {
-            if proven & need == need { break; }
+            if proven & need == need || self.aborted { break; }
             let legal = self.legal_k(&ctx, *mv, need & !proven);
             if legal == 0 { continue; }
             // Uchifuzume at d>=3: pawn drop mating in 1 is
