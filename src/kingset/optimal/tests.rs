@@ -150,3 +150,46 @@
         assert_eq!(decomp.count_optimal_lines(&pos, 2), want);
         assert_eq!(decomp.optimal_lines(&pos, 2).len() as u128, want);
     }
+    // Decomposition cost multiplier (ignored benchmark):
+    // production d=18 probe decomposed to d<=12 leaves
+    // consumed 114M calls in its first d=15 subtree
+    // (2027-01-01 11:38 JST), so measure direct vs
+    // decomposed mate_within_bounded on the same probe
+    // position at a shallower depth, fresh small TT per
+    // arm. Run: DECOMP_PROBE_D=12 cargo test --release
+    // --lib decomposed_probe_cost -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn decomposed_probe_cost() {
+        use crate::kingset::enum_state::EnumState;
+        use crate::KingSetConfig;
+        // Production probe 6 child: rem18, uwate to move.
+        let pos = Position::from_sfen(
+            "9/3k5/9/9/9/P8/1PPPPPPPP/1B5R1/LNSGKGSNL w -").unwrap();
+        let d: u32 = std::env::var("DECOMP_PROBE_D").ok()
+            .and_then(|v| v.parse().ok()).unwrap_or(12);
+        let cfg = || KingSetConfig {
+            main_tt_bytes: 32 << 20, d2_tt_bytes: 8 << 20,
+            legacy_table_capacity: 262_144,
+            fallback_cache_cap: 100_000, checkpoint_secs: 120,
+        };
+        let mut want = None;
+        for above in [99u32, 12, 10, 8] {
+            let mut ks = KingSet::with_config(cfg());
+            ks.decompose_above = above;
+            let mut st = EnumState::new(&pos, d);
+            let t = std::time::Instant::now();
+            let proven = ks.mate_within_bounded(&mut st, &pos, d);
+            eprintln!("above={above} d={d} proven={proven} \
+                calls={} fallbacks={} fallback_secs={:.2} \
+                evictions={} mate_calls={} bounds={} secs={:.3}",
+                ks.stats.calls, ks.stats.fallbacks,
+                ks.stats.fallback_secs, ks.tt_evictions(),
+                st.mate_calls, st.bounds.len(),
+                t.elapsed().as_secs_f64());
+            match want {
+                None => want = Some(proven),
+                Some(w) => assert_eq!(proven, w),
+            }
+        }
+    }
