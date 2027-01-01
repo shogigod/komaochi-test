@@ -1,9 +1,6 @@
 //! King-Set solver: bare uwate king grouped by shitate board B
 //! canonical TT masks, capture fallback for candidates only.
-mod checkpoint;
-mod optimal;
-mod tables;
-mod tt;
+mod checkpoint; mod enum_state; mod optimal; mod tables; mod tt;
 use crate::{FastBuildHasher, KING, MateSolver, Move, PAWN, PosHash, Position, SHITATE, SearchOutcome, UWATE, apply, canonical_key, cell, cell_kind, cell_owner, cell_promoted, hash_after, hash_flip_turn, position_hash};
 use std::collections::HashMap;
 use tables::{ADJ, ALIGNED, BETWEEN, DIRS, GEO, RAY, STEP, attack_occ, attack_occ_t, dilate, occupied, shitate_moves, w0_mask};
@@ -18,13 +15,13 @@ struct Ctx { pos: Position, hash: PosHash, occ: u128, sk: usize, atk: u128, atk_
 /// Table sizing: main TT (d>=3), d=2 cache, legacy cap.
 /// Production: main 2304MiB, d2 384MiB, legacy 16,777,216 (384MiB).
 #[derive(Clone, Copy, Debug)]
-pub struct KingSetConfig { pub main_tt_bytes: usize, pub d2_tt_bytes: usize, pub legacy_table_capacity: usize }
-impl KingSetConfig { pub fn production() -> Self { Self { main_tt_bytes: 2304 << 20, d2_tt_bytes: 384 << 20, legacy_table_capacity: 16_777_216 } } }
-impl Default for KingSetConfig { fn default() -> Self { Self { main_tt_bytes: 64 << 20, d2_tt_bytes: 16 << 20, legacy_table_capacity: 16_777_216 } } }
+pub struct KingSetConfig { pub main_tt_bytes: usize, pub d2_tt_bytes: usize, pub legacy_table_capacity: usize, pub fallback_cache_cap: usize }
+impl KingSetConfig { pub fn production() -> Self { Self { main_tt_bytes: 2304 << 20, d2_tt_bytes: 384 << 20, legacy_table_capacity: 16_777_216, fallback_cache_cap: usize::MAX } } }
+impl Default for KingSetConfig { fn default() -> Self { Self { main_tt_bytes: 64 << 20, d2_tt_bytes: 16 << 20, legacy_table_capacity: 16_777_216, fallback_cache_cap: usize::MAX } } }
 pub struct KingSet {
     tt: KingTt, tt_d2: KingTt,
     checkpoint_path: Option<std::path::PathBuf>,
-    checkpoint_interval: u64, last_checkpoint_calls: u64, last_checkpoint_time: std::time::Instant,
+    checkpoint_interval: u64, last_checkpoint_calls: u64, last_checkpoint_time: std::time::Instant, fallback_cache_cap: usize,
     fallback_cache: HashMap<(u64, u64), (u32, i64), FastBuildHasher>, // key -> (ub proven, lb disproven)
     move_pool: Vec<Vec<Move>>,
     pub stats: KingSetStats,
@@ -34,11 +31,11 @@ impl KingSet {
     pub fn new() -> Self { Self::with_config(KingSetConfig::default()) }
     pub fn with_config(cfg: KingSetConfig) -> Self {
         let mut legacy = MateSolver::new();
-        legacy.table_capacity = cfg.legacy_table_capacity;
+        legacy.table_capacity = cfg.legacy_table_capacity; legacy.sync_table_capacity();
         Self { tt: KingTt::with_bytes(cfg.main_tt_bytes),
             tt_d2: KingTt::with_bytes(cfg.d2_tt_bytes),
             checkpoint_path: None, checkpoint_interval: 0, last_checkpoint_calls: 0, last_checkpoint_time: std::time::Instant::now(),
-            fallback_cache: HashMap::default(),
+            fallback_cache: HashMap::default(), fallback_cache_cap: cfg.fallback_cache_cap,
             move_pool: vec![Vec::new(); 32], stats: KingSetStats::default(), legacy }
     }
     pub fn tt_len(&self) -> usize { self.tt.len }
@@ -46,6 +43,8 @@ impl KingSet {
     pub fn tt_evictions(&self) -> u64 { self.tt.evictions + self.tt_d2.evictions }
     pub fn tt_capacity_bytes(&self) -> (usize, usize) { (self.tt.capacity_bytes(), self.tt_d2.capacity_bytes()) }
     pub fn unique_b(&self) -> usize { self.tt.len }
+    pub fn legacy_table_max_entries(&self) -> usize { self.legacy.table_max_entries() }
+    pub fn fallback_cache_len(&self) -> usize { self.fallback_cache.len() }
 
     /// B: uwate king removed, no uwate pieces/hand (bare). need: king squares.
     pub fn w(&mut self, b: &Position, d: u32, need: u128) -> u128 {

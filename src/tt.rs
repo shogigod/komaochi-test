@@ -1,7 +1,6 @@
 //! Fixed-bucket transposition table.
 
-// Four entries per bucket, depth-preferred replacement, never
-// a whole-table clear. Eviction loses a bound, never soundness.
+// Four entries per bucket, depth-preferred replacement, never a whole-table clear; eviction loses a bound, never soundness.
 const BUCKET_SIZE: usize = 4;
 const INITIAL_BUCKETS: usize = 1 << 12;
 pub(crate) const DEFAULT_TABLE_CAPACITY: usize = 20_000_000;
@@ -86,6 +85,7 @@ impl BoundTable {
     pub(crate) fn len(&self) -> usize {
         self.len
     }
+    pub(crate) fn max_entries(&self) -> usize { self.max_buckets * BUCKET_SIZE }
     // Entry capacity, rounded down to whole buckets; shrinking
     // rebuilds, keeping the strongest bounds admitted.
     pub(crate) fn set_capacity(&mut self, capacity: usize) {

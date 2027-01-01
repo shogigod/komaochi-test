@@ -10,10 +10,11 @@ fn env_mb(name: &str, default: usize) -> usize {
 }
 fn report(tag: &str, ks: &KingSet, t: Instant) {
     let (main, d2) = ks.tt_capacity_bytes();
-    eprintln!("{tag} calls={} tt_main={}/{}MiB tt_d2={}/{}MiB evictions={} fallbacks={} fallback_secs={:.3} fallback_ratio={:.3} calls_by_d={:?} secs={:.3}",
+    eprintln!("{tag} calls={} tt_main={}/{}MiB tt_d2={}/{}MiB evictions={} fallbacks={} fallback_secs={:.3} fallback_ratio={:.3} legacy_max={} fallback_cache={} calls_by_d={:?} secs={:.3}",
         ks.stats.calls, ks.tt_len(), main >> 20, ks.tt_d2_len(), d2 >> 20,
         ks.tt_evictions(), ks.stats.fallbacks, ks.stats.fallback_secs,
         ks.stats.fallback_secs / t.elapsed().as_secs_f64().max(1e-9),
+        ks.legacy_table_max_entries(), ks.fallback_cache_len(),
         &ks.stats.calls_by_d[..21], t.elapsed().as_secs_f64());
 }
 fn main() {
@@ -25,6 +26,7 @@ fn main() {
         main_tt_bytes: env_mb("KINGSET_TT_MB", 2304) << 20,
         d2_tt_bytes: env_mb("KINGSET_D2_MB", 384) << 20,
         legacy_table_capacity: env_mb("KINGSET_LEGACY_CAP", 16_777_216),
+        fallback_cache_cap: env_mb("KINGSET_FALLBACK_CAP", usize::MAX),
         ..KingSetConfig::production()
     };
     let t = Instant::now();

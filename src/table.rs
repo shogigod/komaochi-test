@@ -63,6 +63,9 @@ impl SharedTable {
             shard.lock().unwrap().set_capacity(capacity / SHARDS);
         }
     }
+    fn max_entries(&self) -> usize {
+        self.shards.iter().map(|s| s.lock().unwrap().max_entries()).sum()
+    }
     fn for_each(&self, f: &mut dyn FnMut((u64, u64), Bounds)) {
         for shard in &self.shards {
             for entry in shard.lock().unwrap().iter() {
@@ -126,6 +129,12 @@ impl Table {
         match self {
             Table::Local(table) => table.set_capacity(capacity),
             Table::Shared(table) => table.set_capacity(capacity),
+        }
+    }
+    pub(crate) fn max_entries(&self) -> usize {
+        match self {
+            Table::Local(table) => table.max_entries(),
+            Table::Shared(table) => table.max_entries(),
         }
     }
     pub(crate) fn for_each(&self, f: &mut dyn FnMut((u64, u64), Bounds)) {

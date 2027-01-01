@@ -72,7 +72,7 @@
     #[test]
     fn tiny_tt_eviction_still_exact() {
         let start = handicap("19").unwrap();
-        let cfg = KingSetConfig { main_tt_bytes: 160 * 64, d2_tt_bytes: 160 * 64, legacy_table_capacity: 8_000_000 };
+        let cfg = KingSetConfig { main_tt_bytes: 160 * 64, d2_tt_bytes: 160 * 64, legacy_table_capacity: 8_000_000, fallback_cache_cap: usize::MAX };
         let mut ks = KingSet::with_config(cfg);
         let k = start.king_square(UWATE).unwrap(); let mut b = start; b.board[k] = 0;
         assert_eq!(ks.w(&b, 10, bit(k)) & bit(k) != 0, legacy_mate(&start, 10));

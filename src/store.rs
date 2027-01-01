@@ -39,6 +39,9 @@ impl MateSolver {
     pub(crate) fn sync_table_capacity(&mut self) {
         self.table.set_capacity(self.table_capacity);
     }
+    pub(crate) fn table_max_entries(&self) -> usize {
+        self.table.max_entries()
+    }
     // Record a bound; failures using repetition pruning are
     // path-dependent and are not stored. Failures under a
     // candidate limit or attacker restriction are unknown, not

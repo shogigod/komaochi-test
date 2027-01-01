@@ -9,7 +9,16 @@ use std::io::{self, BufReader, BufWriter, Read, Write};
 const MAGIC: &[u8; 8] = b"KSCHK001";
 impl KingSet {
     pub(crate) fn fallback_record(&mut self, key: (u64, u64), bound: u32, proven: bool) {
-        let e = self.fallback_cache.entry(key).or_insert((u32::MAX, -1));
+        // Bounded memo: past the cap, new keys are dropped
+        // (recompute later), existing bounds still tighten.
+        // Dropping a bound is always sound.
+        let len = self.fallback_cache.len();
+        use std::collections::hash_map::Entry;
+        let e = match self.fallback_cache.entry(key) {
+            Entry::Occupied(e) => e.into_mut(),
+            Entry::Vacant(v) if len < self.fallback_cache_cap => v.insert((u32::MAX, -1)),
+            Entry::Vacant(_) => return,
+        };
         if proven { e.0 = e.0.min(bound); } else { e.1 = e.1.max(bound as i64); }
     }
 
@@ -76,13 +85,90 @@ impl KingSet {
         let mut n = [0u8; 8]; inp.read_exact(&mut n)?;
         let count = u64::from_le_bytes(n) as usize;
         self.fallback_cache.clear();
-        let mut raw = vec![0u8; count * 18];
-        inp.read_exact(&mut raw)?;
-        for rec in raw.chunks_exact(18) {
+        // Stream records in chunks (never a count*18 buffer:
+        // that alone was ~200MB at 11.1M records). When the
+        // cache cap binds, keep proven records first, then
+        // deepest disproofs: two passes over the file, the
+        // first only histogramming (proven, depth).
+        let rec_offset = 24 + main + d2 + 8;
+        let cap = self.fallback_cache_cap;
+        let mut keep: Option<(bool, u8)> = None; // (proven, min depth) threshold
+        if count > cap {
+            let mut hist = [[0usize; 256]; 2];
+            stream_records(&mut inp, count, |_, d, v| hist[v as usize][d as usize] += 1)?;
+            let mut budget = cap;
+            'outer: for v in [true, false] {
+                for d in (0..=255u8).rev() {
+                    let c = hist[v as usize][d as usize];
+                    if c > budget { keep = Some((v, d)); break 'outer; }
+                    budget -= c;
+                }
+            }
+            use std::io::Seek;
+            inp.seek(io::SeekFrom::Start(rec_offset as u64))?;
+        }
+        let mut ks = std::mem::take(&mut self.fallback_cache);
+        let cap_now = self.fallback_cache_cap;
+        let mut record = |k: (u64, u64), d: u8, v: bool| {
+            if let Some((kv, kd)) = keep {
+                let above = (v && !kv) || (v == kv && d > kd);
+                if !above && !(v == kv && d == kd) { return; }
+            }
+            let len = ks.len();
+            use std::collections::hash_map::Entry;
+            let e = match ks.entry(k) {
+                Entry::Occupied(e) => e.into_mut(),
+                Entry::Vacant(e) if len < cap_now => e.insert((u32::MAX, -1)),
+                Entry::Vacant(_) => return,
+            };
+            if v { e.0 = e.0.min(d as u32); } else { e.1 = e.1.max(d as i64); }
+        };
+        stream_records(&mut inp, count, |k, d, v| record(k, d, v))?;
+        self.fallback_cache = ks;
+        eprintln!("kingset checkpoint fallback_cache loaded={} cap={} records={count}",
+            self.fallback_cache.len(), self.fallback_cache_cap);
+        Ok(true)
+    }
+}
+
+// Stream 18-byte fallback records in bounded chunks.
+fn stream_records<R: Read>(
+    inp: &mut R, count: usize, mut f: impl FnMut((u64, u64), u8, bool),
+) -> io::Result<()> {
+    let mut buf = vec![0u8; 18 * 65536];
+    let mut remaining = count;
+    while remaining > 0 {
+        let take = remaining.min(65536);
+        inp.read_exact(&mut buf[..take * 18])?;
+        for rec in buf[..take * 18].chunks_exact(18) {
             let k = (u64::from_le_bytes(rec[0..8].try_into().unwrap()),
                      u64::from_le_bytes(rec[8..16].try_into().unwrap()));
-            self.fallback_record(k, rec[16] as u32, rec[17] != 0);
+            f(k, rec[16], rec[17] != 0);
         }
-        Ok(true)
+        remaining -= take;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{KingSet, KingSetConfig};
+    // Cap binds new keys only; existing bounds tighten.
+    // Legacy capacity config is applied to the table at
+    // construction (was silently ignored on the loaded
+    // path, allocating the 20M-entry default table).
+    #[test]
+    fn fallback_cap_and_legacy_sync() {
+        let cfg = KingSetConfig {
+            main_tt_bytes: 160 * 64, d2_tt_bytes: 160 * 64,
+            legacy_table_capacity: 4_194_304, fallback_cache_cap: 10,
+        };
+        let mut ks = KingSet::with_config(cfg);
+        assert_eq!(ks.legacy_table_max_entries(), 4_194_304);
+        for i in 0..100u64 { ks.fallback_record((i, i), 5, false); }
+        assert_eq!(ks.fallback_cache_len(), 10);
+        ks.fallback_record((0, 0), 9, false);
+        assert_eq!(ks.fallback_cache_len(), 10);
+        assert_eq!(ks.fallback_cache[&(0, 0)].1, 9, "existing bound tightens past cap");
     }
 }
