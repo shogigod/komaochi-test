@@ -64,14 +64,22 @@ const SFENS: &[&str] = &[
 ];
 
 fn arm(n: usize, cap: usize, shared: bool) -> (u64, usize) {
+    arm_cfg(n, cap, shared, 3, true)
+}
+
+fn arm_cfg(n: usize, cap: usize, shared: bool, axis: u8, best: bool) -> (u64, usize) {
     let mut solver = MateSolver::new();
     solver.table_capacity = cap;
+    solver.axis_mode = axis;
+    solver.use_best = best;
     let t = Instant::now();
     let mut proven = 0usize;
     for (i, sfen) in SFENS.iter().take(n).enumerate() {
         if !shared {
             solver = MateSolver::new();
             solver.table_capacity = cap;
+            solver.axis_mode = axis;
+            solver.use_best = best;
         }
         let pos = Position::from_sfen(sfen).expect("sfen");
         let before = solver.nodes;
@@ -86,7 +94,7 @@ fn arm(n: usize, cap: usize, shared: bool) -> (u64, usize) {
             nodes={} table_len={}",
             solver.nodes - before, solver.table_len());
     }
-    eprintln!("arm cap={cap} shared={shared} n={n} \
+    eprintln!("arm cap={cap} shared={shared} axis={axis} best={best} n={n} \
         nodes={} table_len={} secs={:.2}",
         solver.nodes, solver.table_len(),
         t.elapsed().as_secs_f64());
@@ -106,5 +114,22 @@ fn legacy_probe_cap_scaling() {
     }
     if std::env::var("LEGACY_PROBE_FRESH").is_ok() {
         arm(n, caps[0], false);
+    }
+}
+
+// Ordering arms (2027-01-01 13:30 JST, A5e): these
+// probes are uwate-to-move d=10 disproofs, so defender
+// ordering decides how fast an escape is found. The
+// axis anchors sit on 5a-5d while probe kings sit near
+// 5f, so axis_mode=3 may be inert here or worse than
+// defender_score; TT best-move ordering is the other
+// lever. Same SFEN prefix, fresh shared table per arm.
+#[test]
+#[ignore]
+fn legacy_probe_ordering_arms() {
+    let n: usize = std::env::var("LEGACY_PROBE_N")
+        .ok().and_then(|v| v.parse().ok()).unwrap_or(4);
+    for (axis, best) in [(3u8, true), (0, true), (3, false), (0, false)] {
+        arm_cfg(n, 4_194_304, true, axis, best);
     }
 }
