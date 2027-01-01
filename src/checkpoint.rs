@@ -1,5 +1,7 @@
 //! Bound checkpoints: atomic save, versioned load.
 
+mod history;
+
 use crate::{Bounds, MateSolver};
 
 impl MateSolver {
@@ -89,6 +91,12 @@ impl MateSolver {
         // Save evidence in the log: a long run must be able to
         // show periodic checkpointing, not merely claim it.
         eprintln!("checkpoint saved: {count} entries secs={:.2} -> {}", save_t.elapsed().as_secs_f64(), path.display());
+        // Ordering state rides on the bound checkpoint;
+        // its failure is loud but must not fail the bound
+        // save that already landed.
+        if let Err(e) = self.save_history_checkpoint() {
+            eprintln!("history checkpoint save failed: {e}");
+        }
         Ok(())
     }
 
@@ -105,6 +113,8 @@ impl MateSolver {
         let Some(path) = self.checkpoint_path.clone() else {
             return Ok(0);
         };
+        // History loads even when no bound file exists yet.
+        self.load_history_checkpoint()?;
         let buf = match std::fs::read(&path) {
             Ok(buf) => buf,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
