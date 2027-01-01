@@ -249,7 +249,13 @@ impl MateSolver {
                                 }
                         }
                         None => {
-                            defender_score_cached(pos, mv, king, base.as_ref())
+                            defender_score_cached(
+                                pos,
+                                mv,
+                                king,
+                                base.as_ref(),
+                                self.defender_weights,
+                            )
                                 + if best
                                     .is_some_and(|b| b.from() == mv.from() && b.to() == mv.to())
                                 {

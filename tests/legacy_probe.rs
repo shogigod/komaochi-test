@@ -72,6 +72,10 @@ fn arm_cfg(n: usize, cap: usize, shared: bool, axis: u8, best: bool, depth1: boo
 }
 #[allow(clippy::too_many_arguments)]
 fn arm_check(n: usize, cap: usize, shared: bool, axis: u8, best: bool, depth1: bool, attacker: u8, weights: [i32; 4], check: i32) -> (u64, usize) {
+    arm_defender(n, cap, shared, axis, best, depth1, attacker, weights, check, [500, 20, 20, 5])
+}
+#[allow(clippy::too_many_arguments)]
+fn arm_defender(n: usize, cap: usize, shared: bool, axis: u8, best: bool, depth1: bool, attacker: u8, weights: [i32; 4], check: i32, defender: [i32; 4]) -> (u64, usize) {
     let mut solver = MateSolver::new();
     solver.table_capacity = cap;
     solver.axis_mode = axis;
@@ -80,6 +84,7 @@ fn arm_check(n: usize, cap: usize, shared: bool, axis: u8, best: bool, depth1: b
     solver.attacker_order_mode = attacker;
     solver.attacker_weights = weights;
     solver.attacker_check_weight = check;
+    solver.defender_weights = defender;
     let t = Instant::now();
     let mut proven = 0usize;
     let offset: usize = std::env::var("LEGACY_PROBE_OFFSET")
@@ -94,6 +99,7 @@ fn arm_check(n: usize, cap: usize, shared: bool, axis: u8, best: bool, depth1: b
             solver.attacker_order_mode = attacker;
             solver.attacker_weights = weights;
             solver.attacker_check_weight = check;
+            solver.defender_weights = defender;
         }
         let pos = Position::from_sfen(sfen).expect("sfen");
         let before = solver.nodes;
@@ -108,7 +114,7 @@ fn arm_check(n: usize, cap: usize, shared: bool, axis: u8, best: bool, depth1: b
             nodes={} table_len={}",
             solver.nodes - before, solver.table_len());
     }
-    eprintln!("arm cap={cap} shared={shared} axis={axis} best={best} depth1={depth1} attacker={attacker} weights={weights:?} check={check} n={n} \
+    eprintln!("arm cap={cap} shared={shared} axis={axis} best={best} depth1={depth1} attacker={attacker} weights={weights:?} check={check} defender={defender:?} n={n} \
         nodes={} table_len={} secs={:.2}",
         solver.nodes, solver.table_len(),
         t.elapsed().as_secs_f64());
@@ -236,5 +242,41 @@ fn legacy_probe_attacker_check() {
         .split(',').filter_map(|v| v.parse().ok()).collect();
     for check in checks {
         arm_check(n, 4_194_304, true, 3, true, true, 0, [40, 30, 15, 8], check);
+    }
+}
+
+// Defender score-weight arms (2027-01-01 15:00 JST,
+// A5n): defender_score was never tuned (capture 500,
+// kind/nearest steps 20, mobility step 5) while the
+// attacker side gained ~14% from A5l+A5m. These probes
+// are uwate-to-move disproofs, so defender ordering
+// decides escape speed. Baseline must reproduce the
+// A5m check40 total 7,711,287 nodes on probes 1-4.
+// Result: baseline exact; capture100 identical,
+// nearest5 7,710,920, nearest80 7,711,304,
+// mobility50 7,710,989, kind200 7,711,281 (all
+// within 0.01%), but all-zero 8,671,052 (+12.4%):
+// defender ordering matters, current weights sit on
+// a plateau. Default unchanged.
+#[test]
+#[ignore]
+fn legacy_probe_defender_weights() {
+    let n: usize = std::env::var("LEGACY_PROBE_N")
+        .ok().and_then(|v| v.parse().ok()).unwrap_or(4);
+    let arms: Vec<[i32; 4]> = match std::env::var("LEGACY_PROBE_DEFENDERS") {
+        Ok(v) => v.split(';').filter_map(|a| {
+            let w: Vec<i32> = a.split(',').filter_map(|x| x.parse().ok()).collect();
+            (w.len() == 4).then(|| [w[0], w[1], w[2], w[3]])
+        }).collect(),
+        Err(_) => vec![
+            [500, 20, 20, 5],
+            [100, 20, 20, 5],
+            [500, 20, 5, 5],
+            [500, 20, 80, 5],
+        ],
+    };
+    for defender in arms {
+        arm_defender(n, 4_194_304, true, 3, true, true, 0,
+            [40, 30, 15, 8], 40, defender);
     }
 }

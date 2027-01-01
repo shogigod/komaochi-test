@@ -152,13 +152,14 @@ fn nearest_shitate(pos: &Position, center: usize, exclude: usize) -> i32 {
     }
     18
 }
-// On-board neighbour count of a square times five (the
-// mobility term), by edge position instead of a 3x3 loop.
+// On-board neighbour count of a square (the mobility
+// term before its weight), by edge position instead of
+// a 3x3 loop.
 fn mobility(center: usize) -> i32 {
     let (f, r) = (file_of(center), rank_of(center));
     let files = 3 - i32::from(f == 0 || f == 8);
     let ranks = 3 - i32::from(r == 0 || r == 8);
-    (files * ranks - 1) * 5
+    files * ranks - 1
 }
 // Per-node defender-score constants at the king's current
 // square: nearest/second-nearest shitate distance (so a
@@ -219,31 +220,40 @@ pub(crate) fn defender_score_cached(
     mv: Move,
     king: Option<usize>,
     base: Option<&DefenderBase>,
+    weights: [i32; 4],
 ) -> i32 {
     let Some(base) = base.filter(|_| mv.kind() != KING) else {
-        return defender_score(pos, mv, king);
+        return defender_score_weighted(pos, mv, king, weights);
     };
     let mut score = 0;
     if pos.board[mv.to()] != 0 {
-        score += 500 + cell_kind(pos.board[mv.to()]) as i32 * 20;
+        score += weights[0] + cell_kind(pos.board[mv.to()]) as i32 * weights[1];
     }
     let nearest = if mv.to() == base.nearest_sq {
         base.second
     } else {
         base.nearest
     };
-    score + nearest * 20 + base.mobility
+    score + nearest * weights[2] + base.mobility * weights[3]
 }
 // Defender ordering score: captures, distance from shitate pieces,
 // and king mobility first, so an escape is found early.
 pub(crate) fn defender_score(pos: &Position, mv: Move, king: Option<usize>) -> i32 {
+    defender_score_weighted(pos, mv, king, [500, 20, 20, 5])
+}
+pub(crate) fn defender_score_weighted(
+    pos: &Position,
+    mv: Move,
+    king: Option<usize>,
+    weights: [i32; 4],
+) -> i32 {
     let mut score = 0;
     if pos.board[mv.to()] != 0 {
-        score += 500 + cell_kind(pos.board[mv.to()]) as i32 * 20;
+        score += weights[0] + cell_kind(pos.board[mv.to()]) as i32 * weights[1];
     }
     if let Some(k0) = king {
         let k = if mv.kind() == KING { mv.to() } else { k0 };
-        score += nearest_shitate(pos, k, mv.to()) * 20 + mobility(k);
+        score += nearest_shitate(pos, k, mv.to()) * weights[2] + mobility(k) * weights[3];
     }
     score
 }

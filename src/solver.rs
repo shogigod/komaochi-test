@@ -94,6 +94,9 @@ pub struct MateSolver {
     // (A5m: -10.9% nodes probes 1-4, -6.5% held-out
     // 9-16, secs down despite apply() per move).
     pub attacker_check_weight: i32,
+    // Defender ordering weights: capture, captured-kind
+    // step, nearest-shitate step, mobility step.
+    pub defender_weights: [i32; 4],
     pub mate1_stats: (u64, u64),
     pub(crate) last_checkpoint_nodes: u64,
 }
@@ -140,6 +143,7 @@ impl MateSolver {
             attacker_order_mode: 0,
             attacker_weights: [40, 30, 15, 8],
             attacker_check_weight: 40,
+            defender_weights: [500, 20, 20, 5],
             mate1_stats: (0, 0),
             last_checkpoint_nodes: 0,
         }

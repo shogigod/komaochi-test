@@ -117,7 +117,7 @@ fn defender_score_cached_matches_plain() {
         for mv in legal_moves(pos) {
             assert_eq!(defender_score(pos, mv, king), oracle(pos, mv), "move {}", mv.to_usi());
             assert_eq!(
-                defender_score_cached(pos, mv, king, base.as_ref()),
+                defender_score_cached(pos, mv, king, base.as_ref(), [500, 20, 20, 5]),
                 oracle(pos, mv),
                 "cached move {}",
                 mv.to_usi()
@@ -147,7 +147,7 @@ fn defender_score_cached_matches_plain() {
                     for mv in &moves {
                         assert_eq!(defender_score(&pos, *mv, king), oracle(&pos, *mv));
                         assert_eq!(
-                            defender_score_cached(&pos, *mv, king, base.as_ref()),
+                            defender_score_cached(&pos, *mv, king, base.as_ref(), [500, 20, 20, 5]),
                             oracle(&pos, *mv),
                             "cached {} at {}",
                             mv.to_usi(),
@@ -254,4 +254,34 @@ fn attacker_weights_parameterise_scores() {
     assert!(checked.iter().all(|&(score, _)| score == 0 || score == 77));
     assert!(checked.iter().any(|&(score, _)| score == 77));
     assert!(checked.iter().any(|&(score, _)| score == 0));
+}
+
+// Defender weights parameterise the scored ordering:
+// zero weights (axis anchors off) score every move 0,
+// default weights score some move above 0.
+#[test]
+fn defender_weights_parameterise_scores() {
+    let pos = handicap("19").unwrap();
+    let moves = legal_moves(&pos);
+    let scored = |solver: &MateSolver| {
+        let mut children = Vec::new();
+        solver.order_children(
+            &pos,
+            position_hash(&pos),
+            pos.king_squares(),
+            18,
+            &[],
+            &moves,
+            &mut children,
+            None,
+        );
+        children
+    };
+    let mut solver = MateSolver::new();
+    solver.axis_mode = 0;
+    assert!(scored(&solver).iter().any(|&(score, _)| score > 0));
+    solver.defender_weights = [0, 0, 0, 0];
+    let zero = scored(&solver);
+    assert!(zero.iter().all(|&(score, _)| score == 0));
+    assert_eq!(zero.len(), moves.len());
 }

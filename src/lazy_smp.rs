@@ -75,6 +75,7 @@ impl MateSolver {
                 solver.attacker_order_mode = self.attacker_order_mode;
                 solver.attacker_weights = self.attacker_weights;
                 solver.attacker_check_weight = self.attacker_check_weight;
+                solver.defender_weights = self.defender_weights;
                 solver.table_capacity = self.table_capacity;
                 solver.table = Table::Shared(Arc::clone(&shared));
                 solver.stop = Some(Arc::clone(&stop));
