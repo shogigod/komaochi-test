@@ -13,7 +13,7 @@ pub struct KingSet {
     checkpoint_path: Option<std::path::PathBuf>,
     checkpoint_interval: u64, last_checkpoint_calls: u64, last_checkpoint_time: std::time::Instant, checkpoint_secs: u64, fallback_cache_cap: usize,
     fallback_cache: HashMap<(u64, u64), (u32, i64), FastBuildHasher>, // key -> (ub proven, lb disproven)
-    move_pool: Vec<Vec<Move>>,
+    decompose_above: u32, move_pool: Vec<Vec<Move>>,
     pub stats: KingSetStats,
     legacy: MateSolver,
 }
@@ -26,6 +26,7 @@ impl KingSet {
             tt_d2: KingTt::with_bytes(cfg.d2_tt_bytes),
             checkpoint_path: None, checkpoint_interval: 0, last_checkpoint_calls: 0, last_checkpoint_time: std::time::Instant::now(), checkpoint_secs: cfg.checkpoint_secs.max(1),
             fallback_cache: HashMap::default(), fallback_cache_cap: cfg.fallback_cache_cap,
+            decompose_above: std::env::var("KINGSET_DECOMPOSE_ABOVE").ok().and_then(|v| v.parse().ok()).unwrap_or(12),
             move_pool: vec![Vec::new(); 32], stats: KingSetStats::default(), legacy }
     }
     pub fn tt_len(&self) -> usize { self.tt.len }

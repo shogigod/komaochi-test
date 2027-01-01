@@ -8,6 +8,7 @@ use super::KingSet;
 use super::enum_state::EnumState;
 use crate::{FastBuildHasher, Move, Position, SearchOutcome, UWATE, apply, bit, canonical_key, cell_kind, cell_owner, legal_moves, position_hash, KING};
 use std::io::{self, Write};
+mod decompose;
 /// Legacy outcome to bool: Unknown is a loud error,
 /// never a disproof (AGENTS.md: limited failure is
 /// unknown). Caching it as disproven would be unsound.
@@ -83,7 +84,9 @@ impl KingSet {
         if (d as i64) <= lb { return false; }
         let bare = pos.hands[UWATE as usize].iter().all(|&n| n == 0)
             && pos.board.iter().all(|&c| c == 0 || cell_owner(c) == crate::SHITATE || cell_kind(c) == KING);
-        let proven = if bare {
+        let proven = if d > self.decompose_above {
+            self.mate_decomposed(st, pos, d)
+        } else if bare {
             let k = pos.king_square(UWATE).unwrap(); let mut b = *pos; b.board[k] = 0;
             self.w(&b, d, bit(k)) & bit(k) != 0
         } else {
@@ -92,6 +95,21 @@ impl KingSet {
         };
         let e = st.bounds.entry(key).or_insert((u32::MAX, -1));
         if proven { e.0 = e.0.min(d); } else { e.1 = e.1.max(d as i64); }
+        // Completed decomposed units are permanent progress
+        // only once bounds hit disk; enum state is small
+        // next to the TT, save throttled to 30s (loss bound
+        // one leaf probe + 30s of unit completions).
+        if d > self.decompose_above
+            && st.last_bounds_save.elapsed().as_secs() >= 30 {
+            st.last_bounds_save = std::time::Instant::now();
+            match self.save_enum_state(st) {
+                Ok(Some((bytes, secs))) => eprintln!(
+                    "enum-bounds checkpoint bytes={bytes} secs={secs:.3} bounds={} calls={}",
+                    st.bounds.len(), self.stats.calls),
+                Ok(None) => {}
+                Err(e) => eprintln!("enum-bounds checkpoint failed: {e}"),
+            }
+        }
         proven
     }
     /// Optimal moves at an exact-DTM node (mate in exactly

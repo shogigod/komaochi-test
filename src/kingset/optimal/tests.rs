@@ -135,3 +135,18 @@
     fn proven_or_loud_unknown_panics() {
         proven_or_loud(SearchOutcome::Unknown);
     }
+    // Decomposition must not change probe outcomes:
+    // count with every probe decomposed ply-by-ply
+    // (threshold 0) equals count with no decomposition.
+    #[test]
+    fn decomposed_probes_match_direct() {
+        let pos = Position::from_sfen(
+            "4k4/4P4/2SP1PS2/3N1N3/9/9/9/9/4K4 w -").unwrap();
+        let mut direct = KingSet::new();
+        direct.decompose_above = 99;
+        let want = direct.count_optimal_lines(&pos, 2);
+        let mut decomp = KingSet::new();
+        decomp.decompose_above = 0;
+        assert_eq!(decomp.count_optimal_lines(&pos, 2), want);
+        assert_eq!(decomp.optimal_lines(&pos, 2).len() as u128, want);
+    }

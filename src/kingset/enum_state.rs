@@ -19,6 +19,7 @@ pub(crate) struct EnumState {
     pub(crate) started: Instant,
     pub(crate) last_log: Instant,
     pub(crate) last_ckpt: Instant,
+    pub(crate) last_bounds_save: Instant,
     pub(crate) mate_calls: u64,
     pub(crate) computed: u64,
     pub(crate) saved_adj: usize,
@@ -37,7 +38,7 @@ impl EnumState {
     pub(crate) fn new(start: &Position, dtm: u32) -> Self {
         let now = Instant::now();
         Self {
-            started: now, last_log: now, last_ckpt: now,
+            started: now, last_log: now, last_ckpt: now, last_bounds_save: now,
             mate_calls: 0, computed: 0, saved_adj: 0,
             start_key: position_hash(start).normal, dtm,
             adj: HashMap::default(), bounds: HashMap::default(),
