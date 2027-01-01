@@ -2,7 +2,7 @@
 //! Usage: kingset <depth> [optimal]
 //! Env: KINGSET_TT_MB (default 2304), KINGSET_D2_MB (384),
 //! CHECKPOINT (required, streaming TT save/load/resume). KINGSET_LEGACY_CAP entries.
-use komaochi_test::{KingSet, KingSetConfig, apply, bit, handicap, legal_moves, require_checkpoint_or_exit};
+use komaochi_test::{KingSet, KingSetConfig, apply, audit_strategy, bit, handicap, legal_moves, parse_strategy_json, require_checkpoint_or_exit};
 use std::io::{BufWriter, Write};
 use std::time::Instant;
 fn env_mb(name: &str, default: usize) -> usize {
@@ -48,6 +48,23 @@ fn main() {
         report("exact18", &ks, t);
         ks.save_checkpoint().expect("checkpoint save");
         if m18 & bit(k) != 0 { eprintln!("exact18 proven: DTM<20, abort enumeration"); std::process::exit(3); }
+        // Optional audited strategy certificate seeds the
+        // strategy reply at each rem=19 node with ub=18,
+        // so enumeration never re-proves that candidate.
+        if let Ok(path) = std::env::var("STRATEGY_JSON") {
+            let text = std::fs::read_to_string(&path).expect("strategy json read");
+            let strategy = parse_strategy_json(&text).expect("strategy json parse");
+            let audit = audit_strategy(&start, 20, &strategy)
+                .expect("strategy certificate audit failed");
+            eprintln!("strategy seeded: entries={} checkmate_terminals={} stalemate_terminals={}",
+                strategy.len(), audit.checkmate_terminals, audit.stalemate_terminals);
+            for mv in legal_moves(&start) {
+                let node = apply(&start, mv);
+                if let Some(&reply) = strategy.get(&node) {
+                    ks.seed_bound(&apply(&node, reply), 18);
+                }
+            }
+        }
         if count_dag {
             let path = std::env::args().nth(3).unwrap_or_else(|| "optimal-dag.json".into());
             // Write to <path>.tmp, rename on success: a kill

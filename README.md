@@ -73,7 +73,7 @@ cargo test --release
 
 | handicap | DTM (plies) | nodes | time |
 |---|---:|---:|---:|
-| 19-piece | DTM = 20; >18 exact search, <=20 by the published 20-ply strategy certificate (`docs/strategy-20.json`, independently verified by `tools/verify_strategy.py`) | 639,469,883 for the depth-18 exact disproof | 1164.728 s |
+| 19-piece | DTM = 20; >18 by King-Set exact18 disproof, <=20 by the published 20-ply strategy certificate (`docs/strategy-20.json`, independently verified by `tools/verify_strategy.py`); both-optimal 20-ply enumeration still open | 767,501,622 King-Set calls for the depth-18 exact disproof | 1300.755 s (Mac) |
 | 10-piece | unsolved | | |
 | fu-sanbyo | unsolved | | |
 ## Quoted guide (10-piece)

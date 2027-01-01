@@ -15,6 +15,7 @@ pub struct KingSet {
     fallback_cache: HashMap<(u64, u64), (u32, i64), FastBuildHasher>, // key -> (ub proven, lb disproven)
     decompose_above: u32, move_pool: Vec<Vec<Move>>,
     set_cover: bool, hand_dominance: bool, safe_d1: bool, cross_depth_tt: bool,
+    seed_bounds: Vec<((u64, u64), u32)>,
     pub stats: KingSetStats,
     legacy: MateSolver,
 }
@@ -34,7 +35,8 @@ impl KingSet {
             set_cover: env_flag("KINGSET_SET_COVER", cfg.set_cover),
             hand_dominance: env_flag("KINGSET_HAND_DOMINANCE", cfg.hand_dominance),
             safe_d1: env_flag("KINGSET_SAFE_D1", cfg.safe_d1),
-            cross_depth_tt: env_flag("KINGSET_CROSS_DEPTH_TT", cfg.cross_depth_tt) }
+            cross_depth_tt: env_flag("KINGSET_CROSS_DEPTH_TT", cfg.cross_depth_tt),
+            seed_bounds: Vec::new() }
     }
     pub fn tt_len(&self) -> usize { self.tt.len }
     pub fn tt_d2_len(&self) -> usize { self.tt_d2.len }

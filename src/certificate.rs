@@ -113,3 +113,29 @@ pub fn certificate_json(cert: &Certificate) -> String {
     out += "  }\n}\n";
     out
 }
+
+/// Parse the published strategy JSON shape (the exact
+/// format `certificate_json` emits and the independent
+/// verifier checks): `"strategy": { "<SFEN>": "<USI>" }`.
+/// Returns None on any malformed entry; callers must
+/// still audit the map before trusting it as a bound.
+pub fn parse_strategy_json(text: &str) -> Option<Strategy> {
+    let body = text.split("\"strategy\"").nth(1)?;
+    let mut out = Strategy::default();
+    for line in body.lines() {
+        let line = line.trim().trim_end_matches(',');
+        if !line.starts_with('"') { continue; }
+        let (sfen, usi) = line.split_once("\": \"")?;
+        let sfen = sfen.trim_start_matches('"');
+        let usi = usi.trim_end_matches('"');
+        let pos = Position::from_sfen(sfen)?;
+        let parsed = crate::Move::from_usi(usi)?;
+        let mv = legal_moves(&pos).into_iter().find(|m| {
+            m.from() == parsed.from() && m.to() == parsed.to()
+                && m.promote() == parsed.promote()
+                && (parsed.from().is_some() || m.kind() == parsed.kind())
+        })?;
+        out.insert(pos, mv);
+    }
+    if out.is_empty() { None } else { Some(out) }
+}
