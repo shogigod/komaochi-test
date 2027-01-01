@@ -2,7 +2,7 @@
 
 use crate::{
     BISHOP, FastBuildHasher, GOLD, KNIGHT, LANCE, Move, PAWN, Position, ROOK, SHITATE, SILVER,
-    UWATE, apply, attacker_score, cell_owner, defender_score, evaluate, file_of, legal_moves,
+    UWATE, apply, attacker_score, defender_score, evaluate, file_of, legal_moves,
     mirror_canonical, rank_of,
 };
 pub struct Engine {
@@ -26,21 +26,11 @@ impl Engine {
     // Ordered candidate moves, best first for the mover.
     fn candidates(&self, pos: &Position, moves: &[Move]) -> Vec<Move> {
         let king = pos.king_square(UWATE);
-        let mut shitate_squares = [(0usize, 0i32, 0i32); 81];
-        let mut n_shitate = 0;
-        if pos.turn == UWATE {
-            for (sq_idx, &c) in pos.board.iter().enumerate() {
-                if c != 0 && cell_owner(c) == SHITATE {
-                    shitate_squares[n_shitate] = (sq_idx, file_of(sq_idx), rank_of(sq_idx));
-                    n_shitate += 1;
-                }
-            }
-        }
         let mut scored: Vec<(i32, Move)> = moves
             .iter()
             .filter_map(|&mv| {
                 if pos.turn == UWATE {
-                    let score = defender_score(pos, mv, &shitate_squares[..n_shitate], king);
+                    let score = defender_score(pos, mv, king);
                     return Some((score, mv));
                 }
                 let next = apply(pos, mv);

@@ -89,40 +89,87 @@ pub(crate) fn attacker_score(
     }
     score
 }
+// Nearest shitate-piece Manhattan distance from a square
+// (18 = none), by expanding rings: in the hand-pawn
+// subtree the king sits next to the shitate army, so the
+// first ring or two settles it, where building the full
+// shitate-squares list scanned all 81 cells per uwate
+// node and each king move then looped over ~20 squares.
+// The excluded square is the move destination, whose
+// captured piece must not count. Identical values to the
+// list form (test oracle).
+fn nearest_shitate(pos: &Position, center: usize, exclude: usize) -> i32 {
+    let (kf, kr) = (file_of(center), rank_of(center));
+    for d in 1..=16i32 {
+        for df in -d..=d {
+            let rest = d - df.abs();
+            for (i, dr) in [rest, -rest].into_iter().enumerate() {
+                if rest == 0 && i == 1 {
+                    continue;
+                }
+                let (f, r) = (kf + df, kr + dr);
+                if on_board(f, r) {
+                    let s = sq(f, r);
+                    let c = pos.board[s];
+                    if s != exclude && c != 0 && cell_owner(c) == SHITATE {
+                        return d;
+                    }
+                }
+            }
+        }
+    }
+    18
+}
+// On-board neighbour count of a square times five (the
+// mobility term), by edge position instead of a 3x3 loop.
+fn mobility(center: usize) -> i32 {
+    let (f, r) = (file_of(center), rank_of(center));
+    let files = 3 - i32::from(f == 0 || f == 8);
+    let ranks = 3 - i32::from(r == 0 || r == 8);
+    (files * ranks - 1) * 5
+}
 // Per-node defender-score constants at the king's current
 // square: nearest/second-nearest shitate distance (so a
 // capture excluding the nearest piece still resolves) and
 // mobility. Non-king defender moves (pawn pushes/drops in
-// the hand-pawn subtree) all share these; recomputing the
-// shitate-squares loop per move was pure repetition.
+// the hand-pawn subtree) all share these. Ring scan
+// collecting the first two shitate pieces by distance.
 pub(crate) struct DefenderBase {
     nearest: i32,
     nearest_sq: usize,
     second: i32,
     mobility: i32,
 }
-pub(crate) fn defender_base(
-    shitate_squares: &[(usize, i32, i32)],
-    king: Option<usize>,
-) -> Option<DefenderBase> {
+pub(crate) fn defender_base(pos: &Position, king: Option<usize>) -> Option<DefenderBase> {
     let k = king?;
     let (kf, kr) = (file_of(k), rank_of(k));
     let (mut nearest, mut nearest_sq, mut second) = (18, usize::MAX, 18);
-    for &(s, sf, sr) in shitate_squares {
-        let dist = (sf - kf).abs() + (sr - kr).abs();
-        if dist < nearest {
-            second = nearest;
-            nearest = dist;
-            nearest_sq = s;
-        } else if dist < second {
-            second = dist;
-        }
-    }
-    let mut mobility = 0;
-    for df in -1..=1 {
-        for dr in -1..=1 {
-            if (df, dr) != (0, 0) && on_board(kf + df, kr + dr) {
-                mobility += 5;
+    for d in 1..=16i32 {
+        for df in -d..=d {
+            let rest = d - df.abs();
+            for (i, dr) in [rest, -rest].into_iter().enumerate() {
+                if rest == 0 && i == 1 {
+                    continue;
+                }
+                let (f, r) = (kf + df, kr + dr);
+                if on_board(f, r) {
+                    let s = sq(f, r);
+                    let c = pos.board[s];
+                    if c != 0 && cell_owner(c) == SHITATE {
+                        if nearest == 18 {
+                            nearest = d;
+                            nearest_sq = s;
+                        } else {
+                            second = d;
+                            return Some(DefenderBase {
+                                nearest,
+                                nearest_sq,
+                                second,
+                                mobility: mobility(k),
+                            });
+                        }
+                    }
+                }
             }
         }
     }
@@ -130,7 +177,7 @@ pub(crate) fn defender_base(
         nearest,
         nearest_sq,
         second,
-        mobility,
+        mobility: mobility(k),
     })
 }
 // defender_score with the per-node base for non-king moves;
@@ -138,12 +185,11 @@ pub(crate) fn defender_base(
 pub(crate) fn defender_score_cached(
     pos: &Position,
     mv: Move,
-    shitate_squares: &[(usize, i32, i32)],
     king: Option<usize>,
     base: Option<&DefenderBase>,
 ) -> i32 {
     let Some(base) = base.filter(|_| mv.kind() != KING) else {
-        return defender_score(pos, mv, shitate_squares, king);
+        return defender_score(pos, mv, king);
     };
     let mut score = 0;
     if pos.board[mv.to()] != 0 {
@@ -158,39 +204,14 @@ pub(crate) fn defender_score_cached(
 }
 // Defender ordering score: captures, distance from shitate pieces,
 // and king mobility first, so an escape is found early.
-pub(crate) fn defender_score(
-    pos: &Position,
-    mv: Move,
-    shitate_squares: &[(usize, i32, i32)],
-    king: Option<usize>,
-) -> i32 {
+pub(crate) fn defender_score(pos: &Position, mv: Move, king: Option<usize>) -> i32 {
     let mut score = 0;
     if pos.board[mv.to()] != 0 {
         score += 500 + cell_kind(pos.board[mv.to()]) as i32 * 20;
     }
     if let Some(k0) = king {
         let k = if mv.kind() == KING { mv.to() } else { k0 };
-        let (kf, kr) = (file_of(k), rank_of(k));
-        let mut nearest = 18;
-        for &(s, sf, sr) in shitate_squares {
-            if s == mv.to() {
-                continue;
-            }
-            let dist = (sf - kf).abs() + (sr - kr).abs();
-            nearest = nearest.min(dist);
-            if nearest == 1 {
-                break;
-            }
-        }
-        score += nearest * 20;
-        // Neighbour squares on the board (mobility room).
-        for df in -1..=1 {
-            for dr in -1..=1 {
-                if (df, dr) != (0, 0) && on_board(kf + df, kr + dr) {
-                    score += 5;
-                }
-            }
-        }
+        score += nearest_shitate(pos, k, mv.to()) * 20 + mobility(k);
     }
     score
 }

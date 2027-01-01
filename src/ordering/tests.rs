@@ -68,32 +68,95 @@ fn guide_orders_inside_candidate_set() {
     assert_eq!(order(&solver), plain);
 }
 
-// Cached defender score equals the plain form on every
-// legal move of a hand-pawn probe position (king moves,
-// pawn push, pawn drops): the hoist must not reorder.
+// Ring-scan defender scores equal the brute-force list
+// form on every legal move of several positions (hand-
+// pawn probe, both handicap starts, king far from any
+// shitate piece): the scan removal must not reorder.
 #[test]
 fn defender_score_cached_matches_plain() {
     use crate::ordering::scores::{defender_base, defender_score, defender_score_cached};
-    use crate::{Position, SHITATE, cell_owner, file_of, rank_of};
-    let pos = Position::from_sfen(
-        "6+B2/9/9/9/9/P3k4/1PPP1PPPP/7RL/LNSGKGSN1 w p",
-    )
-    .unwrap();
-    let king = pos.king_squares()[crate::UWATE as usize];
-    let squares: Vec<(usize, i32, i32)> = pos
-        .board
-        .iter()
-        .enumerate()
-        .filter(|&(_, &c)| c != 0 && cell_owner(c) == SHITATE)
-        .map(|(s, _)| (s, file_of(s), rank_of(s)))
-        .collect();
-    let base = defender_base(&squares, king);
-    for mv in legal_moves(&pos) {
-        assert_eq!(
-            defender_score_cached(&pos, mv, &squares, king, base.as_ref()),
-            defender_score(&pos, mv, &squares, king),
-            "move {}",
-            mv.to_usi()
-        );
+    use crate::{KING, Position, SHITATE, UWATE, cell_kind, cell_owner, file_of, on_board, rank_of};
+    // Brute-force oracle: nearest shitate distance and
+    // mobility by full board scan, as the old list form.
+    let oracle = |pos: &Position, mv: crate::Move| {
+        let mut score = 0;
+        if pos.board[mv.to()] != 0 {
+            score += 500 + cell_kind(pos.board[mv.to()]) as i32 * 20;
+        }
+        if let Some(k0) = pos.king_squares()[UWATE as usize] {
+            let k = if mv.kind() == KING { mv.to() } else { k0 };
+            let (kf, kr) = (file_of(k), rank_of(k));
+            let mut nearest = 18;
+            for (s, &c) in pos.board.iter().enumerate() {
+                if c != 0 && cell_owner(c) == SHITATE && s != mv.to() {
+                    nearest = nearest.min((file_of(s) - kf).abs() + (rank_of(s) - kr).abs());
+                }
+            }
+            score += nearest * 20;
+            for df in -1..=1 {
+                for dr in -1..=1 {
+                    if (df, dr) != (0, 0) && on_board(kf + df, kr + dr) {
+                        score += 5;
+                    }
+                }
+            }
+        }
+        score
+    };
+    let positions = [
+        Position::from_sfen("6+B2/9/9/9/9/P3k4/1PPP1PPPP/7RL/LNSGKGSN1 w p").unwrap(),
+        Position::from_sfen("9/9/9/9/P8/2k6/1P1PPPPPP/1B5R1/LNSGKGSNL w p").unwrap(),
+        handicap("19").unwrap(),
+        handicap("10").unwrap(),
+        Position::from_sfen("8k/9/9/9/9/9/9/9/K8 w -").unwrap(),
+        Position::from_sfen("9/9/4k4/9/3PPP3/9/9/9/K8 w p").unwrap(),
+    ];
+    for pos in &positions {
+        let king = pos.king_squares()[UWATE as usize];
+        let base = defender_base(pos, king);
+        for mv in legal_moves(pos) {
+            assert_eq!(defender_score(pos, mv, king), oracle(pos, mv), "move {}", mv.to_usi());
+            assert_eq!(
+                defender_score_cached(pos, mv, king, base.as_ref()),
+                oracle(pos, mv),
+                "cached move {}",
+                mv.to_usi()
+            );
+        }
+    }
+
+    // Random playouts from both handicap starts: cached
+    // and ring scores against the oracle at every uwate
+    // node reached (captures, drops, ties included).
+    let mut seed = 0x1234_5678_9abc_def0u64;
+    let mut next = move || {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+        (seed >> 33) as usize
+    };
+    for start in ["19", "10"] {
+        for _ in 0..120 {
+            let mut pos = handicap(start).unwrap();
+            for _ in 0..80 {
+                let moves = legal_moves(&pos);
+                if moves.is_empty() {
+                    break;
+                }
+                if pos.turn == UWATE {
+                    let king = pos.king_squares()[UWATE as usize];
+                    let base = defender_base(&pos, king);
+                    for mv in &moves {
+                        assert_eq!(defender_score(&pos, *mv, king), oracle(&pos, *mv));
+                        assert_eq!(
+                            defender_score_cached(&pos, *mv, king, base.as_ref()),
+                            oracle(&pos, *mv),
+                            "cached {} at {}",
+                            mv.to_usi(),
+                            pos.to_sfen()
+                        );
+                    }
+                }
+                pos = apply(&pos, moves[next() % moves.len()]);
+            }
+        }
     }
 }

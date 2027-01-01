@@ -2,7 +2,7 @@
 
 use crate::{
     KING, MateSolver, Move, PosHash, Position, SHITATE, UWATE, apply, attacker_relevant,
-    cell_owner, file_of, rank_of, sq,
+    file_of, rank_of, sq,
 };
 
 mod scores;
@@ -97,16 +97,6 @@ impl MateSolver {
                 return;
             }
         }
-        let mut shitate_squares = [(0usize, 0i32, 0i32); 81];
-        let mut n_shitate = 0;
-        if pos.turn == UWATE {
-            for (sq_idx, &c) in pos.board.iter().enumerate() {
-                if c != 0 && cell_owner(c) == SHITATE {
-                    shitate_squares[n_shitate] = (sq_idx, file_of(sq_idx), rank_of(sq_idx));
-                    n_shitate += 1;
-                }
-            }
-        }
         if depth == 1
             && pos.turn == SHITATE
             && self.candidate_limit == 0
@@ -157,7 +147,7 @@ impl MateSolver {
                 None
             };
             let base = if pos.turn == UWATE {
-                defender_base(&shitate_squares[..n_shitate], king)
+                defender_base(pos, king)
             } else {
                 None
             };
@@ -236,13 +226,7 @@ impl MateSolver {
                                 }
                         }
                         None => {
-                            defender_score_cached(
-                                pos,
-                                mv,
-                                &shitate_squares[..n_shitate],
-                                king,
-                                base.as_ref(),
-                            )
+                            defender_score_cached(pos, mv, king, base.as_ref())
                                 + if best
                                     .is_some_and(|b| b.from() == mv.from() && b.to() == mv.to())
                                 {
