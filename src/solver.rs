@@ -85,6 +85,11 @@ pub struct MateSolver {
     // Attacker ordering: 0 scored+sorted, 1 promotion-only
     // (hint/guide/best first, rest raw), 2 raw legal order.
     pub attacker_order_mode: u8,
+    // Scored attacker ordering weights: capture, promote,
+    // drop, king-distance step (ordering.rs). Default
+    // ratio 5 (was 25): -3.4% nodes probes 1-8, -1.7%
+    // held-out 9-16 (tests/legacy_probe.rs, A5l).
+    pub attacker_weights: [i32; 4],
     pub mate1_stats: (u64, u64),
     pub(crate) last_checkpoint_nodes: u64,
 }
@@ -129,6 +134,7 @@ impl MateSolver {
             use_best: true,
             store_depth1: true,
             attacker_order_mode: 0,
+            attacker_weights: [40, 30, 15, 8],
             mate1_stats: (0, 0),
             last_checkpoint_nodes: 0,
         }

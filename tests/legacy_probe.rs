@@ -64,19 +64,22 @@ const SFENS: &[&str] = &[
 ];
 
 fn arm(n: usize, cap: usize, shared: bool) -> (u64, usize) {
-    arm_cfg(n, cap, shared, 3, true, true, 0)
+    arm_cfg(n, cap, shared, 3, true, true, 0, [200, 150, 80, 8])
 }
 
-fn arm_cfg(n: usize, cap: usize, shared: bool, axis: u8, best: bool, depth1: bool, attacker: u8) -> (u64, usize) {
+fn arm_cfg(n: usize, cap: usize, shared: bool, axis: u8, best: bool, depth1: bool, attacker: u8, weights: [i32; 4]) -> (u64, usize) {
     let mut solver = MateSolver::new();
     solver.table_capacity = cap;
     solver.axis_mode = axis;
     solver.use_best = best;
     solver.store_depth1 = depth1;
     solver.attacker_order_mode = attacker;
+    solver.attacker_weights = weights;
     let t = Instant::now();
     let mut proven = 0usize;
-    for (i, sfen) in SFENS.iter().take(n).enumerate() {
+    let offset: usize = std::env::var("LEGACY_PROBE_OFFSET")
+        .ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+    for (i, sfen) in SFENS.iter().skip(offset).take(n).enumerate() {
         if !shared {
             solver = MateSolver::new();
             solver.table_capacity = cap;
@@ -84,6 +87,7 @@ fn arm_cfg(n: usize, cap: usize, shared: bool, axis: u8, best: bool, depth1: boo
             solver.use_best = best;
             solver.store_depth1 = depth1;
             solver.attacker_order_mode = attacker;
+            solver.attacker_weights = weights;
         }
         let pos = Position::from_sfen(sfen).expect("sfen");
         let before = solver.nodes;
@@ -98,7 +102,7 @@ fn arm_cfg(n: usize, cap: usize, shared: bool, axis: u8, best: bool, depth1: boo
             nodes={} table_len={}",
             solver.nodes - before, solver.table_len());
     }
-    eprintln!("arm cap={cap} shared={shared} axis={axis} best={best} depth1={depth1} attacker={attacker} n={n} \
+    eprintln!("arm cap={cap} shared={shared} axis={axis} best={best} depth1={depth1} attacker={attacker} weights={weights:?} n={n} \
         nodes={} table_len={} secs={:.2}",
         solver.nodes, solver.table_len(),
         t.elapsed().as_secs_f64());
@@ -134,7 +138,7 @@ fn legacy_probe_ordering_arms() {
     let n: usize = std::env::var("LEGACY_PROBE_N")
         .ok().and_then(|v| v.parse().ok()).unwrap_or(4);
     for (axis, best) in [(3u8, true), (0, true), (3, false), (0, false)] {
-        arm_cfg(n, 4_194_304, true, axis, best, true, 0);
+        arm_cfg(n, 4_194_304, true, axis, best, true, 0, [200, 150, 80, 8]);
     }
 }
 
@@ -150,7 +154,7 @@ fn legacy_probe_store_depth1() {
     let n: usize = std::env::var("LEGACY_PROBE_N")
         .ok().and_then(|v| v.parse().ok()).unwrap_or(4);
     for depth1 in [true, false] {
-        arm_cfg(n, 4_194_304, true, 3, true, depth1, 0);
+        arm_cfg(n, 4_194_304, true, 3, true, depth1, 0, [200, 150, 80, 8]);
     }
 }
 
@@ -167,6 +171,44 @@ fn legacy_probe_attacker_order() {
     let n: usize = std::env::var("LEGACY_PROBE_N")
         .ok().and_then(|v| v.parse().ok()).unwrap_or(4);
     for attacker in [0u8, 1, 2] {
-        arm_cfg(n, 4_194_304, true, 3, true, true, attacker);
+        arm_cfg(n, 4_194_304, true, 3, true, true, attacker, [200, 150, 80, 8]);
+    }
+}
+
+// Attacker score-weight arms (2027-01-01 14:40 JST,
+// A5l): scored ordering halves the tree (A5k), so the
+// weights themselves are a candidate lever. Isolate
+// the king-distance term first: base must reproduce
+// 9,274,988 nodes, then distance off, distance x4,
+// and distance alone. Nodes primary.
+#[test]
+#[ignore]
+fn legacy_probe_attacker_weights() {
+    let n: usize = std::env::var("LEGACY_PROBE_N")
+        .ok().and_then(|v| v.parse().ok()).unwrap_or(4);
+    // N=4 result: base 9,274,988, dist0 20,035,355,
+    // dist32 8,852,623, distance-only 8,345,890. The
+    // distance term carries the ordering; capture/
+    // promote/drop bonuses hurt. Validate distance-
+    // only and one small-bonus hybrid at N=8 before
+    // any production default change (tuning-set
+    // overfit check on probes 5-8).
+    // N=8: base 20,631,416, distance-only 22,694,998
+    // (+10.0%, tuning-set overfit, rejected), hybrid
+    // [40,30,15,8] 19,921,275 (-3.4%). Ratio scan on
+    // held-out probes 9-16 (LEGACY_PROBE_OFFSET=8):
+    // bonus/dist-step ratios 25 (base), 10, 5, 2.5.
+    // Held-out: 13,256,272 / 13,233,402 / 13,025,941 /
+    // 12,895,104; but ratio 2.5 on probes 1-8 is
+    // 22,269,335 (+7.9%), rejected. Ratio 5 is the
+    // only arm negative on both sets (-2.8% combined)
+    // and is the production default from A5l.
+    for weights in [
+        [200, 150, 80, 8],
+        [80, 60, 30, 8],
+        [40, 30, 15, 8],
+        [20, 15, 8, 8],
+    ] {
+        arm_cfg(n, 4_194_304, true, 3, true, true, 0, weights);
     }
 }

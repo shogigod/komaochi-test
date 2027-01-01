@@ -197,3 +197,39 @@ fn attacker_order_modes_keep_move_set() {
     solver.attacker_order_mode = 2;
     assert_eq!(order(&solver), moves);
 }
+
+// Attacker weights parameterise the scored ordering:
+// zero weights score every move 0 (no guide/best here),
+// default weights score some move above 0, and the
+// move set is unchanged either way.
+#[test]
+fn attacker_weights_parameterise_scores() {
+    let start = handicap("19").unwrap();
+    let reply = legal_moves(&start)
+        .into_iter()
+        .find(|mv| mv.to_usi() == "5a5b")
+        .unwrap();
+    let pos = apply(&start, reply);
+    let moves = legal_moves(&pos);
+    let path = [(0, 0), (1, 1)];
+    let scored = |solver: &MateSolver| {
+        let mut children = Vec::new();
+        solver.order_children(
+            &pos,
+            position_hash(&pos),
+            pos.king_squares(),
+            18,
+            &path,
+            &moves,
+            &mut children,
+            None,
+        );
+        children
+    };
+    let mut solver = MateSolver::new();
+    assert!(scored(&solver).iter().any(|&(score, _)| score > 0));
+    solver.attacker_weights = [0, 0, 0, 0];
+    let zero = scored(&solver);
+    assert!(zero.iter().all(|&(score, _)| score == 0));
+    assert_eq!(zero.len(), moves.len());
+}

@@ -204,17 +204,17 @@ impl MateSolver {
                         score += 50_000;
                     }
                     if pos.board[mv.to()] != 0 {
-                        score += 200;
+                        score += self.attacker_weights[0];
                     }
                     if mv.promote() {
-                        score += 150;
+                        score += self.attacker_weights[1];
                     }
                     if mv.from().is_none() {
-                        score += 80;
+                        score += self.attacker_weights[2];
                     }
                     if let Some((kf, kr)) = king_coords {
                         let dist = (file_of(mv.to()) - kf).abs() + (rank_of(mv.to()) - kr).abs();
-                        score += (12 - dist) * 8;
+                        score += (12 - dist) * self.attacker_weights[3];
                     }
                     score
                 } else {
