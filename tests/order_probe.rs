@@ -88,8 +88,32 @@ fn shitate_move_ordering_probe_cost() {
     eprintln!("C distance descending (farthest first):");
     let c = probe_all(&pos, &asc, d);
 
+    // D oracle order: moves proven in arm A first (stable).
+    // Upper bound on any strategy-hint ordering benefit:
+    // a real hint (e.g. strategy-20) can at best put the
+    // optimal moves first, never know the full proven set.
+    let mut oracle: Vec<Move> = legal.clone();
+    oracle.sort_by_key(|mv| {
+        let i = legal.iter().position(|m| m == mv).expect("legal");
+        !a[i]
+    });
+    // Degenerate when no move (or every move) is proven
+    // at this depth: oracle order equals legal order.
+    // At the rem19 node that is every d < 18 (optimal
+    // child DTM is 18), so this arm only bites at nodes
+    // whose remaining depth is close to the probe depth.
+    let proven_n = a.iter().filter(|&&p| p).count();
+    let dres = if proven_n == 0 || proven_n == a.len() {
+        eprintln!("D oracle skipped: proven={proven_n}/{}", a.len());
+        a.clone()
+    } else {
+        eprintln!("D oracle proven-first:");
+        probe_all(&pos, &oracle, d)
+    };
+
     // Same moves, possibly permuted: proven counts must agree.
     let n = |v: &[bool]| v.iter().filter(|&&p| p).count();
     assert_eq!(n(&a), n(&b));
     assert_eq!(n(&a), n(&c));
+    assert_eq!(n(&a), n(&dres));
 }
